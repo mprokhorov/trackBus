@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback, useMemo } from 'react';
+import { useEffect, useState, useCallback, useMemo, type CSSProperties } from 'react';
 import {
   IconClock,
   IconClose,
@@ -8,6 +8,7 @@ import {
   IconSignal,
   IconStar,
 } from './Icons';
+import { AnimatedSheetBody, useSheetDragClose } from './SheetMotion';
 import type {
   ApiRouteSummary,
   ApiScheduleItem,
@@ -41,14 +42,18 @@ interface StopSheetProps {
   enabledTypes: TransportType[];
   isFavorite: boolean;
   favoriteRoutes: FavoriteRoute[];
+  closing?: boolean;
   onToggleFavoriteStop: (stop: ApiStop) => void;
   onToggleFavoriteRoute: (route: FavoriteRoute) => void;
   onOpenRoute: (route: SelectedRouteState, focusVehicleId?: string) => void;
   onClose: () => void;
 }
 
-type StopTab = 'scoreboard' | 'routes' | 'schedule';
+type StopTab = 'scoreboard' | 'schedule' | 'routes';
 type DayGroup = 'weekday' | 'sat' | 'sun';
+
+const TAB_ORDER: StopTab[] = ['scoreboard', 'schedule', 'routes'];
+const DAY_ORDER: DayGroup[] = ['weekday', 'sat', 'sun'];
 
 function getTodayDayGroup(): DayGroup {
   const d = new Date().getDay();
@@ -74,12 +79,14 @@ export function StopSheet({
   enabledTypes,
   isFavorite,
   favoriteRoutes,
+  closing = false,
   onToggleFavoriteStop,
   onToggleFavoriteRoute,
   onOpenRoute,
   onClose,
 }: StopSheetProps) {
   const [tab, setTab] = useState<StopTab>('scoreboard');
+  const [tabDir, setTabDir] = useState<'left' | 'right'>('right');
   const [scoreboard, setScoreboard] = useState<ApiScoreboardItem[]>([]);
   const [boardFetchedAt, setBoardFetchedAt] = useState<number>(() => performance.now());
   const [nowTs, setNowTs] = useState<number>(() => performance.now());
@@ -93,6 +100,14 @@ export function StopSheet({
   const [scheduleItems, setScheduleItems] = useState<ApiScheduleItem[]>([]);
   const [loadingSchedule, setLoadingSchedule] = useState(false);
   const [dayGroup, setDayGroup] = useState<DayGroup>(getTodayDayGroup);
+
+  const { sheetStyle, dragBind } = useSheetDragClose(onClose);
+
+  const switchTab = (next: StopTab) => {
+    if (next === tab) return;
+    setTabDir(TAB_ORDER.indexOf(next) > TAB_ORDER.indexOf(tab) ? 'right' : 'left');
+    setTab(next);
+  };
 
   const favRouteKeys = useMemo(
     () => new Set(favoriteRoutes.map((r) => r.key)),
@@ -336,44 +351,58 @@ export function StopSheet({
   const nowDate = new Date();
   const nowMinutesTotal = nowDate.getHours() * 60 + nowDate.getMinutes();
 
+  const tabIndex = TAB_ORDER.indexOf(tab);
+  const dayIndex = DAY_ORDER.indexOf(dayGroup);
+
   return (
-    <section className="sheet" aria-label="Информация об остановке">
-      <div className="sheet-handle" />
+    <section
+      className={`sheet ${closing ? 'is-closing' : ''}`}
+      style={sheetStyle}
+      aria-label="Информация об остановке"
+    >
+      <div className="sheet-drag-zone" {...dragBind}>
+        <div className="sheet-handle" />
 
-      <header className="sheet-header">
-        <div className="sheet-title-block">
-          <div className="sheet-kicker">Остановка</div>
-          <h2 className="sheet-title">{stop.StopName}</h2>
-          {stop.Address && <p className="sheet-subtitle">{stop.Address}</p>}
-        </div>
-        <div className="sheet-header-actions">
-          <button
-            type="button"
-            className={`icon-action-btn ${isFavorite ? 'is-starred' : ''}`}
-            onClick={() => onToggleFavoriteStop(stop)}
-            aria-label={isFavorite ? 'Убрать остановку из избранного' : 'Добавить остановку в избранное'}
-            title={isFavorite ? 'В избранном' : 'В избранное'}
-          >
-            <IconStar size={18} filled={isFavorite} />
-          </button>
-          <button
-            type="button"
-            className="icon-action-btn"
-            onClick={onClose}
-            aria-label="Закрыть"
-          >
-            <IconClose size={18} />
-          </button>
-        </div>
-      </header>
+        <header className="sheet-header">
+          <div className="sheet-title-block">
+            <div className="sheet-kicker">Остановка</div>
+            <h2 className="sheet-title">{stop.StopName}</h2>
+            {stop.Address && <p className="sheet-subtitle">{stop.Address}</p>}
+          </div>
+          <div className="sheet-header-actions">
+            <button
+              type="button"
+              className={`icon-action-btn ${isFavorite ? 'is-starred' : ''}`}
+              onClick={() => onToggleFavoriteStop(stop)}
+              aria-label={isFavorite ? 'Убрать остановку из избранного' : 'Добавить остановку в избранное'}
+              title={isFavorite ? 'В избранном' : 'В избранное'}
+            >
+              <IconStar size={18} filled={isFavorite} />
+            </button>
+            <button
+              type="button"
+              className="icon-action-btn"
+              onClick={onClose}
+              aria-label="Закрыть"
+            >
+              <IconClose size={18} />
+            </button>
+          </div>
+        </header>
+      </div>
 
-      <nav className="sheet-tabs" role="tablist">
+      <nav
+        className="sheet-tabs has-indicator"
+        role="tablist"
+        style={{ '--seg-count': 3, '--seg-index': tabIndex } as CSSProperties}
+      >
+        <span className="seg-indicator" aria-hidden="true" />
         <button
           type="button"
           role="tab"
           aria-selected={tab === 'scoreboard'}
           className={`sheet-tab ${tab === 'scoreboard' ? 'is-active' : ''}`}
-          onClick={() => setTab('scoreboard')}
+          onClick={() => switchTab('scoreboard')}
         >
           <IconSignal size={14} />
           <span>Табло</span>
@@ -383,7 +412,7 @@ export function StopSheet({
           role="tab"
           aria-selected={tab === 'schedule'}
           className={`sheet-tab ${tab === 'schedule' ? 'is-active' : ''}`}
-          onClick={() => setTab('schedule')}
+          onClick={() => switchTab('schedule')}
         >
           <IconClock size={14} />
           <span>Расписание</span>
@@ -393,16 +422,16 @@ export function StopSheet({
           role="tab"
           aria-selected={tab === 'routes'}
           className={`sheet-tab ${tab === 'routes' ? 'is-active' : ''}`}
-          onClick={() => setTab('routes')}
+          onClick={() => switchTab('routes')}
         >
           <IconRoute size={14} />
           <span>Маршруты</span>
         </button>
       </nav>
 
-      <div className="sheet-body">
+      <AnimatedSheetBody minHeight={210} resetScrollKey={tab}>
         {tab === 'scoreboard' && (
-          <div className="scoreboard-list">
+          <div key="tab-scoreboard" className={`scoreboard-list tab-pane tab-pane-${tabDir}`}>
             <div className="list-toolbar">
               <span className="legend-inline">
                 <span className="legend-item">
@@ -536,7 +565,7 @@ export function StopSheet({
         )}
 
         {tab === 'routes' && (
-          <div className="stop-routes-list">
+          <div key="tab-routes" className={`stop-routes-list tab-pane tab-pane-${tabDir}`}>
             {loadingRoutes && (
               <div className="skeleton-stack" aria-label="Загрузка маршрутов">
                 {Array.from({ length: 4 }).map((_, idx) => (
@@ -607,7 +636,7 @@ export function StopSheet({
         )}
 
         {tab === 'schedule' && (
-          <div className="schedule-pane">
+          <div key="tab-schedule" className={`schedule-pane tab-pane tab-pane-${tabDir}`}>
             {routes.length > 0 && (
               <div className="route-chip-scroller">
                 {routes.map((r) => {
@@ -632,7 +661,11 @@ export function StopSheet({
               </div>
             )}
 
-            <div className="day-segment">
+            <div
+              className="day-segment has-indicator"
+              style={{ '--seg-count': 3, '--seg-index': dayIndex } as CSSProperties}
+            >
+              <span className="seg-indicator" aria-hidden="true" />
               {(
                 [
                   ['weekday', 'Будни'],
@@ -652,7 +685,7 @@ export function StopSheet({
             </div>
 
             {loadingSchedule && (
-              <div className="skeleton-schedule" aria-label="Загрузка расписания">
+              <div className="skeleton-schedule panel-fade" aria-label="Загрузка расписания">
                 {Array.from({ length: 6 }).map((_, idx) => (
                   <div key={idx} className="skeleton-schedule-row">
                     <span className="skeleton-hour" />
@@ -667,13 +700,13 @@ export function StopSheet({
               </div>
             )}
             {!loadingSchedule && scheduleByHour.length === 0 && (
-              <div className="empty-box">
+              <div key={`empty-${selectedScheduleRouteId}-${dayGroup}`} className="empty-box panel-fade">
                 Нет данных по расписанию на выбранный день
               </div>
             )}
 
             {!loadingSchedule && scheduleByHour.length > 0 && (
-              <div className="schedule-grid">
+              <div key={`grid-${selectedScheduleRouteId}-${dayGroup}`} className="schedule-grid panel-fade">
                 {scheduleByHour.map(({ hour, mins }) => {
                   const hNum = Number(hour);
                   return (
@@ -707,7 +740,7 @@ export function StopSheet({
             )}
           </div>
         )}
-      </div>
+      </AnimatedSheetBody>
 
       <footer className="sheet-footer-hint">
         <IconDirection size={13} />

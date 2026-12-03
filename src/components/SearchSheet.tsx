@@ -7,6 +7,7 @@ import {
   IconSettings,
   IconStar,
 } from './Icons';
+import { AnimatedSheetBody, useSheetDragClose } from './SheetMotion';
 import type {
   ApiStop,
   AppSettings,
@@ -33,6 +34,7 @@ interface SearchSheetProps {
   settings: AppSettings;
   favoriteStops: FavoriteStop[];
   favoriteRoutes: FavoriteRoute[];
+  closing?: boolean;
   onSelectStop: (stop: ApiStop) => void;
   onSelectRoute: (route: SelectedRouteState) => void;
   onSelectPlace: (place: SearchAddressHit) => void;
@@ -44,6 +46,7 @@ export function SearchSheet({
   settings,
   favoriteStops,
   favoriteRoutes,
+  closing = false,
   onSelectStop,
   onSelectRoute,
   onSelectPlace,
@@ -60,6 +63,7 @@ export function SearchSheet({
   const [searching, setSearching] = useState(false);
 
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const { sheetStyle, dragBind } = useSheetDragClose(onClose);
   const settlements = useMemo(
     () => getSelectedSettlements(settings.selectedSettlementIds),
     [settings.selectedSettlementIds]
@@ -168,8 +172,14 @@ export function SearchSheet({
   }, [catalog, query, typeFilter, settings.enabledTypes]);
 
   return (
-    <section className="sheet sheet-tall" aria-label="Поиск остановок и маршрутов">
-      <div className="sheet-handle" />
+    <section
+      className={`sheet sheet-tall ${closing ? 'is-closing' : ''}`}
+      style={sheetStyle}
+      aria-label="Поиск остановок и маршрутов"
+    >
+      <div className="sheet-drag-zone" {...dragBind}>
+        <div className="sheet-handle" />
+      </div>
 
       <div className="search-top-bar">
         <div className="search-input-wrap">
@@ -258,7 +268,7 @@ export function SearchSheet({
         })}
       </div>
 
-      <div className="sheet-body">
+      <AnimatedSheetBody minHeight={240} resetScrollKey={typeFilter}>
         {/* Matching Routes */}
         <div className="search-section">
           <div className="section-label">
@@ -420,7 +430,7 @@ export function SearchSheet({
             ))}
           </div>
         )}
-      </div>
+      </AnimatedSheetBody>
     </section>
   );
 }

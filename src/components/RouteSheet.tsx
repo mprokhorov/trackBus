@@ -8,6 +8,7 @@ import {
   IconStar,
   IconSwap,
 } from './Icons';
+import { AnimatedSheetBody, useSheetDragClose } from './SheetMotion';
 import type {
   ApiRouteStops,
   ApiStop,
@@ -26,6 +27,7 @@ interface RouteSheetProps {
   activeVehicle: ApiVehicle | null;
   liveVehiclesCount: number;
   favoriteRoutes: FavoriteRoute[];
+  closing?: boolean;
   onSwitchDirection: (next: SelectedRouteState) => void;
   onToggleFavoriteRoute: (fav: FavoriteRoute) => void;
   onSelectStopFromRoute: (stop: ApiStop) => void;
@@ -38,6 +40,7 @@ export function RouteSheet({
   activeVehicle,
   liveVehiclesCount,
   favoriteRoutes,
+  closing = false,
   onSwitchDirection,
   onToggleFavoriteRoute,
   onSelectStopFromRoute,
@@ -46,7 +49,10 @@ export function RouteSheet({
 }: RouteSheetProps) {
   const [routeStops, setRouteStops] = useState<ApiRouteStops | null>(null);
   const [loading, setLoading] = useState(true);
+  const [flipCount, setFlipCount] = useState(0);
   const [, setTick] = useState(0);
+
+  const { sheetStyle, dragBind } = useSheetDragClose(onClose);
 
   useEffect(() => {
     if (!activeVehicle) return;
@@ -116,6 +122,7 @@ export function RouteSheet({
     : null;
 
   const handleFlip = () => {
+    setFlipCount((c) => c + 1);
     const nextStart = otherStopsList[0]?.StopName || finishStopName;
     const nextFinish =
       otherStopsList[otherStopsList.length - 1]?.StopName || startStopName;
@@ -140,44 +147,50 @@ export function RouteSheet({
   };
 
   return (
-    <section className="sheet" aria-label="Карточка маршрута">
-      <div className="sheet-handle" />
+    <section
+      className={`sheet ${closing ? 'is-closing' : ''}`}
+      style={sheetStyle}
+      aria-label="Карточка маршрута"
+    >
+      <div className="sheet-drag-zone" {...dragBind}>
+        <div className="sheet-handle" />
 
-      <header className="sheet-header">
-        <div className="route-sheet-badge-wrap">
-          <span
-            className="route-pill route-pill-lg"
-            style={{ backgroundColor: meta.classicColor }}
-          >
-            {route.number}
-          </span>
-          <div
-            className="route-mini-figure"
-            dangerouslySetInnerHTML={{
-              __html: getVehicleFigureSvg(route.type, 0.56),
-            }}
-          />
-        </div>
-
-        <div className="sheet-title-block">
-          <div className="sheet-kicker">
-            {meta.label} · Направление {route.direction}
+        <header className="sheet-header">
+          <div className="route-sheet-badge-wrap">
+            <span
+              className="route-pill route-pill-lg"
+              style={{ backgroundColor: meta.classicColor }}
+            >
+              {route.number}
+            </span>
+            <div
+              className="route-mini-figure"
+              dangerouslySetInnerHTML={{
+                __html: getVehicleFigureSvg(route.type, 0.56),
+              }}
+            />
           </div>
-          <h2 className="sheet-title">{finishStopName}</h2>
-          <p className="sheet-subtitle">от «{startStopName}»</p>
-        </div>
 
-        <div className="sheet-header-actions">
-          <button
-            type="button"
-            className="icon-action-btn"
-            onClick={onClose}
-            aria-label="Закрыть маршрут"
-          >
-            <IconClose size={18} />
-          </button>
-        </div>
-      </header>
+          <div key={`head-${route.direction}`} className="sheet-title-block panel-fade">
+            <div className="sheet-kicker">
+              {meta.label} · Направление {route.direction}
+            </div>
+            <h2 className="sheet-title">{finishStopName}</h2>
+            <p className="sheet-subtitle">от «{startStopName}»</p>
+          </div>
+
+          <div className="sheet-header-actions">
+            <button
+              type="button"
+              className="icon-action-btn"
+              onClick={onClose}
+              aria-label="Закрыть маршрут"
+            >
+              <IconClose size={18} />
+            </button>
+          </div>
+        </header>
+      </div>
 
       {/* Directional action bar: favorite per direction, flip direction, or open full route map */}
       <div className="route-action-bar">
@@ -206,7 +219,11 @@ export function RouteSheet({
           onClick={handleFlip}
           title="Поменять направление на обратное"
         >
-          <IconSwap size={16} />
+          <IconSwap
+            size={16}
+            className="swap-rot-icon"
+            style={{ transform: `rotate(${flipCount * 180}deg)` }}
+          />
           <span>Обратно</span>
           {isFavOtherDir && <IconStar size={12} filled className="star-inline" />}
         </button>
@@ -241,9 +258,9 @@ export function RouteSheet({
         )}
       </div>
 
-      <div className="sheet-body">
+      <AnimatedSheetBody minHeight={180} resetScrollKey={route.direction}>
         {loading && (
-          <div className="skeleton-timeline" aria-label="Загрузка списка остановок">
+          <div className="skeleton-timeline panel-fade" aria-label="Загрузка списка остановок">
             {Array.from({ length: 6 }).map((_, idx) => (
               <div key={idx} className="skeleton-timeline-row">
                 <span className="skeleton-dot" />
@@ -257,11 +274,11 @@ export function RouteSheet({
         )}
 
         {!loading && stopsList.length === 0 && (
-          <div className="empty-box">Список остановок для этого направления недоступен</div>
+          <div className="empty-box panel-fade">Список остановок для этого направления недоступен</div>
         )}
 
         {!loading && stopsList.length > 0 && (
-          <ol className="route-stops-timeline">
+          <ol key={`stops-${route.direction}`} className="route-stops-timeline panel-fade">
             {stopsList.map((st, idx) => {
               const isFirst = idx === 0;
               const isLast = idx === stopsList.length - 1;
@@ -289,7 +306,7 @@ export function RouteSheet({
             })}
           </ol>
         )}
-      </div>
+      </AnimatedSheetBody>
     </section>
   );
 }

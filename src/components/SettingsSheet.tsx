@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useRef, useState, type CSSProperties } from 'react';
 import {
   IconCheck,
   IconClose,
@@ -10,6 +10,7 @@ import {
   IconSun,
   IconUpload,
 } from './Icons';
+import { AnimatedSheetBody, useSheetDragClose } from './SheetMotion';
 import type {
   AppSettings,
   FavoriteRoute,
@@ -30,6 +31,7 @@ interface SettingsSheetProps {
   settings: AppSettings;
   favoriteStops: FavoriteStop[];
   favoriteRoutes: FavoriteRoute[];
+  closing?: boolean;
   onChangeSettings: (next: AppSettings) => void;
   onImportBackup: (
     stops: FavoriteStop[],
@@ -69,6 +71,7 @@ export function SettingsSheet({
   settings,
   favoriteStops,
   favoriteRoutes,
+  closing = false,
   onChangeSettings,
   onImportBackup,
   onJumpToSettlement,
@@ -77,6 +80,7 @@ export function SettingsSheet({
   const [regionQuery, setRegionQuery] = useState('');
   const [backupNotice, setBackupNotice] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const { sheetStyle, dragBind } = useSheetDragClose(onClose);
 
   const toggleType = (type: TransportType) => {
     const exists = settings.enabledTypes.includes(type);
@@ -144,31 +148,44 @@ export function SettingsSheet({
     { id: 'light', label: 'Светлая', icon: <IconSun size={14} /> },
     { id: 'dark', label: 'Тёмная', icon: <IconMoon size={14} /> },
   ];
+  const themeIndex = Math.max(0, themeOptions.findIndex((o) => o.id === settings.themeMode));
+  const mapBaseIndex = settings.mapBaseMode === 'satellite' ? 1 : 0;
+  const satProviderIndex = settings.satelliteProvider === 'google' ? 1 : 0;
 
   return (
-    <section className="sheet sheet-tall" aria-label="Настройки">
-      <div className="sheet-handle" />
+    <section
+      className={`sheet sheet-tall ${closing ? 'is-closing' : ''}`}
+      style={sheetStyle}
+      aria-label="Настройки"
+    >
+      <div className="sheet-drag-zone" {...dragBind}>
+        <div className="sheet-handle" />
 
-      <header className="sheet-header">
-        <div className="sheet-title-block">
-          <div className="sheet-kicker">Параметры</div>
-          <h2 className="sheet-title">Настройки</h2>
-        </div>
-        <button
-          type="button"
-          className="icon-action-btn"
-          onClick={onClose}
-          aria-label="Закрыть настройки"
-        >
-          <IconClose size={18} />
-        </button>
-      </header>
+        <header className="sheet-header">
+          <div className="sheet-title-block">
+            <div className="sheet-kicker">Параметры</div>
+            <h2 className="sheet-title">Настройки</h2>
+          </div>
+          <button
+            type="button"
+            className="icon-action-btn"
+            onClick={onClose}
+            aria-label="Закрыть настройки"
+          >
+            <IconClose size={18} />
+          </button>
+        </header>
+      </div>
 
-      <div className="sheet-body settings-body">
+      <AnimatedSheetBody className="settings-body" minHeight={300}>
         {/* 1. Theme */}
         <div className="settings-card">
           <div className="settings-card-title">Тема оформления</div>
-          <div className="segmented-three">
+          <div
+            className="segmented-three has-indicator"
+            style={{ '--seg-count': 3, '--seg-index': themeIndex } as CSSProperties}
+          >
+            <span className="seg-indicator" aria-hidden="true" />
             {themeOptions.map((opt) => (
               <button
                 key={opt.id}
@@ -312,7 +329,11 @@ export function SettingsSheet({
         <div className="settings-card">
           <div className="settings-card-title">Подложка карты и подписи</div>
 
-          <div className="segmented-two">
+          <div
+            className="segmented-two has-indicator"
+            style={{ '--seg-count': 2, '--seg-index': mapBaseIndex } as CSSProperties}
+          >
+            <span className="seg-indicator" aria-hidden="true" />
             <button
               type="button"
               className={`seg-btn ${settings.mapBaseMode === 'scheme' ? 'is-active' : ''}`}
@@ -334,38 +355,52 @@ export function SettingsSheet({
           </div>
 
           <div className="sat-sub-options">
-            <div className="sub-label">Источник спутниковых снимков:</div>
-            <div className="segmented-two">
-              <button
-                type="button"
-                className={`seg-btn ${
-                  settings.satelliteProvider === 'esri' ? 'is-active' : ''
-                }`}
-                onClick={() =>
-                  onChangeSettings({
-                    ...settings,
-                    satelliteProvider: 'esri',
-                    mapBaseMode: 'satellite',
-                  })
-                }
-              >
-                Esri (летняя)
-              </button>
-              <button
-                type="button"
-                className={`seg-btn ${
-                  settings.satelliteProvider === 'google' ? 'is-active' : ''
-                }`}
-                onClick={() =>
-                  onChangeSettings({
-                    ...settings,
-                    satelliteProvider: 'google',
-                    mapBaseMode: 'satellite',
-                  })
-                }
-              >
-                Google (чистый)
-              </button>
+            <div
+              className={`collapsible-section ${
+                settings.mapBaseMode === 'satellite' ? 'is-open' : ''
+              }`}
+            >
+              <div className="collapsible-inner">
+                <div className="sat-provider-block">
+                  <div className="sub-label">Источник спутниковых снимков:</div>
+                  <div
+                    className="segmented-two has-indicator"
+                    style={{ '--seg-count': 2, '--seg-index': satProviderIndex } as CSSProperties}
+                  >
+                    <span className="seg-indicator" aria-hidden="true" />
+                    <button
+                      type="button"
+                      className={`seg-btn ${
+                        settings.satelliteProvider === 'esri' ? 'is-active' : ''
+                      }`}
+                      onClick={() =>
+                        onChangeSettings({
+                          ...settings,
+                          satelliteProvider: 'esri',
+                          mapBaseMode: 'satellite',
+                        })
+                      }
+                    >
+                      Esri (летняя)
+                    </button>
+                    <button
+                      type="button"
+                      className={`seg-btn ${
+                        settings.satelliteProvider === 'google' ? 'is-active' : ''
+                      }`}
+                      onClick={() =>
+                        onChangeSettings({
+                          ...settings,
+                          satelliteProvider: 'google',
+                          mapBaseMode: 'satellite',
+                        })
+                      }
+                    >
+                      Google (чистый)
+                    </button>
+                  </div>
+                </div>
+              </div>
             </div>
 
             <label className="switch-row">
@@ -475,9 +510,9 @@ export function SettingsSheet({
               onChange={handleImportFile}
             />
           </div>
-          {backupNotice && <div className="backup-notice">{backupNotice}</div>}
+          {backupNotice && <div className="backup-notice panel-fade">{backupNotice}</div>}
         </div>
-      </div>
+      </AnimatedSheetBody>
     </section>
   );
 }

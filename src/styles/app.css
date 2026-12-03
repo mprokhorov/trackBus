@@ -579,6 +579,19 @@ input[type='range']::-webkit-slider-thumb {
   border: 1px solid var(--glass-outline);
   box-shadow: var(--glass-specular), var(--shadow-glass);
   z-index: 10;
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  transition:
+    transform 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.2s ease,
+    background-color 0.22s ease,
+    border-color 0.22s ease;
+}
+
+.floating-dock.is-hidden {
+  opacity: 0;
+  transform: translateY(20px) scale(0.96);
+  pointer-events: none;
 }
 
 .dock-search-btn {
@@ -661,12 +674,23 @@ input[type='range']::-webkit-slider-thumb {
 
 @keyframes sheetSlideUp {
   from {
-    transform: translateY(24px);
+    transform: translateY(28px);
     opacity: 0;
   }
   to {
     transform: translateY(0);
     opacity: 1;
+  }
+}
+
+@keyframes sheetSlideDown {
+  from {
+    transform: translateY(0);
+    opacity: 1;
+  }
+  to {
+    transform: translateY(28px);
+    opacity: 0;
   }
 }
 
@@ -687,8 +711,14 @@ input[type='range']::-webkit-slider-thumb {
   border-top: 1px solid var(--glass-border);
   padding-bottom: env(safe-area-inset-bottom, 0px);
   z-index: 20;
-  animation: sheetSlideUp 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+  animation: sheetSlideUp 0.24s cubic-bezier(0.22, 1, 0.36, 1);
   overflow: hidden;
+  transition: background-color 0.22s ease, border-color 0.22s ease;
+}
+
+.sheet.is-closing {
+  animation: sheetSlideDown 0.185s cubic-bezier(0.4, 0, 1, 1) forwards;
+  pointer-events: none;
 }
 
 .sheet.sheet-tall {
@@ -713,6 +743,11 @@ input[type='range']::-webkit-slider-thumb {
     max-height: calc(100vh - 32px);
     max-height: calc(100dvh - 32px);
   }
+}
+
+.sheet-drag-zone {
+  flex-shrink: 0;
+  touch-action: none;
 }
 
 .sheet-handle {
@@ -809,17 +844,44 @@ input[type='range']::-webkit-slider-thumb {
   color: var(--danger);
 }
 
+/* Universal sliding pill indicator for tabs and segmented controls */
+.has-indicator {
+  position: relative;
+  gap: 0 !important;
+}
+
+.seg-indicator {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 4px;
+  width: calc((100% - 8px) / var(--seg-count, 2));
+  border-radius: var(--radius-sm);
+  background: var(--surface-solid);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-card);
+  transform: translateX(calc(var(--seg-index, 0) * 100%));
+  transition:
+    transform 0.28s cubic-bezier(0.32, 1.12, 0.54, 1),
+    background-color 0.2s ease,
+    border-color 0.2s ease;
+  pointer-events: none;
+  z-index: 0;
+}
+
 .sheet-tabs {
   display: flex;
-  gap: 5px;
   padding: 4px;
   margin: 0 16px 10px;
   border-radius: var(--radius-md);
   background: var(--surface-muted);
   border: 1px solid var(--border);
+  flex-shrink: 0;
 }
 
 .sheet-tab {
+  position: relative;
+  z-index: 1;
   flex: 1;
   height: 36px;
   border-radius: var(--radius-sm);
@@ -833,24 +895,95 @@ input[type='range']::-webkit-slider-thumb {
   justify-content: center;
   gap: 5px;
   cursor: pointer;
-  transition: background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+  transition: color 0.18s ease;
 }
 
 .sheet-tab.is-active {
-  background: var(--surface-solid);
-  border-color: var(--border);
   color: var(--ink);
-  box-shadow: var(--shadow-card);
 }
 
 .sheet-body {
-  flex: 1;
+  flex: 0 1 auto;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 4px 16px 16px;
+  padding: 0;
+  will-change: height;
+}
+
+.sheet-body.is-height-animated {
+  transition: height 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.sheet-body-inner {
+  padding: 6px 16px 16px;
+}
+
+@keyframes tabEnterRight {
+  from {
+    opacity: 0;
+    transform: translateX(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes tabEnterLeft {
+  from {
+    opacity: 0;
+    transform: translateX(-14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes panelFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes ctrlFadeIn {
+  from {
+    opacity: 0;
+    transform: scale(0.88) translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+.tab-pane-right {
+  animation: tabEnterRight 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.tab-pane-left {
+  animation: tabEnterLeft 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.panel-fade {
+  animation: panelFadeIn 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ctrl-fade-in {
+  animation: ctrlFadeIn 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.swap-rot-icon {
+  transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .sheet-footer-hint {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   gap: 7px;
@@ -1303,12 +1436,16 @@ input[type='range']::-webkit-slider-thumb {
   font-weight: 700;
   cursor: pointer;
   flex-shrink: 0;
+  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease, transform 0.12s ease;
+}
+
+.schedule-route-chip:active {
+  transform: scale(0.95);
 }
 
 .day-segment {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 4px;
   background: var(--surface-muted);
   padding: 4px;
   border-radius: var(--radius-md);
@@ -1316,6 +1453,8 @@ input[type='range']::-webkit-slider-thumb {
 }
 
 .day-seg-btn {
+  position: relative;
+  z-index: 1;
   height: 32px;
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
@@ -1324,13 +1463,11 @@ input[type='range']::-webkit-slider-thumb {
   font-size: 12.5px;
   font-weight: 600;
   cursor: pointer;
+  transition: color 0.18s ease;
 }
 
 .day-seg-btn.is-active {
-  background: var(--surface-solid);
-  border-color: var(--border);
   color: var(--ink);
-  box-shadow: var(--shadow-card);
 }
 
 .schedule-grid {
@@ -2091,7 +2228,6 @@ input[type='range']::-webkit-slider-thumb {
 .segmented-two,
 .segmented-three {
   display: grid;
-  gap: 4px;
   background: var(--surface-muted);
   padding: 4px;
   border-radius: var(--radius-md);
@@ -2107,6 +2243,8 @@ input[type='range']::-webkit-slider-thumb {
 }
 
 .seg-btn {
+  position: relative;
+  z-index: 1;
   height: 36px;
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
@@ -2119,14 +2257,11 @@ input[type='range']::-webkit-slider-thumb {
   justify-content: center;
   gap: 6px;
   cursor: pointer;
-  transition: background-color 0.14s ease, color 0.14s ease;
+  transition: color 0.18s ease;
 }
 
 .seg-btn.is-active {
-  background: var(--surface-solid);
-  border-color: var(--border);
   color: var(--ink);
-  box-shadow: var(--shadow-card);
 }
 
 .sat-sub-options {
@@ -2134,6 +2269,31 @@ input[type='range']::-webkit-slider-thumb {
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+
+.collapsible-section {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 0.26s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.2s ease;
+}
+
+.collapsible-section.is-open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.collapsible-inner {
+  overflow: hidden;
+}
+
+.sat-provider-block {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding-bottom: 4px;
 }
 
 .sub-label {
@@ -2300,4 +2460,47 @@ input[type='range']::-webkit-slider-thumb {
 
 .spin-icon {
   animation: spin 0.9s linear infinite;
+}
+
+/* Smooth theme & interactive state transitions across pills, chips, and cards */
+.type-pill-toggle,
+.filter-chip,
+.settlement-row,
+.check-box,
+.primary-star-btn,
+.flip-dir-btn,
+.outline-btn,
+.jump-btn,
+.dir-pick-btn,
+.search-stop-row,
+.route-row-card,
+.fav-card,
+.settings-card {
+  transition:
+    background-color 0.16s ease,
+    border-color 0.16s ease,
+    color 0.16s ease,
+    box-shadow 0.16s ease;
+}
+
+.map-stage {
+  transition: background-color 0.24s ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sheet,
+  .sheet.is-closing,
+  .sheet-body.is-height-animated,
+  .seg-indicator,
+  .tab-pane-right,
+  .tab-pane-left,
+  .panel-fade,
+  .ctrl-fade-in,
+  .collapsible-section,
+  .floating-dock,
+  .native-switch-thumb,
+  .swap-rot-icon {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
 }

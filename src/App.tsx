@@ -53,12 +53,51 @@ export default function App() {
   );
 
   const [overlay, setOverlay] = useState<ActiveOverlay>({ kind: 'none' });
+  const [isClosing, setIsClosing] = useState(false);
+  const closeTimerRef = useRef<number | null>(null);
   const [highlightedVehicleId, setHighlightedVehicleId] = useState<string | null>(
     null
   );
   const [activeRouteVehiclesCount, setActiveRouteVehiclesCount] = useState(0);
   const [cameraCommand, setCameraCommand] = useState<MapCameraCommand | null>(null);
   const cameraSeqRef = useRef(0);
+
+  const openOverlay = useCallback((next: ActiveOverlay) => {
+    if (closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+    setIsClosing(false);
+    setOverlay(next);
+  }, []);
+
+  const closeOverlay = useCallback((clearHighlight = false) => {
+    if (closeTimerRef.current !== null) return;
+    setIsClosing(true);
+    closeTimerRef.current = window.setTimeout(() => {
+      closeTimerRef.current = null;
+      if (clearHighlight) setHighlightedVehicleId(null);
+      setOverlay({ kind: 'none' });
+      setIsClosing(false);
+    }, 185);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (closeTimerRef.current !== null) window.clearTimeout(closeTimerRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (overlay.kind === 'none') return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        closeOverlay(overlay.kind === 'route');
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [overlay.kind, closeOverlay]);
 
   // Follow device dark/light theme automatically when themeMode === 'system'
   useEffect(() => {
@@ -150,34 +189,34 @@ export default function App() {
   const handleSelectStopFromMap = useCallback(
     (stop: ApiStop) => {
       setHighlightedVehicleId(null);
-      setOverlay({ kind: 'stop', stop });
+      openOverlay({ kind: 'stop', stop });
       focusPoint(stop.Point.Longitude, stop.Point.Latitude);
     },
-    [focusPoint]
+    [focusPoint, openOverlay]
   );
 
   // Selecting a stop from Search / Favorites / Route timeline: zoom IN if zoomed far out, NEVER unzoom
   const handleSelectStopFromList = useCallback(
     (stop: ApiStop) => {
       setHighlightedVehicleId(null);
-      setOverlay({ kind: 'stop', stop });
+      openOverlay({ kind: 'stop', stop });
       focusPoint(stop.Point.Longitude, stop.Point.Latitude, { minZoom: 15.4 });
     },
-    [focusPoint]
+    [focusPoint, openOverlay]
   );
 
   const handleOpenRoute = useCallback(
     (route: SelectedRouteState, focusVehicleId?: string) => {
       setHighlightedVehicleId(focusVehicleId ?? null);
-      setOverlay({ kind: 'route', route, vehicle: null });
+      openOverlay({ kind: 'route', route, vehicle: null });
     },
-    []
+    [openOverlay]
   );
 
   const handleSelectVehicle = useCallback(
     (vehicle: ApiVehicle, resolvedDir: RouteDirection) => {
       setHighlightedVehicleId(String(vehicle.VehicleId));
-      setOverlay({
+      openOverlay({
         kind: 'route',
         route: {
           routeId: String(vehicle.RouteId),
@@ -188,15 +227,15 @@ export default function App() {
         vehicle,
       });
     },
-    []
+    [openOverlay]
   );
 
   const handleSelectPlace = useCallback(
     (place: SearchAddressHit) => {
-      setOverlay({ kind: 'none' });
+      closeOverlay();
       focusPoint(place.lng, place.lat, { minZoom: 15.4 });
     },
-    [focusPoint]
+    [closeOverlay, focusPoint]
   );
 
   const handleToggleMapBase = useCallback(() => {
@@ -208,6 +247,7 @@ export default function App() {
 
   const selectedRoute = overlay.kind === 'route' ? overlay.route : null;
   const totalFavs = favoriteStops.length + favoriteRoutes.length;
+  const dockHidden = overlay.kind !== 'none' && !isClosing;
 
   return (
     <main className="app-shell">
@@ -227,69 +267,75 @@ export default function App() {
         onActiveRouteVehiclesCount={setActiveRouteVehiclesCount}
       />
 
-      {/* Bottom Floating Mobile Dock (hidden when a sheet is open) */}
-      {overlay.kind === 'none' && (
-        <nav className="floating-dock" aria-label="Основная навигация">
-          <button
-            type="button"
-            className="dock-search-btn"
-            onClick={() => setOverlay({ kind: 'search' })}
-          >
-            <IconSearch size={17} />
-            <span>Поиск маршрута или остановки...</span>
-          </button>
+      {/* Bottom Floating Mobile Dock (smoothly fades out while a sheet is open) */}
+      <nav
+        className={`floating-dock ${dockHidden ? 'is-hidden' : ''}`}
+        aria-label="Основная навигация"
+        aria-hidden={dockHidden}
+      >
+        <button
+          type="button"
+          className="dock-search-btn"
+          tabIndex={dockHidden ? -1 : 0}
+          onClick={() => openOverlay({ kind: 'search' })}
+        >
+          <IconSearch size={17} />
+          <span>Поиск маршрута или остановки...</span>
+        </button>
 
-          <button
-            type="button"
-            className="dock-icon-btn"
-            onClick={() => setOverlay({ kind: 'favorites' })}
-            aria-label="Избранное"
-          >
-            <IconStar size={19} />
-            {totalFavs > 0 && <span className="dock-badge">{totalFavs}</span>}
-          </button>
+        <button
+          type="button"
+          className="dock-icon-btn"
+          tabIndex={dockHidden ? -1 : 0}
+          onClick={() => openOverlay({ kind: 'favorites' })}
+          aria-label="Избранное"
+        >
+          <IconStar size={19} />
+          {totalFavs > 0 && <span className="dock-badge">{totalFavs}</span>}
+        </button>
 
-          <button
-            type="button"
-            className="dock-icon-btn"
-            onClick={() => setOverlay({ kind: 'settings' })}
-            aria-label="Настройки"
-          >
-            <IconSettings size={19} />
-          </button>
-        </nav>
-      )}
+        <button
+          type="button"
+          className="dock-icon-btn"
+          tabIndex={dockHidden ? -1 : 0}
+          onClick={() => openOverlay({ kind: 'settings' })}
+          aria-label="Настройки"
+        >
+          <IconSettings size={19} />
+        </button>
+      </nav>
 
       {/* Active Bottom Sheet */}
       {overlay.kind === 'stop' && (
         <StopSheet
+          key={overlay.stop.StopId}
           stop={overlay.stop}
           enabledTypes={settings.enabledTypes}
           isFavorite={favoriteStops.some((s) => s.stopId === overlay.stop.StopId)}
           favoriteRoutes={favoriteRoutes}
+          closing={isClosing}
           onToggleFavoriteStop={handleToggleFavoriteStop}
           onToggleFavoriteRoute={handleToggleFavoriteRoute}
           onOpenRoute={handleOpenRoute}
-          onClose={() => setOverlay({ kind: 'none' })}
+          onClose={() => closeOverlay()}
         />
       )}
 
       {overlay.kind === 'route' && (
         <RouteSheet
+          key={overlay.route.routeId}
           route={overlay.route}
           activeVehicle={overlay.vehicle}
           liveVehiclesCount={activeRouteVehiclesCount}
           favoriteRoutes={favoriteRoutes}
+          closing={isClosing}
           onSwitchDirection={(nextRoute) =>
-            setOverlay({ kind: 'route', route: nextRoute, vehicle: null })
+            openOverlay({ kind: 'route', route: nextRoute, vehicle: null })
           }
           onToggleFavoriteRoute={handleToggleFavoriteRoute}
           onSelectStopFromRoute={handleSelectStopFromList}
           onShowFullRoute={triggerFitRoute}
-          onClose={() => {
-            setHighlightedVehicleId(null);
-            setOverlay({ kind: 'none' });
-          }}
+          onClose={() => closeOverlay(true)}
         />
       )}
 
@@ -298,11 +344,12 @@ export default function App() {
           settings={settings}
           favoriteStops={favoriteStops}
           favoriteRoutes={favoriteRoutes}
+          closing={isClosing}
           onSelectStop={handleSelectStopFromList}
           onSelectRoute={(r) => handleOpenRoute(r)}
           onSelectPlace={handleSelectPlace}
-          onOpenSettings={() => setOverlay({ kind: 'settings' })}
-          onClose={() => setOverlay({ kind: 'none' })}
+          onOpenSettings={() => openOverlay({ kind: 'settings' })}
+          onClose={() => closeOverlay()}
         />
       )}
 
@@ -310,6 +357,7 @@ export default function App() {
         <FavoritesSheet
           favoriteStops={favoriteStops}
           favoriteRoutes={favoriteRoutes}
+          closing={isClosing}
           onSelectStop={handleSelectStopFromList}
           onSelectRoute={(r) => handleOpenRoute(r)}
           onRemoveStop={(stopId) =>
@@ -318,7 +366,7 @@ export default function App() {
           onRemoveRoute={(key) =>
             setFavoriteRoutes((prev) => prev.filter((r) => r.key !== key))
           }
-          onClose={() => setOverlay({ kind: 'none' })}
+          onClose={() => closeOverlay()}
         />
       )}
 
@@ -327,6 +375,7 @@ export default function App() {
           settings={settings}
           favoriteStops={favoriteStops}
           favoriteRoutes={favoriteRoutes}
+          closing={isClosing}
           onChangeSettings={setSettings}
           onImportBackup={(stops, routes, importedSettings) => {
             setFavoriteStops(stops);
@@ -336,7 +385,7 @@ export default function App() {
           onJumpToSettlement={(lng, lat, zoom) =>
             focusPoint(lng, lat, { exactZoom: zoom })
           }
-          onClose={() => setOverlay({ kind: 'none' })}
+          onClose={() => closeOverlay()}
         />
       )}
     </main>

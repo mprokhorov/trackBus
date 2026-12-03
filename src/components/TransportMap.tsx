@@ -1567,7 +1567,7 @@ export function TransportMap({
       {(apiError || outOfRegion) && (
         <div className="map-status-stack">
           {apiError && (
-            <div className="map-warning-pill" role="alert">
+            <div className="map-warning-pill ctrl-fade-in" role="alert">
               {apiError}
             </div>
           )}
@@ -1575,7 +1575,7 @@ export function TransportMap({
           {outOfRegion && (
             <button
               type="button"
-              className="map-region-pill"
+              className="map-region-pill ctrl-fade-in"
               onClick={handleReturnToRegion}
             >
               Вне выбранных населённых пунктов · Вернуться
@@ -1602,7 +1602,7 @@ export function TransportMap({
         {Math.abs(bearing) > 2 && (
           <button
             type="button"
-            className="map-ctrl-btn"
+            className="map-ctrl-btn ctrl-fade-in"
             onClick={() => mapRef.current?.easeTo({ bearing: 0, duration: 350 })}
             title="На север"
             aria-label="Выровнять карту на север"

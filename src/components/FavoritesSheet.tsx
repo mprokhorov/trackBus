@@ -5,6 +5,7 @@ import {
   IconStar,
   IconTrash,
 } from './Icons';
+import { AnimatedSheetBody, useSheetDragClose } from './SheetMotion';
 import type {
   ApiStop,
   FavoriteRoute,
@@ -16,6 +17,7 @@ import { TRANSPORT_META } from '../types/transport';
 interface FavoritesSheetProps {
   favoriteStops: FavoriteStop[];
   favoriteRoutes: FavoriteRoute[];
+  closing?: boolean;
   onSelectStop: (stop: ApiStop) => void;
   onSelectRoute: (route: SelectedRouteState) => void;
   onRemoveStop: (stopId: string) => void;
@@ -26,6 +28,7 @@ interface FavoritesSheetProps {
 export function FavoritesSheet({
   favoriteStops,
   favoriteRoutes,
+  closing = false,
   onSelectStop,
   onSelectRoute,
   onRemoveStop,
@@ -33,32 +36,39 @@ export function FavoritesSheet({
   onClose,
 }: FavoritesSheetProps) {
   const isEmpty = favoriteStops.length === 0 && favoriteRoutes.length === 0;
+  const { sheetStyle, dragBind } = useSheetDragClose(onClose);
 
   return (
-    <section className="sheet sheet-tall" aria-label="Избранное">
-      <div className="sheet-handle" />
+    <section
+      className={`sheet sheet-tall ${closing ? 'is-closing' : ''}`}
+      style={sheetStyle}
+      aria-label="Избранное"
+    >
+      <div className="sheet-drag-zone" {...dragBind}>
+        <div className="sheet-handle" />
 
-      <header className="sheet-header">
-        <div className="sheet-title-block">
-          <div className="sheet-kicker">Сохранённое</div>
-          <h2 className="sheet-title">Избранное</h2>
-          <p className="sheet-subtitle">
-            Остановки видны на любом зуме, маршруты проявляются по мере приближения
-          </p>
-        </div>
-        <button
-          type="button"
-          className="icon-action-btn"
-          onClick={onClose}
-          aria-label="Закрыть избранное"
-        >
-          <IconClose size={18} />
-        </button>
-      </header>
+        <header className="sheet-header">
+          <div className="sheet-title-block">
+            <div className="sheet-kicker">Сохранённое</div>
+            <h2 className="sheet-title">Избранное</h2>
+            <p className="sheet-subtitle">
+              Остановки видны на любом зуме, маршруты проявляются по мере приближения
+            </p>
+          </div>
+          <button
+            type="button"
+            className="icon-action-btn"
+            onClick={onClose}
+            aria-label="Закрыть избранное"
+          >
+            <IconClose size={18} />
+          </button>
+        </header>
+      </div>
 
-      <div className="sheet-body">
+      <AnimatedSheetBody minHeight={180}>
         {isEmpty && (
-          <div className="empty-state-card">
+          <div className="empty-state-card panel-fade">
             <IconStar size={28} className="empty-star-icon" />
             <h3>Пока ничего не сохранено</h3>
             <p>
@@ -167,7 +177,7 @@ export function FavoritesSheet({
             })}
           </div>
         )}
-      </div>
+      </AnimatedSheetBody>
     </section>
   );
 }

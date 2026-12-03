@@ -199,6 +199,7 @@ export const TRANSPORT_META: Record<
   TransportType,
   {
     label: string;
+    pluralLabel: string;
     shortLabel: string;
     classicColor: string;
     minskColor: string;
@@ -207,34 +208,39 @@ export const TRANSPORT_META: Record<
 > = {
   0: {
     label: 'Автобус',
-    shortLabel: 'Авт',
+    pluralLabel: 'Автобусы',
+    shortLabel: 'Автобусы',
     classicColor: '#00B248',
     minskColor: '#F5C400',
     minskAccent: '#9A6700',
   },
   1: {
     label: 'Троллейбус',
-    shortLabel: 'Трол',
+    pluralLabel: 'Троллейбусы',
+    shortLabel: 'Троллейбусы',
     classicColor: '#1E88E5',
     minskColor: '#52C41A',
     minskAccent: '#1F6B1A',
   },
   2: {
     label: 'Трамвай',
-    shortLabel: 'Трам',
+    pluralLabel: 'Трамваи',
+    shortLabel: 'Трамваи',
     classicColor: '#E53935',
     minskColor: '#00A8B5',
     minskAccent: '#D92D20',
   },
   3: {
     label: 'Маршрутка',
-    shortLabel: 'Марш',
+    pluralLabel: 'Маршрутки',
+    shortLabel: 'Маршрутки',
     classicColor: '#FB8C00',
     minskColor: '#FFFFFF',
     minskAccent: '#F59E0B',
   },
   4: {
     label: 'Метро',
+    pluralLabel: 'Метро',
     shortLabel: 'Метро',
     classicColor: '#1D5FD6',
     minskColor: '#1D5FD6',
@@ -246,4 +252,17 @@ export const ALL_TRANSPORT_TYPES: TransportType[] = [0, 1, 2, 3, 4];
 
 export function makeFavoriteRouteKey(routeId: string, direction: RouteDirection): string {
   return `${routeId}_${direction}`;
+}
+
+/**
+ * Strips leading/trailing commas and collapses empty segments from upstream stop
+ * address descriptors (e.g., ", Лесной" -> "Лесной").
+ */
+export function formatStopAddress(raw?: string | null): string {
+  if (!raw) return '';
+  return raw
+    .split(',')
+    .map((part) => part.replace(/^[\s;·–—-]+|[\s;·–—-]+$/g, '').trim())
+    .filter(Boolean)
+    .join(', ');
 }

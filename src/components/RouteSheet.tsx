@@ -18,10 +18,10 @@ import type {
   SelectedRouteState,
   VehicleIconMode,
 } from '../types/transport';
-import { TRANSPORT_META, makeFavoriteRouteKey } from '../types/transport';
+import { formatStopAddress, makeFavoriteRouteKey } from '../types/transport';
 import { getRouteStops } from '../api/transportApi';
 import { getRoutePillStyle, resolveMinskMetroLine } from '../data/minskMetro';
-import { getVehicleFigureSvg } from '../utils/vehicleSvg';
+import { getVehicleFigureSvg, getVehicleMiniGlyph } from '../utils/vehicleSvg';
 import { motionEngine } from '../utils/motionEngine';
 
 interface RouteSheetProps {
@@ -87,7 +87,6 @@ export function RouteSheet({
     };
   }, [route.routeId]);
 
-  const meta = TRANSPORT_META[route.type] ?? TRANSPORT_META[0];
   const metroLine =
     route.type === 4
       ? resolveMinskMetroLine({
@@ -227,10 +226,15 @@ export function RouteSheet({
                       backgroundColor: pill.backgroundColor,
                       color: pill.color,
                       borderColor: pill.borderColor,
+                      '--pill-cutout': pill.cutoutColor,
                     } as CSSProperties
                   }
                 >
-                  {route.number}
+                  <span
+                    className="route-pill-glyph"
+                    dangerouslySetInnerHTML={{ __html: getVehicleMiniGlyph(route.type) }}
+                  />
+                  <span>{route.number}</span>
                 </span>
                 <div
                   className="route-mini-figure"
@@ -246,12 +250,11 @@ export function RouteSheet({
             key={`head-${route.routeId}-${effectiveDir}`}
             className="sheet-title-block panel-fade"
           >
-            <div
-              className="sheet-kicker"
-              style={metroLine ? { color: accentColor } : undefined}
-            >
-              {metroLine ? metroLine.lineName : meta.label}
-            </div>
+            {metroLine && (
+              <div className="metro-line-kicker" style={{ color: accentColor }}>
+                {metroLine.lineName}
+              </div>
+            )}
             <h2 className="sheet-title route-heading-endpoints">
               <span>{startStopName}</span>
               <span className="route-dir-arrow" aria-hidden="true">→</span>
@@ -364,6 +367,7 @@ export function RouteSheet({
             {stopsList.map((st, idx) => {
               const isFirst = idx === 0;
               const isLast = idx === stopsList.length - 1;
+              const cleanAddr = formatStopAddress(st.Address);
               return (
                 <li key={`${st.StopId}-${idx}`} className="timeline-item">
                   <button
@@ -377,8 +381,8 @@ export function RouteSheet({
                     />
                     <div className="timeline-content">
                       <span className="timeline-name">{st.StopName}</span>
-                      {st.Address && (
-                        <span className="timeline-addr">{st.Address}</span>
+                      {cleanAddr && (
+                        <span className="timeline-addr">{cleanAddr}</span>
                       )}
                     </div>
                     <IconPin size={14} className="timeline-pin" />

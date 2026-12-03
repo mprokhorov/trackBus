@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { IconSearch, IconSettings, IconStar } from './components/Icons';
+import { formatStopAddress } from './types/transport';
 import type {
   ApiStop,
   ApiVehicle,
@@ -168,7 +169,7 @@ export default function App() {
         {
           stopId: stop.StopId,
           stopName: stop.StopName,
-          address: stop.Address || '',
+          address: formatStopAddress(stop.Address),
           lat: stop.Point.Latitude,
           lng: stop.Point.Longitude,
           bearing: stop.Bearing || 0,

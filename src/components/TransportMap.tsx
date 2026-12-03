@@ -50,7 +50,9 @@ import {
 } from '../utils/mapStyles';
 import {
   loadCachedTramStopIds,
+  loadLastGeo,
   saveCachedTramStopIds,
+  saveLastGeo,
 } from '../utils/storage';
 import { renderVehicleMarkerHtml } from '../utils/vehicleSvg';
 import { motionEngine } from '../utils/motionEngine';
@@ -1220,201 +1222,269 @@ export function TransportMap({
     }
   }, []);
 
-  // Initialize MapLibre instance once
+  // Initialize MapLibre instance directly at user's current geolocation (no Minsk-center jump)
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
 
+    let disposed = false;
+    let map: maplibregl.Map | null = null;
+    let moveDebounce: number | null = null;
+    let interval: number | null = null;
+    let geoFallbackTimer: number | null = null;
+
     const initialSettlements = getSelectedSettlements(settingsRef.current.selectedSettlementIds);
     const primary = initialSettlements[0];
-    const initialStyle = getMapStyleForSettings(
-      settingsRef.current.mapBaseMode,
-      settingsRef.current.satelliteProvider,
-      resolvedThemeRef.current,
-      settingsRef.current.showStreetNames,
-      settingsRef.current.showHouseNumbers
-    );
-    lastStyleKeyRef.current = `${settingsRef.current.mapBaseMode}|${settingsRef.current.satelliteProvider}|${resolvedThemeRef.current}`;
+    const cachedGeo = loadLastGeo();
 
-    let map: maplibregl.Map;
-    try {
-      map = new maplibregl.Map({
-        container: containerRef.current,
-        style: initialStyle,
-        center: primary.center,
-        zoom: primary.defaultZoom,
-        maxZoom: 19,
-        minZoom: 6.5,
-        attributionControl: false,
-        pitchWithRotate: false,
-        maxTileCacheZoomLevels: 8,
-        fadeDuration: 260,
-      });
-    } catch (err) {
-      setMapInitError(
-        err instanceof Error
-          ? err.message
-          : 'Браузер не поддерживает WebGL для отображения карты'
+    const mountMap = (
+      startCenter: [number, number],
+      startZoom: number,
+      initialUserCoords: [number, number] | null
+    ) => {
+      if (disposed || !containerRef.current || mapRef.current) return;
+
+      const initialStyle = getMapStyleForSettings(
+        settingsRef.current.mapBaseMode,
+        settingsRef.current.satelliteProvider,
+        resolvedThemeRef.current,
+        settingsRef.current.showStreetNames,
+        settingsRef.current.showHouseNumbers
       );
-      return;
-    }
+      lastStyleKeyRef.current = `${settingsRef.current.mapBaseMode}|${settingsRef.current.satelliteProvider}|${resolvedThemeRef.current}`;
 
-    mapRef.current = map;
-
-    let lastBodyStr = '';
-    let lastBoostStr = '';
-    const syncZoomScale = () => {
-      const el = stageRef.current;
-      if (!el) return;
-      const { bodyScale, badgeBoost } = computeMarkerScales(map.getZoom());
-      const bodyStr = bodyScale.toFixed(3);
-      const boostStr = badgeBoost.toFixed(3);
-      if (bodyStr !== lastBodyStr) {
-        lastBodyStr = bodyStr;
-        el.style.setProperty('--vm-scale', bodyStr);
-      }
-      if (boostStr !== lastBoostStr) {
-        lastBoostStr = boostStr;
-        el.style.setProperty('--vm-badge-boost', boostStr);
-      }
-    };
-    syncZoomScale();
-    map.on('zoom', syncZoomScale);
-
-    const markUserInteracted = (e: { originalEvent?: unknown }) => {
-      if (e.originalEvent) userInteractedRef.current = true;
-    };
-    map.on('dragstart', markUserInteracted);
-    map.on('zoomstart', markUserInteracted);
-    map.on('rotatestart', markUserInteracted);
-
-    const handleStyleReady = () => {
-      applyLabelVisibility(map);
-      if (ensureCustomLayers(map)) {
-        styleReadyRef.current = true;
-        syncGeoJsonSources();
-      }
-    };
-
-    map.on('style.load', handleStyleReady);
-    map.on('styledata', () => {
-      if (!map.getSource('regular-stops-src')) {
-        handleStyleReady();
-      }
-    });
-
-    map.once('render', () => setMapReady(true));
-
-    map.on('load', () => {
-      setMapReady(true);
-      handleStyleReady();
-      refreshRegularStops();
-      pollVehicles();
-
-      // Open at user's current geolocation by default (fallback remains primary settlement)
-      if (
-        !initialGeoDoneRef.current &&
-        typeof navigator !== 'undefined' &&
-        'geolocation' in navigator
-      ) {
-        initialGeoDoneRef.current = true;
-        navigator.geolocation.getCurrentPosition(
-          (pos) => {
-            const coords: [number, number] = [pos.coords.longitude, pos.coords.latitude];
-            setUserLocation(coords);
-            if (!userInteractedRef.current && mapRef.current) {
-              mapRef.current.flyTo({
-                center: coords,
-                zoom: 15.4,
-                duration: 700,
-              });
-            }
-          },
-          () => {
-            // Permission denied or unavailable — keep default settlement center
-          },
-          { enableHighAccuracy: true, timeout: 6500, maximumAge: 60_000 }
+      try {
+        map = new maplibregl.Map({
+          container: containerRef.current,
+          style: initialStyle,
+          center: startCenter,
+          zoom: startZoom,
+          maxZoom: 19,
+          minZoom: 6.5,
+          attributionControl: false,
+          pitchWithRotate: false,
+          maxTileCacheZoomLevels: 8,
+          fadeDuration: 260,
+        });
+      } catch (err) {
+        setMapInitError(
+          err instanceof Error
+            ? err.message
+            : 'Браузер не поддерживает WebGL для отображения карты'
         );
+        return;
       }
-    });
 
-    // Generous +-20px tap/click hit-box for effortless stop selection on mobile & desktop
-    const STOP_LAYERS = [
-      'fav-stops-circle',
-      'selected-route-stops-circle',
-      'regular-stops-circle',
-    ];
+      mapRef.current = map;
+      if (initialUserCoords) {
+        setUserLocation(initialUserCoords);
+      }
 
-    const queryNearbyStop = (point: maplibregl.Point, pad: number) => {
-      const activeLayers = STOP_LAYERS.filter((id) => Boolean(map.getLayer(id)));
-      if (activeLayers.length === 0) return null;
-      const bbox: [maplibregl.PointLike, maplibregl.PointLike] = [
-        [point.x - pad, point.y - pad],
-        [point.x + pad, point.y + pad],
-      ];
-      const features = map.queryRenderedFeatures(bbox, { layers: activeLayers });
-      if (features.length === 0) return null;
-
-      let best = features[0];
-      let bestPriority = activeLayers.indexOf(best.layer.id);
-      let bestDist2 = Infinity;
-
-      for (const f of features) {
-        if (f.geometry.type !== 'Point') continue;
-        const prio = activeLayers.indexOf(f.layer.id);
-        const projected = map.project(f.geometry.coordinates as [number, number]);
-        const dx = projected.x - point.x;
-        const dy = projected.y - point.y;
-        const d2 = dx * dx + dy * dy;
-        if (prio < bestPriority || (prio === bestPriority && d2 < bestDist2)) {
-          best = f;
-          bestPriority = prio;
-          bestDist2 = d2;
+      let lastBodyStr = '';
+      let lastBoostStr = '';
+      const syncZoomScale = () => {
+        const el = stageRef.current;
+        if (!el || !map) return;
+        const { bodyScale, badgeBoost } = computeMarkerScales(map.getZoom());
+        const bodyStr = bodyScale.toFixed(3);
+        const boostStr = badgeBoost.toFixed(3);
+        if (bodyStr !== lastBodyStr) {
+          lastBodyStr = bodyStr;
+          el.style.setProperty('--vm-scale', bodyStr);
         }
-      }
-      return best;
-    };
+        if (boostStr !== lastBoostStr) {
+          lastBoostStr = boostStr;
+          el.style.setProperty('--vm-badge-boost', boostStr);
+        }
+      };
+      syncZoomScale();
+      map.on('zoom', syncZoomScale);
 
-    map.on('click', (e) => {
-      const f = queryNearbyStop(e.point, 20);
-      if (!f || !f.properties || f.geometry.type !== 'Point') return;
-      const [lng, lat] = f.geometry.coordinates;
-      onSelectStopRef.current({
-        StopId: String(f.properties.stopId),
-        StopName: String(f.properties.stopName),
-        Address: String(f.properties.address || ''),
-        Bearing: Number(f.properties.bearing || 0),
-        StopType: Number(f.properties.stopType || 1),
-        Point: { Latitude: lat, Longitude: lng },
+      const markUserInteracted = (e: { originalEvent?: unknown }) => {
+        if (e.originalEvent) userInteractedRef.current = true;
+      };
+      map.on('dragstart', markUserInteracted);
+      map.on('zoomstart', markUserInteracted);
+      map.on('rotatestart', markUserInteracted);
+
+      const handleStyleReady = () => {
+        if (!map) return;
+        applyLabelVisibility(map);
+        if (ensureCustomLayers(map)) {
+          styleReadyRef.current = true;
+          syncGeoJsonSources();
+        }
+      };
+
+      map.on('style.load', handleStyleReady);
+      map.on('styledata', () => {
+        if (map && !map.getSource('regular-stops-src')) {
+          handleStyleReady();
+        }
       });
-    });
 
-    map.on('mousemove', (e) => {
-      const hit = queryNearbyStop(e.point, 14);
-      map.getCanvas().style.cursor = hit ? 'pointer' : '';
-    });
+      map.once('render', () => setMapReady(true));
 
-    let moveDebounce: number | null = null;
-    map.on('moveend', () => {
-      setBearing(map.getBearing());
-      syncGeoJsonSources();
-
-      if (moveDebounce !== null) window.clearTimeout(moveDebounce);
-      moveDebounce = window.setTimeout(() => {
+      map.on('load', () => {
+        setMapReady(true);
+        handleStyleReady();
         refreshRegularStops();
         pollVehicles();
-      }, 220);
-    });
+      });
 
-    map.on('rotate', () => {
-      setBearing(map.getBearing());
-    });
+      // Generous +-20px tap/click hit-box for effortless stop selection on mobile & desktop
+      const STOP_LAYERS = [
+        'fav-stops-circle',
+        'selected-route-stops-circle',
+        'regular-stops-circle',
+      ];
 
-    const interval = window.setInterval(() => {
-      pollVehicles();
-    }, POLL_INTERVAL_MS);
+      const queryNearbyStop = (point: maplibregl.Point, pad: number) => {
+        if (!map) return null;
+        const activeLayers = STOP_LAYERS.filter((id) => Boolean(map?.getLayer(id)));
+        if (activeLayers.length === 0) return null;
+        const bbox: [maplibregl.PointLike, maplibregl.PointLike] = [
+          [point.x - pad, point.y - pad],
+          [point.x + pad, point.y + pad],
+        ];
+        const features = map.queryRenderedFeatures(bbox, { layers: activeLayers });
+        if (features.length === 0) return null;
+
+        let best = features[0];
+        let bestPriority = activeLayers.indexOf(best.layer.id);
+        let bestDist2 = Infinity;
+
+        for (const f of features) {
+          if (f.geometry.type !== 'Point') continue;
+          const prio = activeLayers.indexOf(f.layer.id);
+          const projected = map.project(f.geometry.coordinates as [number, number]);
+          const dx = projected.x - point.x;
+          const dy = projected.y - point.y;
+          const d2 = dx * dx + dy * dy;
+          if (prio < bestPriority || (prio === bestPriority && d2 < bestDist2)) {
+            best = f;
+            bestPriority = prio;
+            bestDist2 = d2;
+          }
+        }
+        return best;
+      };
+
+      map.on('click', (e) => {
+        const f = queryNearbyStop(e.point, 20);
+        if (!f || !f.properties || f.geometry.type !== 'Point') return;
+        const [lng, lat] = f.geometry.coordinates;
+        onSelectStopRef.current({
+          StopId: String(f.properties.stopId),
+          StopName: String(f.properties.stopName),
+          Address: String(f.properties.address || ''),
+          Bearing: Number(f.properties.bearing || 0),
+          StopType: Number(f.properties.stopType || 1),
+          Point: { Latitude: lat, Longitude: lng },
+        });
+      });
+
+      map.on('mousemove', (e) => {
+        if (!map) return;
+        const hit = queryNearbyStop(e.point, 14);
+        map.getCanvas().style.cursor = hit ? 'pointer' : '';
+      });
+
+      map.on('moveend', () => {
+        if (!map) return;
+        setBearing(map.getBearing());
+        syncGeoJsonSources();
+
+        if (moveDebounce !== null) window.clearTimeout(moveDebounce);
+        moveDebounce = window.setTimeout(() => {
+          refreshRegularStops();
+          pollVehicles();
+        }, 220);
+      });
+
+      map.on('rotate', () => {
+        if (map) setBearing(map.getBearing());
+      });
+
+      interval = window.setInterval(() => {
+        pollVehicles();
+      }, POLL_INTERVAL_MS);
+    };
+
+    if (
+      !initialGeoDoneRef.current &&
+      typeof navigator !== 'undefined' &&
+      'geolocation' in navigator
+    ) {
+      initialGeoDoneRef.current = true;
+      let mounted = false;
+
+      // Fast probe: if OS cached GPS answers quickly (usually 15-80ms), mount directly there;
+      // otherwise mount immediately at cached last geolocation (or settlement fallback) with zero fly-over.
+      const waitMs = cachedGeo ? 250 : 1200;
+      geoFallbackTimer = window.setTimeout(() => {
+        if (mounted || disposed) return;
+        mounted = true;
+        mountMap(
+          cachedGeo ?? primary.center,
+          cachedGeo ? 15.4 : primary.defaultZoom,
+          cachedGeo
+        );
+      }, waitMs);
+
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          if (disposed) return;
+          const coords: [number, number] = [pos.coords.longitude, pos.coords.latitude];
+          saveLastGeo(coords);
+          if (geoFallbackTimer !== null) {
+            window.clearTimeout(geoFallbackTimer);
+            geoFallbackTimer = null;
+          }
+          if (!mounted) {
+            mounted = true;
+            mountMap(coords, 15.4, coords);
+          } else {
+            setUserLocation(coords);
+            if (!userInteractedRef.current && mapRef.current) {
+              const cur = mapRef.current.getCenter();
+              const movedFar =
+                Math.abs(cur.lng - coords[0]) > 0.0012 ||
+                Math.abs(cur.lat - coords[1]) > 0.0008;
+              if (!cachedGeo || movedFar) {
+                mapRef.current.jumpTo({ center: coords, zoom: 15.4 });
+              }
+            }
+          }
+        },
+        () => {
+          if (disposed) return;
+          if (geoFallbackTimer !== null) {
+            window.clearTimeout(geoFallbackTimer);
+            geoFallbackTimer = null;
+          }
+          if (!mounted) {
+            mounted = true;
+            mountMap(
+              cachedGeo ?? primary.center,
+              cachedGeo ? 15.4 : primary.defaultZoom,
+              cachedGeo
+            );
+          }
+        },
+        { enableHighAccuracy: true, timeout: 6500, maximumAge: 120_000 }
+      );
+    } else {
+      mountMap(
+        cachedGeo ?? primary.center,
+        cachedGeo ? 15.4 : primary.defaultZoom,
+        cachedGeo
+      );
+    }
 
     return () => {
-      window.clearInterval(interval);
+      disposed = true;
+      if (geoFallbackTimer !== null) window.clearTimeout(geoFallbackTimer);
+      if (interval !== null) window.clearInterval(interval);
       if (moveDebounce !== null) window.clearTimeout(moveDebounce);
       if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
       pollAbortRef.current?.abort();
@@ -1422,7 +1492,7 @@ export function TransportMap({
       for (const m of markersRef.current.values()) m.marker.remove();
       markersRef.current.clear();
       userMarkerRef.current?.remove();
-      map.remove();
+      map?.remove();
       mapRef.current = null;
     };
   }, [applyLabelVisibility, ensureCustomLayers, pollVehicles, refreshRegularStops, syncGeoJsonSources]);
@@ -1619,9 +1689,11 @@ export function TransportMap({
 
   const handleLocateMe = () => {
     if (!navigator.geolocation) return;
+    userInteractedRef.current = true;
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         const coords: [number, number] = [pos.coords.longitude, pos.coords.latitude];
+        saveLastGeo(coords);
         setUserLocation(coords);
         const curZ = mapRef.current?.getZoom() ?? 15.4;
         mapRef.current?.flyTo({ center: coords, zoom: Math.max(curZ, 15.4), duration: 700 });

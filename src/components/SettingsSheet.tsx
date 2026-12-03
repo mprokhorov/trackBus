@@ -129,7 +129,7 @@ export function SettingsSheet({
       }
       onImportBackup(parsed.favoriteStops, parsed.favoriteRoutes, parsed.settings);
       setBackupNotice(
-        `Импортировано: ${parsed.favoriteStops.length} ост., ${parsed.favoriteRoutes.length} маршр.`
+        `Импортировано: остановок — ${parsed.favoriteStops.length}, маршрутов — ${parsed.favoriteRoutes.length}`
       );
     } catch {
       setBackupNotice('Не удалось прочитать файл');
@@ -171,7 +171,6 @@ export function SettingsSheet({
 
         <header className="sheet-header">
           <div className="sheet-title-block">
-            <div className="sheet-kicker">Параметры</div>
             <h2 className="sheet-title">Настройки</h2>
           </div>
           <button

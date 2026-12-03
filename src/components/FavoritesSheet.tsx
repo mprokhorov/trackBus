@@ -14,6 +14,7 @@ import type {
   SelectedRouteState,
   VehicleIconMode,
 } from '../types/transport';
+import { formatStopAddress } from '../types/transport';
 import { getRoutePillStyle, resolveMinskMetroLine } from '../data/minskMetro';
 import { getVehicleMiniGlyph } from '../utils/vehicleSvg';
 
@@ -62,7 +63,6 @@ export function FavoritesSheet({
 
         <header className="sheet-header">
           <div className="sheet-title-block">
-            <div className="sheet-kicker">Сохранённое</div>
             <h2 className="sheet-title">Избранное</h2>
             <p className="sheet-subtitle">
               Остановки видны на любом зуме, маршруты проявляются по мере приближения
@@ -98,42 +98,45 @@ export function FavoritesSheet({
               <span>Остановки ({favoriteStops.length})</span>
             </div>
 
-            {favoriteStops.map((st) => (
-              <div key={st.stopId} className="fav-card">
-                <button
-                  type="button"
-                  className="fav-card-main"
-                  onClick={() =>
-                    onSelectStop({
-                      StopId: st.stopId,
-                      StopName: st.stopName,
-                      Address: st.address,
-                      Bearing: st.bearing,
-                      StopType: st.stopType ?? 1,
-                      Point: { Latitude: st.lat, Longitude: st.lng },
-                    })
-                  }
-                >
-                  <span className="fav-stop-star">
-                    <IconStar size={15} filled />
-                  </span>
-                  <div className="fav-card-text">
-                    <div className="fav-card-title">{st.stopName}</div>
-                    {st.address && (
-                      <div className="fav-card-sub">{st.address}</div>
-                    )}
-                  </div>
-                </button>
-                <button
-                  type="button"
-                  className="icon-action-btn small danger"
-                  onClick={() => onRemoveStop(st.stopId)}
-                  aria-label="Удалить остановку из избранного"
-                >
-                  <IconTrash size={15} />
-                </button>
-              </div>
-            ))}
+            {favoriteStops.map((st) => {
+              const cleanAddr = formatStopAddress(st.address);
+              return (
+                <div key={st.stopId} className="fav-card">
+                  <button
+                    type="button"
+                    className="fav-card-main"
+                    onClick={() =>
+                      onSelectStop({
+                        StopId: st.stopId,
+                        StopName: st.stopName,
+                        Address: cleanAddr,
+                        Bearing: st.bearing,
+                        StopType: st.stopType ?? 1,
+                        Point: { Latitude: st.lat, Longitude: st.lng },
+                      })
+                    }
+                  >
+                    <span className="fav-stop-star">
+                      <IconStar size={15} filled />
+                    </span>
+                    <div className="fav-card-text">
+                      <div className="fav-card-title">{st.stopName}</div>
+                      {cleanAddr && (
+                        <div className="fav-card-sub">{cleanAddr}</div>
+                      )}
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    className="icon-action-btn small danger"
+                    onClick={() => onRemoveStop(st.stopId)}
+                    aria-label="Удалить остановку из избранного"
+                  >
+                    <IconTrash size={15} />
+                  </button>
+                </div>
+              );
+            })}
           </div>
         )}
 

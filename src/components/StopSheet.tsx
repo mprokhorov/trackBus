@@ -3,7 +3,7 @@ import {
   IconClock,
   IconClose,
   IconDirection,
-  IconRefresh,
+  IconPin,
   IconRoute,
   IconSignal,
   IconStar,
@@ -20,7 +20,7 @@ import type {
   TransportType,
   VehicleIconMode,
 } from '../types/transport';
-import { makeFavoriteRouteKey } from '../types/transport';
+import { formatStopAddress, makeFavoriteRouteKey } from '../types/transport';
 import {
   getCachedRouteTrack,
   getRouteStops,
@@ -375,6 +375,9 @@ export function StopSheet({
   const tabIndex = TAB_ORDER.indexOf(tab);
   const dayIndex = DAY_ORDER.indexOf(dayGroup);
 
+  const cleanStopAddress = formatStopAddress(stop.Address);
+  const isMetroStop = stop.StopType === 2;
+
   return (
     <section
       ref={sheetRef}
@@ -389,9 +392,16 @@ export function StopSheet({
 
         <header className="sheet-header">
           <div className="sheet-title-block">
-            <div className="sheet-kicker">Остановка</div>
-            <h2 className="sheet-title">{stop.StopName}</h2>
-            {stop.Address && <p className="sheet-subtitle">{stop.Address}</p>}
+            <div className="stop-title-row">
+              <span
+                className={`stop-title-badge ${isMetroStop ? 'is-metro' : ''}`}
+                aria-hidden="true"
+              >
+                {isMetroStop ? 'М' : <IconPin size={14} />}
+              </span>
+              <h2 className="sheet-title">{stop.StopName}</h2>
+            </div>
+            {cleanStopAddress && <p className="sheet-subtitle">{cleanStopAddress}</p>}
           </div>
           <div className="sheet-header-actions">
             <button
@@ -467,15 +477,6 @@ export function StopSheet({
                   Расписание
                 </span>
               </span>
-              <button
-                type="button"
-                className="text-action-btn"
-                onClick={() => void loadScoreboard()}
-                disabled={loadingBoard}
-              >
-                <IconRefresh size={13} className={loadingBoard ? 'spin-icon' : ''} />
-                <span>Обновить</span>
-              </button>
             </div>
 
             {error && <div className="empty-box">{error}</div>}

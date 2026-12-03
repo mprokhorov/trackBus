@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import {
   IconClose,
   IconPin,
-  IconRefresh,
   IconSearch,
   IconSettings,
   IconStar,
@@ -21,6 +20,7 @@ import type {
 import {
   ALL_TRANSPORT_TYPES,
   TRANSPORT_META,
+  formatStopAddress,
   makeFavoriteRouteKey,
 } from '../types/transport';
 import {
@@ -58,7 +58,7 @@ export function SearchSheet({
   onClose,
 }: SearchSheetProps) {
   const [query, setQuery] = useState('');
-  const [typeFilter, setTypeFilter] = useState<TransportType | 'all'>('all');
+  const [typeFilter, setTypeFilter] = useState<TransportType>(0);
   const [catalog, setCatalog] = useState<CatalogRouteEntry[]>([]);
   const [loadingCatalog, setLoadingCatalog] = useState(false);
 
@@ -96,31 +96,32 @@ export function SearchSheet({
     inputRef.current?.focus();
   }, []);
 
-  // Load or fetch route catalog for selected settlements
-  const loadCatalog = async (forceRefresh = false) => {
-    if (!forceRefresh) {
-      const cached = loadCachedCatalog(settings.selectedSettlementIds);
-      if (cached && cached.length > 0) {
-        setCatalog(cached);
-        return;
-      }
+  // Load or fetch route catalog for selected settlements automatically in background
+  useEffect(() => {
+    let cancelled = false;
+    const cached = loadCachedCatalog(settings.selectedSettlementIds);
+    if (cached && cached.length > 0) {
+      setCatalog(cached);
+      return;
     }
     setLoadingCatalog(true);
-    try {
-      const list = await fetchSettlementsRouteCatalog(settlements);
-      setCatalog(list);
-      if (list.length > 0) {
-        saveCachedCatalog(settings.selectedSettlementIds, list);
-      }
-    } catch {
-      // keep existing catalog if any
-    } finally {
-      setLoadingCatalog(false);
-    }
-  };
-
-  useEffect(() => {
-    loadCatalog(false);
+    fetchSettlementsRouteCatalog(settlements)
+      .then((list) => {
+        if (cancelled) return;
+        setCatalog(list);
+        if (list.length > 0) {
+          saveCachedCatalog(settings.selectedSettlementIds, list);
+        }
+      })
+      .catch(() => {
+        // keep existing catalog if any
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingCatalog(false);
+      });
+    return () => {
+      cancelled = true;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [settings.selectedSettlementIds.join(',')]);
 
@@ -161,10 +162,7 @@ export function SearchSheet({
 
   // Official Minsk Metro lines (3 named non-circular lines with 2 directions each; never numbered 1..6)
   const matchingMetroLines = useMemo(() => {
-    if (!hasMinskSelected) return [];
-    const enabledSet = new Set(settings.enabledTypes);
-    if (typeFilter !== 'all' && typeFilter !== 4) return [];
-    if (typeFilter === 'all' && !enabledSet.has(4)) return [];
+    if (!hasMinskSelected || typeFilter !== 4) return [];
 
     const q = query.trim().toLowerCase();
     if (!q) return MINSK_METRO_LINES;
@@ -178,19 +176,16 @@ export function SearchSheet({
           d.finishStopName.toLowerCase().includes(q)
       );
     });
-  }, [hasMinskSelected, query, typeFilter, settings.enabledTypes]);
+  }, [hasMinskSelected, query, typeFilter]);
 
-  // Surface transport routes (exclude raw metro 1..6 entries handled above as 3 named lines)
+  // Surface transport routes filtered by selected transport category
   const matchingSurfaceRoutes = useMemo(() => {
     if (typeFilter === 4) return [];
     const q = query.trim().toLowerCase();
-    const enabledSet = new Set(settings.enabledTypes);
 
     return catalog
       .filter((r) => {
-        if (r.type === 4) return false;
-        if (typeFilter !== 'all' && r.type !== typeFilter) return false;
-        if (typeFilter === 'all' && !enabledSet.has(r.type)) return false;
+        if (r.type !== typeFilter) return false;
         if (!q) return true;
         return (
           r.number.toLowerCase().includes(q) ||
@@ -207,11 +202,9 @@ export function SearchSheet({
         return a.number.localeCompare(b.number, 'ru', { numeric: true });
       })
       .slice(0, 40);
-  }, [catalog, query, typeFilter, settings.enabledTypes]);
+  }, [catalog, query, typeFilter]);
 
   const totalMatches = matchingMetroLines.length + matchingSurfaceRoutes.length;
-  const catalogDisplayCount =
-    catalog.filter((r) => r.type !== 4).length + (hasMinskSelected ? MINSK_METRO_LINES.length : 0);
 
   return (
     <section
@@ -272,27 +265,10 @@ export function SearchSheet({
             Регионы: {settlements.map((s) => s.name).join(', ')}
           </span>
         </button>
-        <button
-          type="button"
-          className="text-action-btn"
-          onClick={() => loadCatalog(true)}
-          disabled={loadingCatalog}
-          title="Обновить каталог маршрутов выбранных регионов"
-        >
-          <IconRefresh size={13} className={loadingCatalog ? 'spin-icon' : ''} />
-          <span className="mono-num">{catalogDisplayCount} маршр.</span>
-        </button>
       </div>
 
-      {/* Quick transport type filter chips */}
+      {/* Transport type filter chips — full names, defaults to Автобусы */}
       <div className="filter-chip-row">
-        <button
-          type="button"
-          className={`filter-chip ${typeFilter === 'all' ? 'is-active' : ''}`}
-          onClick={() => setTypeFilter('all')}
-        >
-          Все
-        </button>
         {ALL_TRANSPORT_TYPES.map((t) => {
           const m = TRANSPORT_META[t];
           const active = typeFilter === t;
@@ -313,7 +289,7 @@ export function SearchSheet({
               }
               onClick={() => setTypeFilter(t)}
             >
-              {m.shortLabel}
+              {m.pluralLabel}
             </button>
           );
         })}
@@ -321,9 +297,12 @@ export function SearchSheet({
 
       <AnimatedSheetBody minHeight={240} resetScrollKey={typeFilter}>
         {/* Minsk Metro Lines (3 named lines with official colors) */}
-        {matchingMetroLines.length > 0 && (
+        {typeFilter === 4 && (
           <div className="search-section">
             <div className="section-label">Линии метро</div>
+            {matchingMetroLines.length === 0 && (
+              <div className="empty-inline">Линии метро по запросу не найдены</div>
+            )}
             {matchingMetroLines.map((line) => (
               <div key={line.lineId} className="search-route-card">
                 <div className="search-route-head">
@@ -384,7 +363,8 @@ export function SearchSheet({
         {typeFilter !== 4 && (
           <div className="search-section">
             <div className="section-label">
-              Маршруты {loadingCatalog ? '' : `(${matchingSurfaceRoutes.length})`}
+              {TRANSPORT_META[typeFilter].pluralLabel}{' '}
+              {loadingCatalog ? '' : `(${matchingSurfaceRoutes.length})`}
             </div>
 
             {loadingCatalog && catalog.length === 0 && (
@@ -407,7 +387,6 @@ export function SearchSheet({
             )}
 
             {matchingSurfaceRoutes.map((r) => {
-              const meta = TRANSPORT_META[r.type] ?? TRANSPORT_META[0];
               const pill = getRoutePillStyle(r.type, settings.vehicleIconMode);
               const isFavA = favRouteKeys.has(makeFavoriteRouteKey(r.routeId, 'A'));
               const isFavB = favRouteKeys.has(makeFavoriteRouteKey(r.routeId, 'B'));
@@ -432,7 +411,6 @@ export function SearchSheet({
                       />
                       <span>{r.number}</span>
                     </span>
-                    <span className="search-route-type">{meta.label}</span>
                   </div>
 
                   <div className="search-route-dirs">
@@ -520,28 +498,31 @@ export function SearchSheet({
                 В выбранных населённых пунктах остановок не найдено
               </div>
             )}
-            {stops.map((st) => (
-              <button
-                key={st.StopId}
-                type="button"
-                className="search-stop-row"
-                onClick={() => onSelectStop(st)}
-              >
-                <span className="stop-dot-badge">
-                  {favStopIds.has(st.StopId) ? (
-                    <IconStar size={14} filled />
-                  ) : (
-                    <IconPin size={14} />
-                  )}
-                </span>
-                <div className="search-stop-text">
-                  <div className="search-stop-name">{st.StopName}</div>
-                  {st.Address && (
-                    <div className="search-stop-addr">{st.Address}</div>
-                  )}
-                </div>
-              </button>
-            ))}
+            {stops.map((st) => {
+              const cleanAddr = formatStopAddress(st.Address);
+              return (
+                <button
+                  key={st.StopId}
+                  type="button"
+                  className="search-stop-row"
+                  onClick={() => onSelectStop(st)}
+                >
+                  <span className="stop-dot-badge">
+                    {favStopIds.has(st.StopId) ? (
+                      <IconStar size={14} filled />
+                    ) : (
+                      <IconPin size={14} />
+                    )}
+                  </span>
+                  <div className="search-stop-text">
+                    <div className="search-stop-name">{st.StopName}</div>
+                    {cleanAddr && (
+                      <div className="search-stop-addr">{cleanAddr}</div>
+                    )}
+                  </div>
+                </button>
+              );
+            })}
           </div>
         )}
 

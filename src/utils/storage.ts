@@ -12,6 +12,7 @@ const KEYS = {
   FAV_ROUTES: 'tby_fav_routes_v1',
   SETTINGS: 'tby_settings_v1',
   CATALOG: 'tby_route_catalog_v1',
+  LAST_GEO: 'tby_last_geo_v1',
 };
 
 export const DEFAULT_LOD = {
@@ -199,4 +200,31 @@ export function parseBackupJson(raw: string): BackupPayload | null {
   } catch {
     return null;
   }
+}
+
+interface StoredGeo {
+  lng: number;
+  lat: number;
+  ts: number;
+}
+
+const LAST_GEO_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
+
+export function loadLastGeo(): [number, number] | null {
+  const g = safeRead<StoredGeo | null>(KEYS.LAST_GEO, null);
+  if (
+    !g ||
+    typeof g.lng !== 'number' ||
+    typeof g.lat !== 'number' ||
+    !Number.isFinite(g.lng) ||
+    !Number.isFinite(g.lat)
+  ) {
+    return null;
+  }
+  if (Date.now() - (g.ts || 0) > LAST_GEO_MAX_AGE_MS) return null;
+  return [g.lng, g.lat];
+}
+
+export function saveLastGeo(coords: [number, number]): void {
+  safeWrite(KEYS.LAST_GEO, { lng: coords[0], lat: coords[1], ts: Date.now() });
 }

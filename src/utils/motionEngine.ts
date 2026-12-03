@@ -80,18 +80,25 @@ function buildTrackGeometry(routeKey: string, points: ApiTrackPoint[]): TrackGeo
 
   for (let i = 0; i < points.length; i++) {
     const cur = points[i].Point;
-    if (i > 0) {
-      cumDistM += distanceMeters(points[i - 1].Point, cur);
-    }
-    const nextPt = i < points.length - 1 ? points[i + 1].Point : cur;
-    const prevPt = i > 0 ? points[i - 1].Point : cur;
-    const segBearingDeg =
-      i < points.length - 1
-        ? bearingDegrees(cur, nextPt)
-        : bearingDegrees(prevPt, cur);
-
     const rawStop = points[i].StopId ? String(points[i].StopId) : '-1';
     const stopId = rawStop !== '-1' && rawStop !== '0' ? rawStop : null;
+
+    if (vertices.length > 0) {
+      const prev = vertices[vertices.length - 1];
+      const segLen = distanceMeters(
+        { Latitude: prev.lat, Longitude: prev.lng },
+        cur
+      );
+      if (segLen < 0.2) {
+        if (stopId) {
+          if (!prev.stopId) prev.stopId = stopId;
+          stops.push({ stopId, cumDistM });
+        }
+        continue;
+      }
+      cumDistM += segLen;
+    }
+
     if (stopId) {
       stops.push({ stopId, cumDistM });
     }
@@ -100,9 +107,20 @@ function buildTrackGeometry(routeKey: string, points: ApiTrackPoint[]): TrackGeo
       lat: cur.Latitude,
       lng: cur.Longitude,
       cumDistM,
-      segBearingDeg,
+      segBearingDeg: 0,
       stopId,
     });
+  }
+
+  if (vertices.length < 2) return null;
+
+  for (let i = 0; i < vertices.length; i++) {
+    const a = i < vertices.length - 1 ? vertices[i] : vertices[i - 1];
+    const b = i < vertices.length - 1 ? vertices[i + 1] : vertices[i];
+    vertices[i].segBearingDeg = bearingDegrees(
+      { Latitude: a.lat, Longitude: a.lng },
+      { Latitude: b.lat, Longitude: b.lng }
+    );
   }
 
   return {
@@ -245,6 +263,37 @@ export function sampleTrackAt(
   };
 }
 
+/**
+ * Computes a smooth road-aligned tangent bearing at `distM` using a symmetric ±14m chord
+ * along the route polyline. Immune to 0m duplicate GIS vertices and tiny stop-bay kinks,
+ * while steering naturally around real turns and roundabouts.
+ */
+export function sampleRoadBearingAt(
+  geom: TrackGeometry,
+  distM: number,
+  halfChordM = 14
+): number {
+  const maxD = geom.totalLengthM;
+  if (maxD < 1) return geom.vertices[0]?.segBearingDeg ?? 0;
+
+  let d0 = Math.max(0, distM - halfChordM);
+  let d1 = Math.min(maxD, distM + halfChordM);
+  if (d1 - d0 < 4) {
+    if (d0 === 0) d1 = Math.min(maxD, 12);
+    else d0 = Math.max(0, maxD - 12);
+  }
+
+  const p0 = sampleTrackAt(geom, d0);
+  const p1 = sampleTrackAt(geom, d1);
+  if (Math.hypot(p1.lat - p0.lat, p1.lng - p0.lng) < 1e-7) {
+    return p0.bearingDeg;
+  }
+  return bearingDegrees(
+    { Latitude: p0.lat, Longitude: p0.lng },
+    { Latitude: p1.lat, Longitude: p1.lng }
+  );
+}
+
 function findNextStopDist(geom: TrackGeometry, currentDistM: number): number | null {
   for (const s of geom.stops) {
     if (s.cumDistM > currentDistM + 8) {
@@ -327,6 +376,8 @@ interface VehicleMotionRecord {
   lastGpsChangeAt: number;
   stationarySinceAt: number | null;
   observedSpeedMs: number | null; // EWMA of actual ground speed between genuine GPS updates
+  observedHeadingDeg: number | null; // True heading measured from actual GPS displacement >= 12m
+  lastValidMovingBearing: number | null; // Last trusted bearing when moving >= 5 km/h or snapped to road
   typicalCadenceSec: number;      // EWMA of intervals between genuine GPS updates
   gpsUpdatesCount: number;
 
@@ -345,7 +396,7 @@ interface VehicleMotionRecord {
   lastEvalAt: number;
 }
 
-const MAX_SNAP_CROSS_TRACK_M = 80;
+const MAX_SNAP_CROSS_TRACK_M = 85;
 const STOP_SAFETY_BUFFER_M = 28;      // Never extrapolate closer than 28m before the next stop
 const SPEED_CONSERVATISM = 0.72;      // Predict 72% of conservative speed -> always lags safely behind reality
 const SMALL_OVERSHOOT_HOLD_M = 35;    // Hold steady instead of jerking backward on minor sudden stops
@@ -355,6 +406,22 @@ const HINT_TTL_MS = 45_000;
 class VehicleMotionEngine {
   private records = new Map<string, VehicleMotionRecord>();
   private scoreboardHints = new Map<string, ScoreboardVehicleHint>();
+
+  /**
+   * Returns temporal continuity & real displacement heading hints for resolveVehicleDirection,
+   * preventing stopped vehicles with noisy GPS bearings from flipping 180 deg to the wrong leg.
+   */
+  getDirectionHint(vehicleId: string): {
+    observedHeadingDeg: number | null;
+    prevDirection: RouteDirection | null;
+  } {
+    const rec = this.records.get(String(vehicleId));
+    if (!rec) return { observedHeadingDeg: null, prevDirection: null };
+    return {
+      observedHeadingDeg: rec.observedHeadingDeg ?? rec.lastValidMovingBearing,
+      prevDirection: rec.direction,
+    };
+  }
 
   /**
    * Ingest a fresh vehicle observation from GetRouteVehicles / GetRectangleVehicles / GetVehiclePosition.
@@ -373,13 +440,16 @@ class VehicleMotionEngine {
     const existing = this.records.get(id);
     const rawSpeedKmh = Math.max(0, Number(vehicle.Speed) || 0);
     const rawBearing = ((Number(vehicle.Bearing) || 0) % 360 + 360) % 360;
+    // Raw GPS bearing is notoriously noisy/perpendicular at 0-4 km/h; only trust when moving >= 5 km/h
+    const rawBearingReliable = rawSpeedKmh >= 5;
 
     if (!existing) {
-      const hasHeading = rawSpeedKmh > 1 || rawBearing > 0;
       const proj = geom
-        ? projectPointOntoTrack(vehicle.Point, rawBearing, hasHeading, geom, null)
+        ? projectPointOntoTrack(vehicle.Point, rawBearing, rawBearingReliable, geom, null)
         : null;
       const snapped = proj !== null && proj.crossTrackM <= MAX_SNAP_CROSS_TRACK_M;
+      const roadBearing = snapped && proj && geom ? sampleRoadBearingAt(geom, proj.distM) : null;
+      const initialBearing = roadBearing ?? rawBearing;
 
       this.records.set(id, {
         vehicleId: id,
@@ -399,6 +469,8 @@ class VehicleMotionEngine {
         lastGpsChangeAt: now,
         stationarySinceAt: rawSpeedKmh <= 1 ? now : null,
         observedSpeedMs: null,
+        observedHeadingDeg: null,
+        lastValidMovingBearing: roadBearing ?? (rawBearingReliable ? rawBearing : null),
         typicalCadenceSec: 13,
         gpsUpdatesCount: 1,
 
@@ -410,9 +482,7 @@ class VehicleMotionEngine {
 
         displayLng: vehicle.Point.Longitude,
         displayLat: vehicle.Point.Latitude,
-        displayBearing: snapped && proj && rawSpeedKmh <= 1 && rawBearing === 0
-          ? proj.bearingDeg
-          : rawBearing,
+        displayBearing: initialBearing,
         displayTrackDistM: snapped && proj ? proj.distM : null,
         lastEvalAt: now,
       });
@@ -423,14 +493,28 @@ class VehicleMotionEngine {
     const routeChanged = existing.routeId !== routeId || existing.direction !== direction;
     const prevRawPt: GeoPoint = { Latitude: existing.rawLat, Longitude: existing.rawLng };
     const rawMovedM = distanceMeters(prevRawPt, vehicle.Point);
-    const bearingChanged = angularDiffDeg(existing.rawBearing, rawBearing) > 12;
+    const bearingChanged = rawBearingReliable && angularDiffDeg(existing.rawBearing, rawBearing) > 12;
     const speedWokeUp = existing.rawSpeedKmh <= 1 && rawSpeedKmh > 2;
     const isGenuineFix = rawMovedM > 1.5 || bearingChanged || speedWokeUp || routeChanged;
 
+    // Measure actual displacement vector whenever bus genuinely moved >= 12m
+    if (!routeChanged && rawMovedM >= 12 && rawMovedM < 1500) {
+      const dispHeading = bearingDegrees(prevRawPt, vehicle.Point);
+      existing.observedHeadingDeg = dispHeading;
+      existing.lastValidMovingBearing = dispHeading;
+    } else if (rawBearingReliable) {
+      existing.lastValidMovingBearing = rawBearing;
+    }
+
     const prevDistForProj = routeChanged ? null : existing.rawTrackDistM;
-    const hasHeading = rawSpeedKmh > 1 || rawBearing > 0;
+    const headingForProj = rawBearingReliable
+      ? rawBearing
+      : (existing.observedHeadingDeg ?? existing.lastValidMovingBearing ?? rawBearing);
+    const useHeadingForProj =
+      rawBearingReliable || existing.observedHeadingDeg !== null || existing.lastValidMovingBearing !== null;
+
     const proj = geom
-      ? projectPointOntoTrack(vehicle.Point, rawBearing, hasHeading, geom, prevDistForProj)
+      ? projectPointOntoTrack(vehicle.Point, headingForProj, useHeadingForProj, geom, prevDistForProj)
       : null;
     const snapped = proj !== null && proj.crossTrackM <= MAX_SNAP_CROSS_TRACK_M;
 
@@ -467,10 +551,12 @@ class VehicleMotionEngine {
     } else if (routeChanged) {
       existing.lastGpsChangeAt = now;
       existing.observedSpeedMs = null;
+      existing.observedHeadingDeg = null;
       existing.displayTrackDistM = snapped && proj ? proj.distM : null;
       existing.displayLng = vehicle.Point.Longitude;
       existing.displayLat = vehicle.Point.Latitude;
-      existing.displayBearing = rawBearing;
+      existing.displayBearing =
+        snapped && proj && geom ? sampleRoadBearingAt(geom, proj.distM) : rawBearing;
     }
 
     // Track stationary / traffic-light state
@@ -489,7 +575,7 @@ class VehicleMotionEngine {
     existing.number = String(vehicle.Number);
     existing.rawLat = vehicle.Point.Latitude;
     existing.rawLng = vehicle.Point.Longitude;
-    if (rawSpeedKmh > 0 || rawBearing > 0) {
+    if (rawBearingReliable || (rawSpeedKmh > 0 && existing.lastValidMovingBearing === null)) {
       existing.rawBearing = rawBearing;
     }
     existing.rawSpeedKmh = rawSpeedKmh;
@@ -497,11 +583,17 @@ class VehicleMotionEngine {
     existing.lastPollAt = now;
 
     if (snapped && proj && geom) {
+      const hadTrack = existing.trackGeom !== null;
+      const roadHeading = sampleRoadBearingAt(geom, proj.distM);
+      if (!hadTrack && !rawBearingReliable && existing.observedHeadingDeg === null) {
+        existing.displayBearing = roadHeading;
+      }
+      existing.lastValidMovingBearing = roadHeading;
       // If we just acquired a track for the first time, initialize displayTrackDistM cleanly
       if (existing.displayTrackDistM === null) {
         const curDisplayProj = projectPointOntoTrack(
           { Latitude: existing.displayLat, Longitude: existing.displayLng },
-          existing.displayBearing,
+          roadHeading,
           true,
           geom,
           proj.distM
@@ -679,8 +771,17 @@ class VehicleMotionEngine {
       rec.displayLat = sampled.lat;
       rec.displayLng = sampled.lng;
 
-      // Smooth steering along road curves
-      const targetBearing = isStopped && rec.rawBearing > 0 ? rec.rawBearing : sampled.bearingDeg;
+      // Road-aligned steering: ALWAYS align to the smoothed ±14m road chord (even when stopped at lights/stops!).
+      // When moving briskly (>= 10 km/h) and GPS agrees closely (< 28°), allow at most a subtle 25% nudge.
+      const roadTangent = sampleRoadBearingAt(geom, curDistM);
+      let targetBearing = roadTangent;
+      if (!isStopped && rec.rawSpeedKmh >= 10) {
+        const rawDiff = shortestAngleDeltaDeg(roadTangent, rec.rawBearing);
+        if (Math.abs(rawDiff) < 28) {
+          targetBearing = (roadTangent + rawDiff * 0.25 + 360) % 360;
+        }
+      }
+
       if (isLongPause) {
         rec.displayBearing = targetBearing;
       } else {
@@ -703,7 +804,22 @@ class VehicleMotionEngine {
       };
     }
 
-    // 3B. Fallback when route track is not yet loaded: cautious linear dead-reckoning along Bearing
+    // 3B. Fallback when route track is not yet loaded:
+    // Use observed displacement heading or last valid moving bearing so stopped buses don't spin sideways.
+    let trustedOffTrackBearing = rec.displayBearing;
+    if (rec.rawSpeedKmh >= 5) {
+      if (
+        rec.observedHeadingDeg !== null &&
+        angularDiffDeg(rec.rawBearing, rec.observedHeadingDeg) > 35
+      ) {
+        trustedOffTrackBearing = rec.observedHeadingDeg;
+      } else {
+        trustedOffTrackBearing = rec.rawBearing;
+      }
+    } else if (rec.lastValidMovingBearing !== null) {
+      trustedOffTrackBearing = rec.lastValidMovingBearing;
+    }
+
     let targetLat = rec.rawLat;
     let targetLng = rec.rawLng;
 
@@ -712,7 +828,7 @@ class VehicleMotionEngine {
       const linearDt = linearTau * (1 - Math.exp(-gpsAgeSec / linearTau));
       const linearAdvanceM = Math.min(conservativeSpeedMs * 0.78 * linearDt, 60);
       if (linearAdvanceM > 1.5) {
-        const rad = rec.rawBearing * DEG_TO_RAD;
+        const rad = trustedOffTrackBearing * DEG_TO_RAD;
         targetLat = rec.rawLat + (Math.cos(rad) * linearAdvanceM) / METERS_PER_DEG_LAT;
         targetLng = rec.rawLng + (Math.sin(rad) * linearAdvanceM) / metersPerDegLng(rec.rawLat);
         isPredicted = true;
@@ -722,9 +838,9 @@ class VehicleMotionEngine {
     const lerpAlpha = isLongPause ? 1 : 1 - Math.exp(-frameDtSec / 0.65);
     rec.displayLat += (targetLat - rec.displayLat) * lerpAlpha;
     rec.displayLng += (targetLng - rec.displayLng) * lerpAlpha;
-    const bDelta = shortestAngleDeltaDeg(rec.displayBearing, rec.rawBearing);
+    const bDelta = shortestAngleDeltaDeg(rec.displayBearing, trustedOffTrackBearing);
     rec.displayBearing = isLongPause
-      ? rec.rawBearing
+      ? trustedOffTrackBearing
       : (rec.displayBearing + bDelta * (1 - Math.exp(-frameDtSec / 0.3)) + 360) % 360;
 
     return {
@@ -828,11 +944,15 @@ export function reconcileScoreboardItem(params: {
       const stopDistM = findStopOnTrack(geom, stop.StopId, stop.Point);
       if (stopDistM === null) continue;
 
-      const hasHeading = (Number(vehicle.Speed) || 0) > 1 || (Number(vehicle.Bearing) || 0) > 0;
+      const vehSpeedKmh = Number(vehicle.Speed) || 0;
+      const projHeading =
+        vehSpeedKmh >= 5
+          ? Number(vehicle.Bearing) || 0
+          : (rec?.observedHeadingDeg ?? rec?.lastValidMovingBearing ?? null);
       const proj = projectPointOntoTrack(
         vehicle.Point,
-        Number(vehicle.Bearing) || 0,
-        hasHeading,
+        projHeading ?? 0,
+        projHeading !== null,
         geom,
         rec?.routeKey === geom.routeKey ? rec.rawTrackDistM : null
       );

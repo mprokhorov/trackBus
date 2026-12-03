@@ -128,7 +128,11 @@ export function StopSheet({
             if (!existing || now - existing.lastPollAt > 14_000) {
               const veh = await getVehiclePosition(vid, signal);
               if (veh && !signal?.aborted) {
-                const dir = resolveVehicleDirection(veh, track);
+                const dir = resolveVehicleDirection(
+                  veh,
+                  track,
+                  motionEngine.getDirectionHint(vid)
+                );
                 motionEngine.ingestVehicle(veh, dir, track, performance.now());
               }
             }

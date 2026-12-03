@@ -547,23 +547,23 @@ export function TransportMap({
   // Track in-flight background route-track fetches so regular buses snap to real roads
   const prefetchingRoutesRef = useRef<Set<string>>(new Set());
 
+  // Always prefetch missing route tracks for visible vehicles so every bus aligns cleanly to its road lane
   const prefetchTracksForVehicles = useCallback(
     (items: Array<{ vehicle: ApiVehicle; resolvedDir: RouteDirection; isFav: boolean }>) => {
-      if (!settingsRef.current.motionPrediction) return;
       const missingIds: string[] = [];
       for (const { vehicle } of items) {
         const rid = String(vehicle.RouteId);
         if (getCachedRouteTrack(rid) || prefetchingRoutesRef.current.has(rid)) continue;
         if (!missingIds.includes(rid)) {
           missingIds.push(rid);
-          if (missingIds.length >= 10) break;
+          if (missingIds.length >= 24) break;
         }
       }
       if (missingIds.length === 0) return;
 
       for (const rid of missingIds) prefetchingRoutesRef.current.add(rid);
 
-      const CONCURRENCY = 2;
+      const CONCURRENCY = 3;
       let cursor = 0;
       async function worker() {
         while (cursor < missingIds.length) {
@@ -571,10 +571,14 @@ export function TransportMap({
           try {
             const track = await getRouteTrack(rid);
             const now = performance.now();
-            // Re-ingest active markers on this route so they immediately snap to the road polyline
+            // Re-ingest active markers on this route so they immediately snap to the road polyline & road tangent
             for (const entry of markersRef.current.values()) {
               if (String(entry.vehicle.RouteId) === rid) {
-                const dir = resolveVehicleDirection(entry.vehicle, track);
+                const dir = resolveVehicleDirection(
+                  entry.vehicle,
+                  track,
+                  motionEngine.getDirectionHint(String(entry.vehicle.VehicleId))
+                );
                 entry.resolvedDir = dir;
                 motionEngine.ingestVehicle(entry.vehicle, dir, track, now);
               }
@@ -825,7 +829,11 @@ export function TransportMap({
         const track = selectedTrackRef.current;
         const list = await getRouteVehicles(sel.routeId, ac.signal);
         for (const v of list) {
-          const dir = resolveVehicleDirection(v, track);
+          const dir = resolveVehicleDirection(
+            v,
+            track,
+            motionEngine.getDirectionHint(String(v.VehicleId))
+          );
           if (dir !== sel.direction) continue;
           selectedCount++;
           const key = makeFavoriteRouteKey(String(v.RouteId), dir);
@@ -857,7 +865,11 @@ export function TransportMap({
           const rid = routeIds[idx];
           const track = favTracksRef.current.get(rid);
           for (const v of results[idx]) {
-            const dir = resolveVehicleDirection(v, track);
+            const dir = resolveVehicleDirection(
+              v,
+              track,
+              motionEngine.getDirectionHint(String(v.VehicleId))
+            );
             const fKey = makeFavoriteRouteKey(rid, dir);
             if (!favRouteKeySet.has(fKey)) continue;
             merged.set(String(v.VehicleId), {
@@ -896,7 +908,11 @@ export function TransportMap({
             const track =
               favTracksRef.current.get(String(v.RouteId)) ??
               getCachedRouteTrack(String(v.RouteId));
-            const dir = resolveVehicleDirection(v, track);
+            const dir = resolveVehicleDirection(
+              v,
+              track,
+              motionEngine.getDirectionHint(id)
+            );
             const fKey = makeFavoriteRouteKey(String(v.RouteId), dir);
             merged.set(id, {
               vehicle: v,

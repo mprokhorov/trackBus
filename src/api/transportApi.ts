@@ -485,16 +485,20 @@ function trackMatchScore(
 ): number {
   if (track.length < 2) return Infinity;
   let best = Infinity;
-  // Step through track segments (downsample very dense tracks slightly for speed)
-  const step = track.length > 300 ? 2 : 1;
-  for (let i = 0; i < track.length - step; i += step) {
+  const mPerLng = 111320 * Math.cos((point.Latitude * Math.PI) / 180);
+
+  for (let i = 0; i < track.length - 1; i++) {
     const p1 = track[i].Point;
-    const p2 = track[i + step].Point;
-    const midLat = (p1.Latitude + p2.Latitude) * 0.5;
-    const midLng = (p1.Longitude + p2.Longitude) * 0.5;
-    const dLat = (point.Latitude - midLat) * 111000;
-    const dLng = (point.Longitude - midLng) * 65500; // ~cos(53.9 deg) * 111000
-    const distMeters = Math.hypot(dLat, dLng);
+    const p2 = track[i + 1].Point;
+    const abx = (p2.Longitude - p1.Longitude) * mPerLng;
+    const aby = (p2.Latitude - p1.Latitude) * 111132;
+    const len2 = abx * abx + aby * aby;
+    if (len2 < 0.04) continue; // skip duplicate 0m vertices
+
+    const apx = (point.Longitude - p1.Longitude) * mPerLng;
+    const apy = (point.Latitude - p1.Latitude) * 111132;
+    const t = Math.max(0, Math.min(1, (apx * abx + apy * aby) / len2));
+    const distMeters = Math.hypot(apx - abx * t, apy - aby * t);
 
     let penalty = distMeters;
     if (useBearing) {
@@ -511,19 +515,32 @@ function trackMatchScore(
 /**
  * Reliably resolves whether a vehicle is currently travelling on direction 'A' (PointsA/StopsA)
  * or 'B' (PointsB/StopsB).
- * Uses track geometry + bearing when available, falling back to upstream Direction flag.
+ * Uses track geometry + trusted heading (only when moving >= 5 km/h or observed displacement),
+ * divided-carriageway lane distance, and temporal direction hysteresis before falling back to Direction flag.
  */
 export function resolveVehicleDirection(
   vehicle: ApiVehicle,
-  track?: ApiRouteTrack | null
+  track?: ApiRouteTrack | null,
+  hint?: { observedHeadingDeg?: number | null; prevDirection?: RouteDirection | null }
 ): RouteDirection {
   const t = track ?? routeTrackCache.get(String(vehicle.RouteId));
   if (t && t.PointsA.length > 1 && t.PointsB.length > 1) {
-    const hasHeading = vehicle.Speed > 0 || vehicle.Bearing > 0;
-    const scoreA = trackMatchScore(vehicle.Point, vehicle.Bearing, hasHeading, t.PointsA);
-    const scoreB = trackMatchScore(vehicle.Point, vehicle.Bearing, hasHeading, t.PointsB);
-    if (Math.abs(scoreA - scoreB) > 25) {
+    const speedKmh = Number(vehicle.Speed) || 0;
+    const rawHeadingTrusted = speedKmh >= 5;
+    const heading = rawHeadingTrusted
+      ? Number(vehicle.Bearing) || 0
+      : hint?.observedHeadingDeg ?? null;
+    const useHeading = heading !== null;
+
+    const scoreA = trackMatchScore(vehicle.Point, heading ?? 0, useHeading, t.PointsA);
+    const scoreB = trackMatchScore(vehicle.Point, heading ?? 0, useHeading, t.PointsB);
+
+    const threshold = useHeading ? 22 : 10;
+    if (Math.abs(scoreA - scoreB) > threshold) {
       return scoreA <= scoreB ? 'A' : 'B';
+    }
+    if (hint?.prevDirection) {
+      return hint.prevDirection;
     }
   }
   // Fallback observed from transport-by.app payload:

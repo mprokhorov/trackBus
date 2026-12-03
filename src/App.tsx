@@ -53,6 +53,7 @@ export default function App() {
   );
 
   const [overlay, setOverlay] = useState<ActiveOverlay>({ kind: 'none' });
+  const [sheetExpandSeq, setSheetExpandSeq] = useState(0);
   const [isClosing, setIsClosing] = useState(false);
   const closeTimerRef = useRef<number | null>(null);
   const [highlightedVehicleId, setHighlightedVehicleId] = useState<string | null>(
@@ -68,6 +69,7 @@ export default function App() {
       closeTimerRef.current = null;
     }
     setIsClosing(false);
+    setSheetExpandSeq((s) => s + 1);
     setOverlay(next);
   }, []);
 
@@ -306,6 +308,7 @@ export default function App() {
           isFavorite={favoriteStops.some((s) => s.stopId === overlay.stop.StopId)}
           favoriteRoutes={favoriteRoutes}
           closing={isClosing}
+          expandSignal={sheetExpandSeq}
           onToggleFavoriteStop={handleToggleFavoriteStop}
           onToggleFavoriteRoute={handleToggleFavoriteRoute}
           onOpenRoute={handleOpenRoute}
@@ -321,6 +324,7 @@ export default function App() {
           liveVehiclesCount={activeRouteVehiclesCount}
           favoriteRoutes={favoriteRoutes}
           closing={isClosing}
+          expandSignal={sheetExpandSeq}
           onSwitchDirection={(nextRoute) =>
             openOverlay({ kind: 'route', route: nextRoute, vehicle: null })
           }
@@ -337,6 +341,7 @@ export default function App() {
           favoriteStops={favoriteStops}
           favoriteRoutes={favoriteRoutes}
           closing={isClosing}
+          expandSignal={sheetExpandSeq}
           onSelectStop={handleSelectStopFromList}
           onSelectRoute={(r) => handleOpenRoute(r)}
           onSelectPlace={handleSelectPlace}
@@ -350,6 +355,7 @@ export default function App() {
           favoriteStops={favoriteStops}
           favoriteRoutes={favoriteRoutes}
           closing={isClosing}
+          expandSignal={sheetExpandSeq}
           onSelectStop={handleSelectStopFromList}
           onSelectRoute={(r) => handleOpenRoute(r)}
           onRemoveStop={(stopId) =>
@@ -368,6 +374,7 @@ export default function App() {
           favoriteStops={favoriteStops}
           favoriteRoutes={favoriteRoutes}
           closing={isClosing}
+          expandSignal={sheetExpandSeq}
           onChangeSettings={setSettings}
           onImportBackup={(stops, routes, importedSettings) => {
             setFavoriteStops(stops);

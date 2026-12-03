@@ -4,8 +4,9 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type CSSProperties,
+  type PointerEvent as ReactPointerEvent,
   type ReactNode,
-  type TouchEvent,
 } from 'react';
 
 interface AnimatedSheetBodyProps {
@@ -123,57 +124,216 @@ export function AnimatedSheetBody({
 }
 
 /**
- * Adds tactile pull-down-to-close gesture on a sheet's handle & header area.
+ * Tactile two-stage bottom-sheet drag & detent controller:
+ * - Swipe down from expanded -> snaps into compact peek bar (header stays visible so user can inspect the map)
+ * - Swipe up or tap header/handle while collapsed -> expands back smoothly
+ * - Swipe down again while collapsed -> closes the sheet
+ * - Tap the handle pill while expanded -> toggles peek mode
  */
-export function useSheetDragClose(onClose: () => void) {
-  const startYRef = useRef<number | null>(null);
-  const [dragY, setDragY] = useState(0);
-  const [dragging, setDragging] = useState(false);
+export function useSheetDragClose(onClose: () => void, expandSignal?: number) {
+  const sheetRef = useRef<HTMLElement | null>(null);
+  const dragZoneRef = useRef<HTMLDivElement | null>(null);
 
-  const onTouchStart = useCallback((e: TouchEvent) => {
-    if (e.touches.length !== 1) return;
-    startYRef.current = e.touches[0].clientY;
-    setDragging(true);
+  const [isCollapsed, setIsCollapsed] = useState(false);
+  const [peekOffset, setPeekOffset] = useState(0);
+  const [dragOffset, setDragOffset] = useState<number | null>(null);
+  const [animateTransform, setAnimateTransform] = useState(false);
+
+  const dragStateRef = useRef<{
+    pointerId: number;
+    startY: number;
+    startTime: number;
+    startOffset: number;
+    peekMax: number;
+    startedCollapsed: boolean;
+    startedOnHandle: boolean;
+    lastY: number;
+  } | null>(null);
+
+  const computePeekOffset = useCallback((): number => {
+    const sheetEl = sheetRef.current;
+    const zoneEl = dragZoneRef.current;
+    if (!sheetEl || !zoneEl) return 0;
+    const style = getComputedStyle(sheetEl);
+    const padBottom = parseFloat(style.paddingBottom) || 0;
+    return Math.max(0, Math.round(sheetEl.offsetHeight - zoneEl.offsetHeight - padBottom));
   }, []);
 
-  const onTouchMove = useCallback((e: TouchEvent) => {
-    if (startYRef.current === null || e.touches.length !== 1) return;
-    const dy = e.touches[0].clientY - startYRef.current;
-    if (dy > 0) {
-      // Gentle rubber-band damping past 160px
-      const damped = dy > 160 ? 160 + (dy - 160) * 0.35 : dy;
-      setDragY(damped);
-    } else {
-      setDragY(0);
+  // Re-expand automatically when the user taps the same stop/route again on the map
+  const prevExpandSignalRef = useRef(expandSignal);
+  useEffect(() => {
+    if (expandSignal !== undefined && expandSignal !== prevExpandSignalRef.current) {
+      prevExpandSignalRef.current = expandSignal;
+      setAnimateTransform(true);
+      setIsCollapsed(false);
+      setDragOffset(null);
     }
+  }, [expandSignal]);
+
+  // Keep collapsed peek header pinned steadily even when background data updates sheet body height
+  useEffect(() => {
+    const sheetEl = sheetRef.current;
+    const zoneEl = dragZoneRef.current;
+    if (!sheetEl || !zoneEl) return;
+
+    const syncPeek = () => {
+      const nextPeek = computePeekOffset();
+      setPeekOffset((prev) => {
+        if (prev === nextPeek) return prev;
+        setAnimateTransform(false);
+        return nextPeek;
+      });
+    };
+
+    syncPeek();
+    const ro = new ResizeObserver(syncPeek);
+    ro.observe(sheetEl);
+    ro.observe(zoneEl);
+    window.addEventListener('resize', syncPeek);
+
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('resize', syncPeek);
+    };
+  }, [computePeekOffset]);
+
+  const expand = useCallback(() => {
+    setAnimateTransform(true);
+    setIsCollapsed(false);
+    setDragOffset(null);
   }, []);
 
-  const finishDrag = useCallback(() => {
-    if (startYRef.current === null) return;
-    startYRef.current = null;
-    setDragging(false);
-    if (dragY > 72) {
-      setDragY(0);
-      onClose();
-    } else {
-      setDragY(0);
-    }
-  }, [dragY, onClose]);
+  const onPointerDown = useCallback(
+    (e: ReactPointerEvent<HTMLDivElement>) => {
+      if (e.button !== 0 && e.pointerType === 'mouse') return;
+      const target = e.target as HTMLElement | null;
+      if (target?.closest('button, input, a, select, textarea, label')) return;
 
-  const sheetStyle =
-    dragY > 0
-      ? {
-          transform: `translateY(${Math.round(dragY)}px)`,
-          transition: dragging ? 'none' : 'transform 0.24s cubic-bezier(0.22, 1, 0.36, 1)',
+      const peekMax = computePeekOffset();
+      setPeekOffset(peekMax);
+      const startOffset = isCollapsed ? peekMax : 0;
+
+      dragStateRef.current = {
+        pointerId: e.pointerId,
+        startY: e.clientY,
+        lastY: e.clientY,
+        startTime: performance.now(),
+        startOffset,
+        peekMax,
+        startedCollapsed: isCollapsed,
+        startedOnHandle: Boolean(target?.closest('.sheet-handle')),
+      };
+
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId);
+      } catch {
+        // Ignore if pointer capture is unavailable
+      }
+      setAnimateTransform(false);
+      setDragOffset(startOffset);
+    },
+    [computePeekOffset, isCollapsed]
+  );
+
+  const onPointerMove = useCallback((e: ReactPointerEvent<HTMLDivElement>) => {
+    const st = dragStateRef.current;
+    if (!st || st.pointerId !== e.pointerId) return;
+    st.lastY = e.clientY;
+    const raw = st.startOffset + (e.clientY - st.startY);
+
+    let clamped: number;
+    if (raw < 0) {
+      // Gentle rubber-band resistance above expanded position
+      clamped = Math.max(-24, raw * 0.22);
+    } else if (raw > st.peekMax) {
+      // Tactile resistance past the collapsed peek detent
+      clamped = st.peekMax + (raw - st.peekMax) * 0.45;
+    } else {
+      clamped = raw;
+    }
+    setDragOffset(clamped);
+  }, []);
+
+  const finishPointer = useCallback(
+    (e: ReactPointerEvent<HTMLDivElement>, canceled = false) => {
+      const st = dragStateRef.current;
+      if (!st || st.pointerId !== e.pointerId) return;
+      dragStateRef.current = null;
+
+      try {
+        if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+          e.currentTarget.releasePointerCapture(e.pointerId);
         }
-      : undefined;
+      } catch {
+        // Ignore
+      }
 
-  const dragBind = {
-    onTouchStart,
-    onTouchMove,
-    onTouchEnd: finishDrag,
-    onTouchCancel: finishDrag,
+      const dy = (canceled ? st.lastY : e.clientY) - st.startY;
+      const dt = Math.max(16, performance.now() - st.startTime);
+      const velocity = dy / dt; // px/ms, positive = downward
+
+      setAnimateTransform(true);
+      setDragOffset(null);
+
+      if (canceled) return;
+
+      // Tap gesture (minimal vertical travel)
+      if (Math.abs(dy) < 8) {
+        if (st.startedCollapsed) {
+          setIsCollapsed(false);
+        } else if (st.startedOnHandle && st.peekMax > 32) {
+          setPeekOffset(st.peekMax);
+          setIsCollapsed(true);
+        }
+        return;
+      }
+
+      if (!st.startedCollapsed) {
+        // Swiping down from expanded -> snap into peek (collapsed) if possible, else close
+        if (dy > 42 || (velocity > 0.35 && dy > 18)) {
+          if (st.peekMax > 32) {
+            setPeekOffset(st.peekMax);
+            setIsCollapsed(true);
+          } else {
+            onClose();
+          }
+        }
+      } else {
+        // From peek (collapsed): swipe up -> expand, swipe down -> close
+        if (dy < -30 || (velocity < -0.3 && dy < -14)) {
+          setIsCollapsed(false);
+        } else if (dy > 46 || (velocity > 0.35 && dy > 18)) {
+          onClose();
+        }
+      }
+    },
+    [onClose]
+  );
+
+  const isDragging = dragOffset !== null;
+  const activeY = isDragging ? dragOffset : isCollapsed ? peekOffset : 0;
+
+  const sheetStyle: CSSProperties = {
+    ['--sheet-y' as string]: `${Math.round(activeY)}px`,
+    ...(activeY !== 0 || isDragging || animateTransform
+      ? {
+          transform: `translate3d(0, ${Math.round(activeY)}px, 0)`,
+          transition: isDragging
+            ? 'none'
+            : animateTransform
+            ? 'transform 0.28s cubic-bezier(0.22, 1, 0.36, 1)'
+            : 'none',
+        }
+      : {}),
   };
 
-  return { sheetStyle, dragBind };
+  const dragBind = {
+    ref: dragZoneRef,
+    onPointerDown,
+    onPointerMove,
+    onPointerUp: (e: ReactPointerEvent<HTMLDivElement>) => finishPointer(e, false),
+    onPointerCancel: (e: ReactPointerEvent<HTMLDivElement>) => finishPointer(e, true),
+  };
+
+  return { sheetRef, isCollapsed, isDragging, expand, sheetStyle, dragBind };
 }

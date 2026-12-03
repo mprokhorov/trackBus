@@ -36,6 +36,7 @@ interface SearchSheetProps {
   favoriteStops: FavoriteStop[];
   favoriteRoutes: FavoriteRoute[];
   closing?: boolean;
+  expandSignal?: number;
   onSelectStop: (stop: ApiStop) => void;
   onSelectRoute: (route: SelectedRouteState) => void;
   onSelectPlace: (place: SearchAddressHit) => void;
@@ -48,6 +49,7 @@ export function SearchSheet({
   favoriteStops,
   favoriteRoutes,
   closing = false,
+  expandSignal,
   onSelectStop,
   onSelectRoute,
   onSelectPlace,
@@ -64,7 +66,10 @@ export function SearchSheet({
   const [searching, setSearching] = useState(false);
 
   const inputRef = useRef<HTMLInputElement | null>(null);
-  const { sheetStyle, dragBind } = useSheetDragClose(onClose);
+  const { sheetRef, isCollapsed, expand, sheetStyle, dragBind } = useSheetDragClose(
+    onClose,
+    expandSignal
+  );
   const settlements = useMemo(
     () => getSelectedSettlements(settings.selectedSettlementIds),
     [settings.selectedSettlementIds]
@@ -209,45 +214,49 @@ export function SearchSheet({
 
   return (
     <section
-      className={`sheet sheet-tall ${closing ? 'is-closing' : ''}`}
+      ref={sheetRef}
+      className={`sheet sheet-tall ${closing ? 'is-closing' : ''} ${
+        isCollapsed ? 'is-collapsed' : ''
+      }`}
       style={sheetStyle}
       aria-label="Поиск остановок и маршрутов"
     >
       <div className="sheet-drag-zone" {...dragBind}>
         <div className="sheet-handle" />
-      </div>
 
-      <div className="search-top-bar">
-        <div className="search-input-wrap">
-          <IconSearch size={16} className="search-input-icon" />
-          <input
-            ref={inputRef}
-            type="search"
-            className="search-input"
-            placeholder="Номер маршрута (113с, 22), ветка метро или остановка..."
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            autoComplete="off"
-          />
-          {query && (
-            <button
-              type="button"
-              className="search-clear-btn"
-              onClick={() => setQuery('')}
-              aria-label="Очистить"
-            >
-              <IconClose size={15} />
-            </button>
-          )}
+        <div className="search-top-bar">
+          <div className="search-input-wrap">
+            <IconSearch size={16} className="search-input-icon" />
+            <input
+              ref={inputRef}
+              type="search"
+              className="search-input"
+              placeholder="Номер маршрута (113с, 22), ветка метро или остановка..."
+              value={query}
+              onFocus={expand}
+              onChange={(e) => setQuery(e.target.value)}
+              autoComplete="off"
+            />
+            {query && (
+              <button
+                type="button"
+                className="search-clear-btn"
+                onClick={() => setQuery('')}
+                aria-label="Очистить"
+              >
+                <IconClose size={15} />
+              </button>
+            )}
+          </div>
+          <button
+            type="button"
+            className="icon-action-btn"
+            onClick={onClose}
+            aria-label="Закрыть поиск"
+          >
+            <IconClose size={18} />
+          </button>
         </div>
-        <button
-          type="button"
-          className="icon-action-btn"
-          onClick={onClose}
-          aria-label="Закрыть поиск"
-        >
-          <IconClose size={18} />
-        </button>
       </div>
 
       {/* Active settlement scope */}

@@ -29,6 +29,7 @@ interface RouteSheetProps {
   liveVehiclesCount: number;
   favoriteRoutes: FavoriteRoute[];
   closing?: boolean;
+  expandSignal?: number;
   onSwitchDirection: (next: SelectedRouteState) => void;
   onToggleFavoriteRoute: (fav: FavoriteRoute) => void;
   onSelectStopFromRoute: (stop: ApiStop) => void;
@@ -42,6 +43,7 @@ export function RouteSheet({
   liveVehiclesCount,
   favoriteRoutes,
   closing = false,
+  expandSignal,
   onSwitchDirection,
   onToggleFavoriteRoute,
   onSelectStopFromRoute,
@@ -53,7 +55,10 @@ export function RouteSheet({
   const [flipCount, setFlipCount] = useState(0);
   const [, setTick] = useState(0);
 
-  const { sheetStyle, dragBind } = useSheetDragClose(onClose);
+  const { sheetRef, isCollapsed, sheetStyle, dragBind } = useSheetDragClose(
+    onClose,
+    expandSignal
+  );
 
   useEffect(() => {
     if (!activeVehicle) return;
@@ -184,7 +189,10 @@ export function RouteSheet({
 
   return (
     <section
-      className={`sheet ${closing ? 'is-closing' : ''}`}
+      ref={sheetRef}
+      className={`sheet ${closing ? 'is-closing' : ''} ${
+        isCollapsed ? 'is-collapsed' : ''
+      }`}
       style={sheetStyle}
       aria-label="Карточка маршрута"
     >

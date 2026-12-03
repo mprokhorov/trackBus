@@ -44,6 +44,7 @@ interface StopSheetProps {
   isFavorite: boolean;
   favoriteRoutes: FavoriteRoute[];
   closing?: boolean;
+  expandSignal?: number;
   onToggleFavoriteStop: (stop: ApiStop) => void;
   onToggleFavoriteRoute: (route: FavoriteRoute) => void;
   onOpenRoute: (route: SelectedRouteState, focusVehicleId?: string) => void;
@@ -81,6 +82,7 @@ export function StopSheet({
   isFavorite,
   favoriteRoutes,
   closing = false,
+  expandSignal,
   onToggleFavoriteStop,
   onToggleFavoriteRoute,
   onOpenRoute,
@@ -102,7 +104,10 @@ export function StopSheet({
   const [loadingSchedule, setLoadingSchedule] = useState(false);
   const [dayGroup, setDayGroup] = useState<DayGroup>(getTodayDayGroup);
 
-  const { sheetStyle, dragBind } = useSheetDragClose(onClose);
+  const { sheetRef, isCollapsed, sheetStyle, dragBind } = useSheetDragClose(
+    onClose,
+    expandSignal
+  );
 
   const switchTab = (next: StopTab) => {
     if (next === tab) return;
@@ -357,7 +362,10 @@ export function StopSheet({
 
   return (
     <section
-      className={`sheet ${closing ? 'is-closing' : ''}`}
+      ref={sheetRef}
+      className={`sheet ${closing ? 'is-closing' : ''} ${
+        isCollapsed ? 'is-collapsed' : ''
+      }`}
       style={sheetStyle}
       aria-label="Информация об остановке"
     >

@@ -19,6 +19,7 @@ interface FavoritesSheetProps {
   favoriteStops: FavoriteStop[];
   favoriteRoutes: FavoriteRoute[];
   closing?: boolean;
+  expandSignal?: number;
   onSelectStop: (stop: ApiStop) => void;
   onSelectRoute: (route: SelectedRouteState) => void;
   onRemoveStop: (stopId: string) => void;
@@ -30,6 +31,7 @@ export function FavoritesSheet({
   favoriteStops,
   favoriteRoutes,
   closing = false,
+  expandSignal,
   onSelectStop,
   onSelectRoute,
   onRemoveStop,
@@ -37,11 +39,17 @@ export function FavoritesSheet({
   onClose,
 }: FavoritesSheetProps) {
   const isEmpty = favoriteStops.length === 0 && favoriteRoutes.length === 0;
-  const { sheetStyle, dragBind } = useSheetDragClose(onClose);
+  const { sheetRef, isCollapsed, sheetStyle, dragBind } = useSheetDragClose(
+    onClose,
+    expandSignal
+  );
 
   return (
     <section
-      className={`sheet sheet-tall ${closing ? 'is-closing' : ''}`}
+      ref={sheetRef}
+      className={`sheet sheet-tall ${closing ? 'is-closing' : ''} ${
+        isCollapsed ? 'is-collapsed' : ''
+      }`}
       style={sheetStyle}
       aria-label="Избранное"
     >

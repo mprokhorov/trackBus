@@ -32,6 +32,7 @@ interface SettingsSheetProps {
   favoriteStops: FavoriteStop[];
   favoriteRoutes: FavoriteRoute[];
   closing?: boolean;
+  expandSignal?: number;
   onChangeSettings: (next: AppSettings) => void;
   onImportBackup: (
     stops: FavoriteStop[],
@@ -72,6 +73,7 @@ export function SettingsSheet({
   favoriteStops,
   favoriteRoutes,
   closing = false,
+  expandSignal,
   onChangeSettings,
   onImportBackup,
   onJumpToSettlement,
@@ -80,7 +82,10 @@ export function SettingsSheet({
   const [regionQuery, setRegionQuery] = useState('');
   const [backupNotice, setBackupNotice] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const { sheetStyle, dragBind } = useSheetDragClose(onClose);
+  const { sheetRef, isCollapsed, sheetStyle, dragBind } = useSheetDragClose(
+    onClose,
+    expandSignal
+  );
 
   const toggleType = (type: TransportType) => {
     const exists = settings.enabledTypes.includes(type);
@@ -154,7 +159,10 @@ export function SettingsSheet({
 
   return (
     <section
-      className={`sheet sheet-tall ${closing ? 'is-closing' : ''}`}
+      ref={sheetRef}
+      className={`sheet sheet-tall ${closing ? 'is-closing' : ''} ${
+        isCollapsed ? 'is-collapsed' : ''
+      }`}
       style={sheetStyle}
       aria-label="Настройки"
     >

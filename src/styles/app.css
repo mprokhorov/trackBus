@@ -386,7 +386,7 @@ input[type='range']::-webkit-slider-thumb {
 /* Bottom-right liquid-glass map controls (compass, zoom, geolocation) */
 .map-controls {
   position: absolute;
-  bottom: calc(88px + env(safe-area-inset-bottom, 0px));
+  bottom: calc(96px + env(safe-area-inset-bottom, 0px));
   right: 14px;
   display: flex;
   flex-direction: column;
@@ -703,11 +703,11 @@ input[type='range']::-webkit-slider-thumb {
 
 @keyframes sheetSlideDown {
   from {
-    transform: translateY(0);
+    transform: translate3d(0, var(--sheet-y, 0px), 0);
     opacity: 1;
   }
   to {
-    transform: translateY(28px);
+    transform: translate3d(0, calc(var(--sheet-y, 0px) + 32px), 0);
     opacity: 0;
   }
 }
@@ -731,7 +731,17 @@ input[type='range']::-webkit-slider-thumb {
   z-index: 40;
   animation: sheetSlideUp 0.24s cubic-bezier(0.22, 1, 0.36, 1);
   overflow: hidden;
+  will-change: transform;
   transition: background-color 0.22s ease, border-color 0.22s ease;
+}
+
+.sheet > :not(.sheet-drag-zone) {
+  transition: opacity 0.16s ease;
+}
+
+.sheet.is-collapsed > :not(.sheet-drag-zone) {
+  opacity: 0;
+  pointer-events: none;
 }
 
 .sheet.is-closing {
@@ -771,6 +781,16 @@ input[type='range']::-webkit-slider-thumb {
 .sheet-drag-zone {
   flex-shrink: 0;
   touch-action: none;
+  user-select: none;
+  cursor: grab;
+}
+
+.sheet-drag-zone:active {
+  cursor: grabbing;
+}
+
+.sheet.is-collapsed .sheet-drag-zone {
+  cursor: pointer;
 }
 
 .sheet-handle {
@@ -780,6 +800,12 @@ input[type='range']::-webkit-slider-thumb {
   background: var(--border-strong);
   margin: 10px auto 4px;
   flex-shrink: 0;
+  transition: width 0.2s ease, background-color 0.2s ease;
+}
+
+.sheet.is-collapsed .sheet-handle {
+  width: 48px;
+  background: var(--ink-muted);
 }
 
 .sheet-header {

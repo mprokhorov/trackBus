@@ -1190,7 +1190,7 @@ export function TransportMap({
       setApiError(null);
     } catch (err) {
       if ((err as Error).name !== 'AbortError') {
-        setApiError('Нет связи с сервером transport-by.app');
+        setApiError('Нет связи с сервером данных');
       }
     }
   }, [updateVehicleMarkers]);

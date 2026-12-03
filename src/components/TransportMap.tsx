@@ -2,13 +2,13 @@ import { useEffect, useRef, useState, useCallback } from 'react';
 import * as maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import {
-  Compass,
-  Layers,
-  LocateFixed,
-  Minus,
-  Plus,
-  RefreshCw,
-} from 'lucide-react';
+  IconCompass,
+  IconLayers,
+  IconLocate,
+  IconMinus,
+  IconPlus,
+  IconRefresh,
+} from './Icons';
 import type {
   ApiRouteStops,
   ApiRouteTrack,
@@ -135,6 +135,7 @@ export function TransportMap({
   const [bearing, setBearing] = useState<number>(0);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [apiError, setApiError] = useState<string | null>(null);
+  const [mapInitError, setMapInitError] = useState<string | null>(null);
   const [outOfRegion, setOutOfRegion] = useState(false);
   const [userLocation, setUserLocation] = useState<[number, number] | null>(null);
 
@@ -815,16 +816,26 @@ export function TransportMap({
     );
     lastStyleKeyRef.current = `${settingsRef.current.mapBaseMode}|${settingsRef.current.satelliteProvider}|${settingsRef.current.satelliteLabels}`;
 
-    const map = new maplibregl.Map({
-      container: containerRef.current,
-      style: initialStyle,
-      center: primary.center,
-      zoom: primary.defaultZoom,
-      maxZoom: 19,
-      minZoom: 6.5,
-      attributionControl: false,
-      pitchWithRotate: false,
-    });
+    let map: maplibregl.Map;
+    try {
+      map = new maplibregl.Map({
+        container: containerRef.current,
+        style: initialStyle,
+        center: primary.center,
+        zoom: primary.defaultZoom,
+        maxZoom: 19,
+        minZoom: 6.5,
+        attributionControl: false,
+        pitchWithRotate: false,
+      });
+    } catch (err) {
+      setMapInitError(
+        err instanceof Error
+          ? err.message
+          : 'Браузер не поддерживает WebGL для отображения карты'
+      );
+      return;
+    }
 
     map.addControl(
       new maplibregl.AttributionControl({ compact: true }),
@@ -1100,13 +1111,29 @@ export function TransportMap({
     <div className="map-stage">
       <div ref={containerRef} className="map-canvas" />
 
-      {/* Subtle top-left LOD & network status pill */}
+      {mapInitError && (
+        <div className="fatal-error-screen" role="alert">
+          <div className="fatal-error-card">
+            <h2>Не удалось запустить карту (WebGL)</h2>
+            <p className="fatal-error-detail">{mapInitError}</p>
+            <button
+              type="button"
+              className="fatal-error-btn"
+              onClick={() => window.location.reload()}
+            >
+              Повторить
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Top-left LOD & network status bar */}
       <div className="map-status-stack">
         <div className={`lod-pill stage-${stage}`}>
           <span className="lod-dot" />
           <span className="lod-text">{stageLabels[stage]}</span>
-          <span className="lod-zoom">z{zoom.toFixed(1)}</span>
-          {isRefreshing && <RefreshCw size={12} className="spin-icon" />}
+          <span className="lod-zoom mono-num">z{zoom.toFixed(1)}</span>
+          {isRefreshing && <IconRefresh size={12} className="spin-icon" />}
         </div>
 
         {apiError && (
@@ -1135,7 +1162,7 @@ export function TransportMap({
           title={settings.mapBaseMode === 'scheme' ? 'Включить спутник' : 'Включить схему'}
           aria-label="Переключить схему и спутник"
         >
-          <Layers size={20} />
+          <IconLayers size={19} />
           <span className="map-ctrl-sub">
             {settings.mapBaseMode === 'scheme' ? 'Спут.' : 'Схема'}
           </span>
@@ -1149,8 +1176,8 @@ export function TransportMap({
             title="На север"
             aria-label="Выровнять карту на север"
           >
-            <Compass
-              size={20}
+            <IconCompass
+              size={19}
               style={{ transform: `rotate(${-bearing}deg)` }}
             />
           </button>
@@ -1163,7 +1190,7 @@ export function TransportMap({
             onClick={() => mapRef.current?.zoomIn({ duration: 250 })}
             aria-label="Приблизить"
           >
-            <Plus size={20} />
+            <IconPlus size={19} />
           </button>
           <button
             type="button"
@@ -1171,7 +1198,7 @@ export function TransportMap({
             onClick={() => mapRef.current?.zoomOut({ duration: 250 })}
             aria-label="Отдалить"
           >
-            <Minus size={20} />
+            <IconMinus size={19} />
           </button>
         </div>
 
@@ -1182,7 +1209,7 @@ export function TransportMap({
           title="Моё местоположение"
           aria-label="Моё местоположение"
         >
-          <LocateFixed size={20} />
+          <IconLocate size={19} />
         </button>
       </div>
     </div>

@@ -71,7 +71,7 @@ export function loadSettings(): AppSettings {
     ...raw,
     lod: {
       ...DEFAULT_SETTINGS.lod,
-      ...(raw.lod ?? {}),
+      ...raw.lod,
     },
     enabledTypes:
       Array.isArray(raw.enabledTypes) && raw.enabledTypes.length > 0
@@ -148,8 +148,8 @@ export function parseBackupJson(raw: string): BackupPayload | null {
       favoriteRoutes: p.favoriteRoutes,
       settings: {
         ...DEFAULT_SETTINGS,
-        ...(p.settings ?? {}),
-        lod: { ...DEFAULT_SETTINGS.lod, ...(p.settings?.lod ?? {}) },
+        ...p.settings,
+        lod: { ...DEFAULT_SETTINGS.lod, ...p.settings?.lod },
       },
     };
   } catch {

@@ -1,4 +1,10 @@
-import { MapPin, Route as RouteIcon, Star, Trash2, X } from 'lucide-react';
+import {
+  IconClose,
+  IconPin,
+  IconRoute,
+  IconStar,
+  IconTrash,
+} from './Icons';
 import type {
   ApiStop,
   FavoriteRoute,
@@ -46,19 +52,18 @@ export function FavoritesSheet({
           onClick={onClose}
           aria-label="Закрыть избранное"
         >
-          <X size={20} />
+          <IconClose size={18} />
         </button>
       </header>
 
       <div className="sheet-body">
         {isEmpty && (
           <div className="empty-state-card">
-            <Star size={32} className="empty-star-icon" />
+            <IconStar size={28} className="empty-star-icon" />
             <h3>Пока ничего не сохранено</h3>
             <p>
-              Откройте любую остановку или маршрут через поиск или карту и нажмите{' '}
-              <strong>★</strong>. Прямое и обратное направления маршрута сохраняются
-              отдельно.
+              Откройте любую остановку или маршрут на карте и нажмите значок звезды.
+              Прямое и обратное направления маршрута сохраняются отдельно.
             </p>
           </div>
         )}
@@ -66,7 +71,7 @@ export function FavoritesSheet({
         {favoriteStops.length > 0 && (
           <div className="fav-section">
             <div className="section-label">
-              <MapPin size={13} />
+              <IconPin size={13} />
               <span>Остановки ({favoriteStops.length})</span>
             </div>
 
@@ -86,7 +91,9 @@ export function FavoritesSheet({
                     })
                   }
                 >
-                  <span className="fav-stop-star">★</span>
+                  <span className="fav-stop-star">
+                    <IconStar size={15} filled />
+                  </span>
                   <div className="fav-card-text">
                     <div className="fav-card-title">{st.stopName}</div>
                     {st.address && (
@@ -100,7 +107,7 @@ export function FavoritesSheet({
                   onClick={() => onRemoveStop(st.stopId)}
                   aria-label="Удалить остановку из избранного"
                 >
-                  <Trash2 size={16} />
+                  <IconTrash size={15} />
                 </button>
               </div>
             ))}
@@ -110,7 +117,7 @@ export function FavoritesSheet({
         {favoriteRoutes.length > 0 && (
           <div className="fav-section">
             <div className="section-label">
-              <RouteIcon size={13} />
+              <IconRoute size={13} />
               <span>Маршруты по направлениям ({favoriteRoutes.length})</span>
             </div>
 
@@ -153,7 +160,7 @@ export function FavoritesSheet({
                     onClick={() => onRemoveRoute(r.key)}
                     aria-label="Удалить маршрут из избранного"
                   >
-                    <Trash2 size={16} />
+                    <IconTrash size={15} />
                   </button>
                 </div>
               );

@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import './styles/app.css';
 import App from './App';
+import { ErrorBoundary } from './components/ErrorBoundary';
 
 // Register PWA Service Worker for instant app shell & map tile caching
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
@@ -12,6 +13,8 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) {
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App />
+    <ErrorBoundary>
+      <App />
+    </ErrorBoundary>
   </StrictMode>
 );

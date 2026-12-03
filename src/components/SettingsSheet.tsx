@@ -1,13 +1,13 @@
 import { useRef, useState } from 'react';
 import {
-  Check,
-  Download,
-  Globe,
-  Map as MapIcon,
-  RotateCcw,
-  Upload,
-  X,
-} from 'lucide-react';
+  IconCheck,
+  IconClose,
+  IconDownload,
+  IconMap,
+  IconReset,
+  IconSatellite,
+  IconUpload,
+} from './Icons';
 import type {
   AppSettings,
   FavoriteRoute,
@@ -121,7 +121,7 @@ export function SettingsSheet({
 
       <header className="sheet-header">
         <div className="sheet-title-block">
-          <div className="sheet-kicker">Персонализация</div>
+          <div className="sheet-kicker">Параметры</div>
           <h2 className="sheet-title">Настройки</h2>
         </div>
         <button
@@ -130,7 +130,7 @@ export function SettingsSheet({
           onClick={onClose}
           aria-label="Закрыть настройки"
         >
-          <X size={20} />
+          <IconClose size={18} />
         </button>
       </header>
 
@@ -203,7 +203,7 @@ export function SettingsSheet({
                   className={`type-pill-toggle ${active ? 'is-active' : ''}`}
                   style={
                     active
-                      ? { borderColor: m.classicColor, backgroundColor: `${m.classicColor}18` }
+                      ? { borderColor: m.classicColor, backgroundColor: `${m.classicColor}14` }
                       : undefined
                   }
                   onClick={() => toggleType(t)}
@@ -213,7 +213,7 @@ export function SettingsSheet({
                     style={{ backgroundColor: m.classicColor }}
                   />
                   <span>{m.label}</span>
-                  {active && <Check size={14} />}
+                  {active && <IconCheck size={13} />}
                 </button>
               );
             })}
@@ -230,8 +230,8 @@ export function SettingsSheet({
               className={`seg-btn ${settings.mapBaseMode === 'scheme' ? 'is-active' : ''}`}
               onClick={() => onChangeSettings({ ...settings, mapBaseMode: 'scheme' })}
             >
-              <MapIcon size={15} />
-              <span>Векторная схема</span>
+              <IconMap size={15} />
+              <span>Схема</span>
             </button>
             <button
               type="button"
@@ -240,7 +240,7 @@ export function SettingsSheet({
                 onChangeSettings({ ...settings, mapBaseMode: 'satellite' })
               }
             >
-              <Globe size={15} />
+              <IconSatellite size={15} />
               <span>Спутник</span>
             </button>
           </div>
@@ -303,7 +303,7 @@ export function SettingsSheet({
           </div>
           <p className="settings-card-hint">
             Поиск, каталог маршрутов и загрузка карты работают только по выбранным
-            регионам — без лишней нагрузки.
+            регионам, без лишней нагрузки.
           </p>
 
           <input
@@ -325,7 +325,7 @@ export function SettingsSheet({
                     onClick={() => toggleSettlement(s.id)}
                   >
                     <span className={`check-box ${checked ? 'is-checked' : ''}`}>
-                      {checked && <Check size={13} />}
+                      {checked && <IconCheck size={12} />}
                     </span>
                     <div className="settlement-text">
                       <div className="settlement-name">{s.name}</div>
@@ -360,7 +360,7 @@ export function SettingsSheet({
                 onChangeSettings({ ...settings, lod: { ...DEFAULT_SETTINGS.lod } })
               }
             >
-              <RotateCcw size={13} />
+              <IconReset size={13} />
               <span>Сброс</span>
             </button>
           </div>
@@ -368,7 +368,7 @@ export function SettingsSheet({
             <label className="lod-slider-row">
               <div>
                 <span>Избранные маршруты с зума</span>
-                <strong>z{settings.lod.favoriteRoutesZoom.toFixed(1)}</strong>
+                <strong className="mono-num">z{settings.lod.favoriteRoutesZoom.toFixed(1)}</strong>
               </div>
               <input
                 type="range"
@@ -393,7 +393,7 @@ export function SettingsSheet({
             <label className="lod-slider-row">
               <div>
                 <span>Обычные остановки с зума</span>
-                <strong>z{settings.lod.regularStopsZoom.toFixed(1)}</strong>
+                <strong className="mono-num">z{settings.lod.regularStopsZoom.toFixed(1)}</strong>
               </div>
               <input
                 type="range"
@@ -421,7 +421,7 @@ export function SettingsSheet({
             <label className="lod-slider-row">
               <div>
                 <span>Все обычные маршруты (ТС) с зума</span>
-                <strong>z{settings.lod.regularVehiclesZoom.toFixed(1)}</strong>
+                <strong className="mono-num">z{settings.lod.regularVehiclesZoom.toFixed(1)}</strong>
               </div>
               <input
                 type="range"
@@ -448,7 +448,7 @@ export function SettingsSheet({
           <div className="settings-card-title">Резервная копия избранного</div>
           <div className="backup-btn-row">
             <button type="button" className="outline-btn" onClick={handleExport}>
-              <Download size={15} />
+              <IconDownload size={15} />
               <span>Экспорт JSON</span>
             </button>
             <button
@@ -456,7 +456,7 @@ export function SettingsSheet({
               className="outline-btn"
               onClick={() => fileInputRef.current?.click()}
             >
-              <Upload size={15} />
+              <IconUpload size={15} />
               <span>Импорт JSON</span>
             </button>
             <input

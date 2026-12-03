@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
 import {
-  ArrowLeftRight,
-  Compass,
-  Gauge,
-  MapPin,
-  Star,
-  X,
-} from 'lucide-react';
+  IconClose,
+  IconCompass,
+  IconPin,
+  IconSpeed,
+  IconStar,
+  IconSwap,
+} from './Icons';
 import type {
   ApiRouteStops,
   ApiStop,
@@ -147,7 +147,7 @@ export function RouteSheet({
             onClick={onClose}
             aria-label="Закрыть маршрут"
           >
-            <X size={20} />
+            <IconClose size={18} />
           </button>
         </div>
       </header>
@@ -159,7 +159,7 @@ export function RouteSheet({
           className={`primary-star-btn ${isFavThisDir ? 'is-starred' : ''}`}
           onClick={handleToggleFav}
         >
-          <Star size={17} fill={isFavThisDir ? 'currentColor' : 'none'} />
+          <IconStar size={16} filled={isFavThisDir} />
           <span>
             {isFavThisDir
               ? 'Это направление в избранном'
@@ -173,8 +173,9 @@ export function RouteSheet({
           onClick={handleFlip}
           title="Поменять направление на обратное"
         >
-          <ArrowLeftRight size={17} />
-          <span>Обратно{isFavOtherDir ? ' ★' : ''}</span>
+          <IconSwap size={16} />
+          <span>Обратно</span>
+          {isFavOtherDir && <IconStar size={12} filled className="star-inline" />}
         </button>
       </div>
 
@@ -182,17 +183,17 @@ export function RouteSheet({
       <div className="route-live-strip">
         <span className="live-count-pill">
           <span className="live-pulse" />
-          На линии в этом направлении: <strong>{liveVehiclesCount}</strong>
+          На линии в этом направлении: <strong className="mono-num">{liveVehiclesCount}</strong>
         </span>
 
         {activeVehicle && (
           <div className="vehicle-telemetry-chips">
-            <span className="telemetry-chip">
-              <Gauge size={13} />
+            <span className="telemetry-chip mono-num">
+              <IconSpeed size={13} />
               {activeVehicle.Speed > 0 ? `${activeVehicle.Speed} м/с` : 'На остановке'}
             </span>
-            <span className="telemetry-chip">
-              <Compass size={13} />
+            <span className="telemetry-chip mono-num">
+              <IconCompass size={13} />
               {Math.round(activeVehicle.Bearing)}°
             </span>
             {(activeVehicle.Equipment & 1) !== 0 && (
@@ -203,7 +204,19 @@ export function RouteSheet({
       </div>
 
       <div className="sheet-body">
-        {loading && <div className="empty-box">Загрузка списка остановок...</div>}
+        {loading && (
+          <div className="skeleton-timeline" aria-label="Загрузка списка остановок">
+            {Array.from({ length: 6 }).map((_, idx) => (
+              <div key={idx} className="skeleton-timeline-row">
+                <span className="skeleton-dot" />
+                <div className="skeleton-col">
+                  <span className="skeleton-bar" style={{ width: `${58 + (idx % 3) * 14}%` }} />
+                  <span className="skeleton-bar short" style={{ width: `${34 + (idx % 2) * 16}%` }} />
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
 
         {!loading && stopsList.length === 0 && (
           <div className="empty-box">Список остановок для этого направления недоступен</div>
@@ -231,7 +244,7 @@ export function RouteSheet({
                         <span className="timeline-addr">{st.Address}</span>
                       )}
                     </div>
-                    <MapPin size={15} className="timeline-pin" />
+                    <IconPin size={14} className="timeline-pin" />
                   </button>
                 </li>
               );

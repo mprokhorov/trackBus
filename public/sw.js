@@ -3,7 +3,7 @@
 // - Map tile cache (OpenFreeMap / Esri / Google / Carto) with LRU cap for instant rendering
 // - Network-only for live /api/* vehicle positions
 
-const SHELL_CACHE = 'tby-shell-v2';
+const SHELL_CACHE = 'tby-shell-v3';
 const TILE_CACHE = 'tby-tiles-v1';
 const MAX_TILES = 450;
 
@@ -84,9 +84,8 @@ self.addEventListener('fetch', (event) => {
           if (resp.ok) cache.put(req, resp.clone()).catch(() => {});
           return resp;
         } catch {
-          const cached = await cache.match(req);
-          if (cached) return cached;
-          return caches.match('/');
+          const cached = (await cache.match(req)) || (await caches.match('/'));
+          return cached || new Response('Нет подключения к сети', { status: 503 });
         }
       })
     );
@@ -103,7 +102,7 @@ self.addEventListener('fetch', (event) => {
             if (resp.ok) cache.put(req, resp.clone()).catch(() => {});
             return resp;
           })
-          .catch(() => cached);
+          .catch(() => cached || new Response('', { status: 503 }));
         return cached || networkPromise;
       })
     );

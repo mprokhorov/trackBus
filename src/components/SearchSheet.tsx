@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  MapPin,
-  RefreshCw,
-  Search,
-  SlidersHorizontal,
-  Star,
-  X,
-} from 'lucide-react';
+  IconClose,
+  IconPin,
+  IconRefresh,
+  IconSearch,
+  IconSettings,
+  IconStar,
+} from './Icons';
 import type {
   ApiStop,
   AppSettings,
@@ -173,7 +173,7 @@ export function SearchSheet({
 
       <div className="search-top-bar">
         <div className="search-input-wrap">
-          <Search size={18} className="search-input-icon" />
+          <IconSearch size={16} className="search-input-icon" />
           <input
             ref={inputRef}
             type="search"
@@ -190,7 +190,7 @@ export function SearchSheet({
               onClick={() => setQuery('')}
               aria-label="Очистить"
             >
-              <X size={16} />
+              <IconClose size={15} />
             </button>
           )}
         </div>
@@ -200,18 +200,18 @@ export function SearchSheet({
           onClick={onClose}
           aria-label="Закрыть поиск"
         >
-          <X size={20} />
+          <IconClose size={18} />
         </button>
       </div>
 
-      {/* Active settlement scope pill */}
+      {/* Active settlement scope */}
       <div className="search-scope-bar">
         <button
           type="button"
           className="scope-chip"
           onClick={onOpenSettings}
         >
-          <SlidersHorizontal size={13} />
+          <IconSettings size={13} />
           <span>
             Регионы: {settlements.map((s) => s.name).join(', ')}
           </span>
@@ -223,8 +223,8 @@ export function SearchSheet({
           disabled={loadingCatalog}
           title="Обновить каталог маршрутов выбранных регионов"
         >
-          <RefreshCw size={13} className={loadingCatalog ? 'spin-icon' : ''} />
-          <span>{catalog.length} маршр.</span>
+          <IconRefresh size={13} className={loadingCatalog ? 'spin-icon' : ''} />
+          <span className="mono-num">{catalog.length} маршр.</span>
         </button>
       </div>
 
@@ -262,8 +262,23 @@ export function SearchSheet({
         {/* Matching Routes */}
         <div className="search-section">
           <div className="section-label">
-            Маршруты {loadingCatalog ? '(загрузка каталога...)' : `(${matchingRoutes.length})`}
+            Маршруты {loadingCatalog ? '' : `(${matchingRoutes.length})`}
           </div>
+
+          {loadingCatalog && catalog.length === 0 && (
+            <div className="skeleton-stack" aria-label="Загрузка каталога маршрутов">
+              {Array.from({ length: 4 }).map((_, idx) => (
+                <div key={idx} className="skeleton-route-card">
+                  <div className="skeleton-route-head">
+                    <span className="skeleton-pill" />
+                    <span className="skeleton-bar short" style={{ width: '28%' }} />
+                  </div>
+                  <span className="skeleton-bar" style={{ width: '92%' }} />
+                  <span className="skeleton-bar" style={{ width: '84%' }} />
+                </div>
+              ))}
+            </div>
+          )}
 
           {!loadingCatalog && matchingRoutes.length === 0 && (
             <div className="empty-inline">Маршруты по запросу не найдены</div>
@@ -301,11 +316,11 @@ export function SearchSheet({
                       })
                     }
                   >
-                    <span className="dir-tag">A</span>
+                    <span className="dir-tag mono-num">A</span>
                     <span className="dir-label">
                       {r.startStopName} → {r.finishStopName}
                     </span>
-                    {isFavA && <Star size={14} className="star-inline" fill="currentColor" />}
+                    {isFavA && <IconStar size={14} className="star-inline" filled />}
                   </button>
 
                   <button
@@ -322,11 +337,11 @@ export function SearchSheet({
                       })
                     }
                   >
-                    <span className="dir-tag">B</span>
+                    <span className="dir-tag mono-num">B</span>
                     <span className="dir-label">
                       {r.finishStopName} → {r.startStopName}
                     </span>
-                    {isFavB && <Star size={14} className="star-inline" fill="currentColor" />}
+                    {isFavB && <IconStar size={14} className="star-inline" filled />}
                   </button>
                 </div>
               </div>
@@ -338,8 +353,21 @@ export function SearchSheet({
         {query.trim().length >= 2 && (
           <div className="search-section">
             <div className="section-label">
-              Остановки {searching ? '(поиск...)' : `(${stops.length})`}
+              Остановки {searching ? '' : `(${stops.length})`}
             </div>
+            {searching && stops.length === 0 && (
+              <div className="skeleton-stack" aria-label="Поиск остановок">
+                {Array.from({ length: 3 }).map((_, idx) => (
+                  <div key={idx} className="skeleton-row-card">
+                    <span className="skeleton-square" />
+                    <div className="skeleton-col">
+                      <span className="skeleton-bar" style={{ width: `${56 + idx * 11}%` }} />
+                      <span className="skeleton-bar short" style={{ width: '42%' }} />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
             {!searching && stops.length === 0 && (
               <div className="empty-inline">
                 В выбранных населённых пунктах остановок не найдено
@@ -354,9 +382,9 @@ export function SearchSheet({
               >
                 <span className="stop-dot-badge">
                   {favStopIds.has(st.StopId) ? (
-                    <Star size={14} fill="currentColor" />
+                    <IconStar size={14} filled />
                   ) : (
-                    <MapPin size={14} />
+                    <IconPin size={14} />
                   )}
                 </span>
                 <div className="search-stop-text">
@@ -382,7 +410,7 @@ export function SearchSheet({
                 onClick={() => onSelectPlace(addr)}
               >
                 <span className="stop-dot-badge is-place">
-                  <MapPin size={14} />
+                  <IconPin size={14} />
                 </span>
                 <div className="search-stop-text">
                   <div className="search-stop-name">{addr.name}</div>

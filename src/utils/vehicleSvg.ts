@@ -201,7 +201,9 @@ export function renderVehicleMarkerHtml(params: {
 }): string {
   const { type, number, bearing, mode, isFavorite, isSelected } = params;
   const meta = TRANSPORT_META[type];
-  const starHtml = isFavorite ? `<span class="vm-star" aria-hidden="true">★</span>` : '';
+  const starHtml = isFavorite
+    ? `<svg class="vm-star" width="9" height="9" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M10 2L12.4 7L17.8 7.7L13.9 11.5L14.8 16.9L10 14.3L5.2 16.9L6.1 11.5L2.2 7.7L7.6 7L10 2Z"/></svg>`
+    : '';
 
   if (mode === 'classic') {
     return `

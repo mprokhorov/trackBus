@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Search, Settings, Star } from 'lucide-react';
+import { IconSearch, IconSettings, IconStar } from './components/Icons';
 import type {
   ApiStop,
   ApiVehicle,
@@ -148,7 +148,7 @@ export default function App() {
 
   return (
     <main className="app-shell">
-      <h1 className="sr-only">trackBus — карта общественного транспорта Беларуси</h1>
+      <h1 className="sr-only">trackBus: карта общественного транспорта Беларуси</h1>
 
       <TransportMap
         settings={settings}
@@ -172,7 +172,7 @@ export default function App() {
             className="dock-search-btn"
             onClick={() => setOverlay({ kind: 'search' })}
           >
-            <Search size={18} />
+            <IconSearch size={17} />
             <span>Поиск маршрута или остановки...</span>
           </button>
 
@@ -182,7 +182,7 @@ export default function App() {
             onClick={() => setOverlay({ kind: 'favorites' })}
             aria-label="Избранное"
           >
-            <Star size={20} />
+            <IconStar size={19} />
             {totalFavs > 0 && <span className="dock-badge">{totalFavs}</span>}
           </button>
 
@@ -192,7 +192,7 @@ export default function App() {
             onClick={() => setOverlay({ kind: 'settings' })}
             aria-label="Настройки"
           >
-            <Settings size={20} />
+            <IconSettings size={19} />
           </button>
         </nav>
       )}

@@ -1,13 +1,13 @@
 import { useEffect, useState, useCallback, useMemo } from 'react';
 import {
-  Clock,
-  Navigation,
-  Radio,
-  RefreshCw,
-  Route as RouteIcon,
-  Star,
-  X,
-} from 'lucide-react';
+  IconClock,
+  IconClose,
+  IconDirection,
+  IconRefresh,
+  IconRoute,
+  IconSignal,
+  IconStar,
+} from './Icons';
 import type {
   ApiRouteSummary,
   ApiScheduleItem,
@@ -274,7 +274,7 @@ export function StopSheet({
             aria-label={isFavorite ? 'Убрать остановку из избранного' : 'Добавить остановку в избранное'}
             title={isFavorite ? 'В избранном' : 'В избранное'}
           >
-            <Star size={20} fill={isFavorite ? 'currentColor' : 'none'} />
+            <IconStar size={18} filled={isFavorite} />
           </button>
           <button
             type="button"
@@ -282,7 +282,7 @@ export function StopSheet({
             onClick={onClose}
             aria-label="Закрыть"
           >
-            <X size={20} />
+            <IconClose size={18} />
           </button>
         </div>
       </header>
@@ -295,8 +295,8 @@ export function StopSheet({
           className={`sheet-tab ${tab === 'scoreboard' ? 'is-active' : ''}`}
           onClick={() => setTab('scoreboard')}
         >
-          <Radio size={15} />
-          <span>Онлайн-табло</span>
+          <IconSignal size={14} />
+          <span>Табло</span>
         </button>
         <button
           type="button"
@@ -305,7 +305,7 @@ export function StopSheet({
           className={`sheet-tab ${tab === 'routes' ? 'is-active' : ''}`}
           onClick={() => setTab('routes')}
         >
-          <RouteIcon size={15} />
+          <IconRoute size={14} />
           <span>Маршруты ({routes.length})</span>
         </button>
         <button
@@ -315,7 +315,7 @@ export function StopSheet({
           className={`sheet-tab ${tab === 'schedule' ? 'is-active' : ''}`}
           onClick={() => setTab('schedule')}
         >
-          <Clock size={15} />
+          <IconClock size={14} />
           <span>Расписание</span>
         </button>
       </nav>
@@ -324,8 +324,15 @@ export function StopSheet({
         {tab === 'scoreboard' && (
           <div className="scoreboard-list">
             <div className="list-toolbar">
-              <span className="muted-caption">
-                Зелёным — прогноз по GPS, серым — по расписанию
+              <span className="legend-inline">
+                <span className="legend-item">
+                  <span className="legend-dot is-live" />
+                  GPS
+                </span>
+                <span className="legend-item">
+                  <span className="legend-dot is-sched" />
+                  Расписание
+                </span>
               </span>
               <button
                 type="button"
@@ -333,12 +340,27 @@ export function StopSheet({
                 onClick={loadScoreboard}
                 disabled={loadingBoard}
               >
-                <RefreshCw size={14} className={loadingBoard ? 'spin-icon' : ''} />
+                <IconRefresh size={13} className={loadingBoard ? 'spin-icon' : ''} />
                 <span>Обновить</span>
               </button>
             </div>
 
             {error && <div className="empty-box">{error}</div>}
+
+            {loadingBoard && scoreboard.length === 0 && (
+              <div className="skeleton-stack" aria-label="Загрузка табло">
+                {Array.from({ length: 4 }).map((_, idx) => (
+                  <div key={idx} className="skeleton-row-card">
+                    <span className="skeleton-pill" />
+                    <div className="skeleton-col">
+                      <span className="skeleton-bar" style={{ width: `${62 + (idx % 2) * 18}%` }} />
+                      <span className="skeleton-bar short" style={{ width: '36%' }} />
+                    </div>
+                    <span className="skeleton-eta" />
+                  </div>
+                ))}
+              </div>
+            )}
 
             {!loadingBoard && !error && scoreboard.length === 0 && (
               <div className="empty-box">
@@ -386,13 +408,13 @@ export function StopSheet({
 
                   <div className="scoreboard-times">
                     {m1 !== undefined && (
-                      <span className={`eta-chip ${hasLive1 ? 'is-live' : 'is-sched'}`}>
+                      <span className={`eta-chip mono-num ${hasLive1 ? 'is-live' : 'is-sched'}`}>
                         {hasLive1 && <span className="live-pulse" />}
                         {m1 <= 0 ? 'Приб.' : `${m1} мин`}
                       </span>
                     )}
                     {m2 !== undefined && (
-                      <span className={`eta-sub ${hasLive2 ? 'is-live-text' : ''}`}>
+                      <span className={`eta-sub mono-num ${hasLive2 ? 'is-live-text' : ''}`}>
                         след. {m2} мин
                       </span>
                     )}
@@ -405,7 +427,19 @@ export function StopSheet({
 
         {tab === 'routes' && (
           <div className="stop-routes-list">
-            {loadingRoutes && <div className="empty-box">Загрузка маршрутов...</div>}
+            {loadingRoutes && (
+              <div className="skeleton-stack" aria-label="Загрузка маршрутов">
+                {Array.from({ length: 4 }).map((_, idx) => (
+                  <div key={idx} className="skeleton-row-card">
+                    <span className="skeleton-pill" />
+                    <div className="skeleton-col">
+                      <span className="skeleton-bar" style={{ width: `${55 + (idx % 3) * 14}%` }} />
+                      <span className="skeleton-bar short" style={{ width: '48%' }} />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
             {!loadingRoutes && routes.length === 0 && (
               <div className="empty-box">Маршруты для этой остановки не найдены</div>
             )}
@@ -447,7 +481,7 @@ export function StopSheet({
                     title="Добавить это направление маршрута в избранное"
                     aria-label="Добавить направление в избранное"
                   >
-                    <Star size={17} fill={isAnyDirFav ? 'currentColor' : 'none'} />
+                    <IconStar size={16} filled={isAnyDirFav} />
                   </button>
                 </div>
               );
@@ -466,7 +500,7 @@ export function StopSheet({
                     <button
                       key={r.RouteId}
                       type="button"
-                      className={`schedule-route-chip ${active ? 'is-active' : ''}`}
+                      className={`schedule-route-chip mono-num ${active ? 'is-active' : ''}`}
                       style={
                         active
                           ? { backgroundColor: meta.classicColor, borderColor: meta.classicColor, color: '#fff' }
@@ -500,7 +534,21 @@ export function StopSheet({
               ))}
             </div>
 
-            {loadingSchedule && <div className="empty-box">Загрузка расписания...</div>}
+            {loadingSchedule && (
+              <div className="skeleton-schedule" aria-label="Загрузка расписания">
+                {Array.from({ length: 6 }).map((_, idx) => (
+                  <div key={idx} className="skeleton-schedule-row">
+                    <span className="skeleton-hour" />
+                    <div className="skeleton-mins">
+                      <span className="skeleton-min" />
+                      <span className="skeleton-min" />
+                      <span className="skeleton-min" />
+                      <span className="skeleton-min" />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
             {!loadingSchedule && scheduleByHour.length === 0 && (
               <div className="empty-box">
                 Нет данных по расписанию на выбранный день
@@ -513,7 +561,7 @@ export function StopSheet({
                   const hNum = Number(hour);
                   return (
                     <div key={hour} className="schedule-hour-row">
-                      <div className="schedule-hour-col">{hour}</div>
+                      <div className="schedule-hour-col mono-num">{hour}</div>
                       <div className="schedule-mins-col">
                         {mins.map((m) => {
                           const total = hNum * 60 + Number(m);
@@ -526,7 +574,7 @@ export function StopSheet({
                           return (
                             <span
                               key={m}
-                              className={`sched-min ${isPast ? 'is-past' : ''} ${
+                              className={`sched-min mono-num ${isPast ? 'is-past' : ''} ${
                                 isNext ? 'is-next' : ''
                               }`}
                             >
@@ -545,8 +593,8 @@ export function StopSheet({
       </div>
 
       <footer className="sheet-footer-hint">
-        <Navigation size={13} />
-        <span>Нажмите на любой маршрут, чтобы увидеть его трек и транспорт на карте</span>
+        <IconDirection size={13} />
+        <span>Нажмите на маршрут, чтобы показать его трек и транспорт на карте</span>
       </footer>
     </section>
   );

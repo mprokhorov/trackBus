@@ -172,9 +172,9 @@ export function getVehicleMiniGlyph(type: TransportType): string {
       // Bus front silhouette
       return `<svg viewBox="0 0 20 20" width="15" height="15" fill="none" aria-hidden="true">
         <rect x="4" y="3.5" width="12" height="11.5" rx="2.2" fill="currentColor"/>
-        <rect x="5.8" y="5.5" width="8.4" height="4.4" rx="0.9" fill="#171715" opacity="0.55"/>
-        <circle cx="6.8" cy="12.5" r="1.1" fill="#171715" opacity="0.55"/>
-        <circle cx="13.2" cy="12.5" r="1.1" fill="#171715" opacity="0.55"/>
+        <rect x="5.8" y="5.5" width="8.4" height="4.4" rx="0.9" fill="var(--pill-cutout, #171715)" opacity="0.68"/>
+        <circle cx="6.8" cy="12.5" r="1.1" fill="var(--pill-cutout, #171715)" opacity="0.68"/>
+        <circle cx="13.2" cy="12.5" r="1.1" fill="var(--pill-cutout, #171715)" opacity="0.68"/>
         <rect x="5.5" y="15" width="2.2" height="2" rx="0.6" fill="currentColor"/>
         <rect x="12.3" y="15" width="2.2" height="2" rx="0.6" fill="currentColor"/>
       </svg>`;
@@ -183,9 +183,9 @@ export function getVehicleMiniGlyph(type: TransportType): string {
       return `<svg viewBox="0 0 20 20" width="15" height="15" fill="none" aria-hidden="true">
         <path d="M6.2 2L8.4 5M13.8 2L11.6 5" stroke="currentColor" stroke-width="1.6" stroke-linecap="square"/>
         <rect x="4" y="4.8" width="12" height="10.4" rx="2.2" fill="currentColor"/>
-        <rect x="5.8" y="6.6" width="8.4" height="4.2" rx="0.9" fill="#171715" opacity="0.55"/>
-        <circle cx="6.8" cy="13" r="1" fill="#171715" opacity="0.55"/>
-        <circle cx="13.2" cy="13" r="1" fill="#171715" opacity="0.55"/>
+        <rect x="5.8" y="6.6" width="8.4" height="4.2" rx="0.9" fill="var(--pill-cutout, #171715)" opacity="0.68"/>
+        <circle cx="6.8" cy="13" r="1" fill="var(--pill-cutout, #171715)" opacity="0.68"/>
+        <circle cx="13.2" cy="13" r="1" fill="var(--pill-cutout, #171715)" opacity="0.68"/>
         <rect x="5.5" y="15.2" width="2.2" height="1.8" rx="0.6" fill="currentColor"/>
         <rect x="12.3" y="15.2" width="2.2" height="1.8" rx="0.6" fill="currentColor"/>
       </svg>`;
@@ -194,16 +194,16 @@ export function getVehicleMiniGlyph(type: TransportType): string {
       return `<svg viewBox="0 0 20 20" width="15" height="15" fill="none" aria-hidden="true">
         <path d="M6.5 2.4H13.5M10 2.4V5" stroke="currentColor" stroke-width="1.6" stroke-linecap="square"/>
         <rect x="4.5" y="4.8" width="11" height="10.2" rx="2.2" fill="currentColor"/>
-        <rect x="6.2" y="6.6" width="7.6" height="4.2" rx="0.9" fill="#171715" opacity="0.55"/>
-        <circle cx="10" cy="12.8" r="1.1" fill="#171715" opacity="0.55"/>
+        <rect x="6.2" y="6.6" width="7.6" height="4.2" rx="0.9" fill="var(--pill-cutout, #171715)" opacity="0.68"/>
+        <circle cx="10" cy="12.8" r="1.1" fill="var(--pill-cutout, #171715)" opacity="0.68"/>
         <path d="M6.8 15.5L5.2 17.8M13.2 15.5L14.8 17.8" stroke="currentColor" stroke-width="1.6" stroke-linecap="square"/>
       </svg>`;
     case 3:
       // Compact minibus side/van silhouette
       return `<svg viewBox="0 0 20 20" width="15" height="15" fill="none" aria-hidden="true">
         <path d="M3 7.2C3 5.8 4 5 5.4 5H12.2L16.8 8.8V14H3V7.2Z" fill="currentColor"/>
-        <path d="M11.2 6.6H12L14.8 9H11.2V6.6Z" fill="#171715" opacity="0.55"/>
-        <rect x="4.8" y="6.6" width="4.8" height="2.4" rx="0.5" fill="#171715" opacity="0.55"/>
+        <path d="M11.2 6.6H12L14.8 9H11.2V6.6Z" fill="var(--pill-cutout, #171715)" opacity="0.68"/>
+        <rect x="4.8" y="6.6" width="4.8" height="2.4" rx="0.5" fill="var(--pill-cutout, #171715)" opacity="0.68"/>
         <circle cx="6.4" cy="14.8" r="1.8" fill="currentColor"/>
         <circle cx="13.6" cy="14.8" r="1.8" fill="currentColor"/>
       </svg>`;

@@ -240,153 +240,175 @@ export default function App() {
     [closeOverlay, focusPoint]
   );
 
+  const [iosBlurSettled, setIosBlurSettled] = useState(false);
+
+  useEffect(() => {
+    let raf2 = 0;
+    const raf1 = requestAnimationFrame(() => {
+      raf2 = requestAnimationFrame(() => setIosBlurSettled(true));
+    });
+    return () => {
+      cancelAnimationFrame(raf1);
+      if (raf2) cancelAnimationFrame(raf2);
+    };
+  }, []);
+
   const selectedRoute = overlay.kind === 'route' ? overlay.route : null;
   const totalFavs = favoriteStops.length + favoriteRoutes.length;
   const dockHidden = overlay.kind !== 'none' && !isClosing;
 
   return (
-    <main className="app-shell">
-      <h1 className="sr-only">trackBus: карта общественного транспорта Беларуси</h1>
-
-      <TransportMap
-        settings={settings}
-        resolvedTheme={resolvedTheme}
-        favoriteStops={favoriteStops}
-        favoriteRoutes={favoriteRoutes}
-        selectedRoute={selectedRoute}
-        highlightedVehicleId={highlightedVehicleId}
-        cameraCommand={cameraCommand}
-        onSelectStop={handleSelectStopFromMap}
-        onSelectVehicle={handleSelectVehicle}
-        onActiveRouteVehiclesCount={setActiveRouteVehiclesCount}
+    <>
+      <div
+        className={`ios-pwa-blur-guard ${iosBlurSettled ? 'is-settled' : ''}`}
+        aria-hidden="true"
       />
+      <main className="app-shell">
+        <h1 className="sr-only">trackBus: карта общественного транспорта Беларуси</h1>
 
-      {/* Bottom Floating Mobile Dock (smoothly fades out while a sheet is open) */}
-      <nav
-        className={`floating-dock ${dockHidden ? 'is-hidden' : ''}`}
-        aria-label="Основная навигация"
-        aria-hidden={dockHidden}
-      >
-        <button
-          type="button"
-          className="dock-search-btn"
-          tabIndex={dockHidden ? -1 : 0}
-          onClick={() => openOverlay({ kind: 'search' })}
-        >
-          <IconSearch size={15} />
-          <span>Поиск маршрута или остановки</span>
-        </button>
-
-        <button
-          type="button"
-          className="dock-icon-btn"
-          tabIndex={dockHidden ? -1 : 0}
-          onClick={() => openOverlay({ kind: 'favorites' })}
-          aria-label="Избранное"
-        >
-          <IconStar size={19} />
-          {totalFavs > 0 && <span className="dock-badge">{totalFavs}</span>}
-        </button>
-
-        <button
-          type="button"
-          className="dock-icon-btn"
-          tabIndex={dockHidden ? -1 : 0}
-          onClick={() => openOverlay({ kind: 'settings' })}
-          aria-label="Настройки"
-        >
-          <IconSettings size={19} />
-        </button>
-      </nav>
-
-      {/* Active Bottom Sheet */}
-      {overlay.kind === 'stop' && (
-        <StopSheet
-          key={overlay.stop.StopId}
-          stop={overlay.stop}
-          enabledTypes={settings.enabledTypes}
-          isFavorite={favoriteStops.some((s) => s.stopId === overlay.stop.StopId)}
-          favoriteRoutes={favoriteRoutes}
-          closing={isClosing}
-          expandSignal={sheetExpandSeq}
-          onToggleFavoriteStop={handleToggleFavoriteStop}
-          onToggleFavoriteRoute={handleToggleFavoriteRoute}
-          onOpenRoute={handleOpenRoute}
-          onClose={() => closeOverlay()}
-        />
-      )}
-
-      {overlay.kind === 'route' && (
-        <RouteSheet
-          key={overlay.route.routeId}
-          route={overlay.route}
-          activeVehicle={overlay.vehicle}
-          liveVehiclesCount={activeRouteVehiclesCount}
-          favoriteRoutes={favoriteRoutes}
-          closing={isClosing}
-          expandSignal={sheetExpandSeq}
-          onSwitchDirection={(nextRoute) =>
-            openOverlay({ kind: 'route', route: nextRoute, vehicle: null })
-          }
-          onToggleFavoriteRoute={handleToggleFavoriteRoute}
-          onSelectStopFromRoute={handleSelectStopFromList}
-          onShowFullRoute={triggerFitRoute}
-          onClose={() => closeOverlay(true)}
-        />
-      )}
-
-      {overlay.kind === 'search' && (
-        <SearchSheet
+        <TransportMap
           settings={settings}
+          resolvedTheme={resolvedTheme}
           favoriteStops={favoriteStops}
           favoriteRoutes={favoriteRoutes}
-          closing={isClosing}
-          expandSignal={sheetExpandSeq}
-          onSelectStop={handleSelectStopFromList}
-          onSelectRoute={(r) => handleOpenRoute(r)}
-          onSelectPlace={handleSelectPlace}
-          onOpenSettings={() => openOverlay({ kind: 'settings' })}
-          onClose={() => closeOverlay()}
+          selectedRoute={selectedRoute}
+          highlightedVehicleId={highlightedVehicleId}
+          cameraCommand={cameraCommand}
+          onSelectStop={handleSelectStopFromMap}
+          onSelectVehicle={handleSelectVehicle}
+          onActiveRouteVehiclesCount={setActiveRouteVehiclesCount}
         />
-      )}
 
-      {overlay.kind === 'favorites' && (
-        <FavoritesSheet
-          favoriteStops={favoriteStops}
-          favoriteRoutes={favoriteRoutes}
-          closing={isClosing}
-          expandSignal={sheetExpandSeq}
-          onSelectStop={handleSelectStopFromList}
-          onSelectRoute={(r) => handleOpenRoute(r)}
-          onRemoveStop={(stopId) =>
-            setFavoriteStops((prev) => prev.filter((s) => s.stopId !== stopId))
-          }
-          onRemoveRoute={(key) =>
-            setFavoriteRoutes((prev) => prev.filter((r) => r.key !== key))
-          }
-          onClose={() => closeOverlay()}
-        />
-      )}
+        {/* Bottom Floating Mobile Dock (smoothly fades out while a sheet is open) */}
+        <nav
+          className={`floating-dock ${dockHidden ? 'is-hidden' : ''}`}
+          aria-label="Основная навигация"
+          aria-hidden={dockHidden}
+        >
+          <button
+            type="button"
+            className="dock-search-btn"
+            tabIndex={dockHidden ? -1 : 0}
+            onClick={() => openOverlay({ kind: 'search' })}
+          >
+            <IconSearch size={15} />
+            <span>Поиск маршрута или остановки</span>
+          </button>
 
-      {overlay.kind === 'settings' && (
-        <SettingsSheet
-          settings={settings}
-          favoriteStops={favoriteStops}
-          favoriteRoutes={favoriteRoutes}
-          closing={isClosing}
-          expandSignal={sheetExpandSeq}
-          onChangeSettings={setSettings}
-          onImportBackup={(stops, routes, importedSettings) => {
-            setFavoriteStops(stops);
-            setFavoriteRoutes(routes);
-            setSettings(importedSettings);
-          }}
-          onJumpToSettlement={(lng, lat, zoom) =>
-            focusPoint(lng, lat, { exactZoom: zoom })
-          }
-          onClose={() => closeOverlay()}
-        />
-      )}
-    </main>
+          <button
+            type="button"
+            className="dock-icon-btn"
+            tabIndex={dockHidden ? -1 : 0}
+            onClick={() => openOverlay({ kind: 'favorites' })}
+            aria-label="Избранное"
+          >
+            <IconStar size={19} />
+            {totalFavs > 0 && <span className="dock-badge">{totalFavs}</span>}
+          </button>
+
+          <button
+            type="button"
+            className="dock-icon-btn"
+            tabIndex={dockHidden ? -1 : 0}
+            onClick={() => openOverlay({ kind: 'settings' })}
+            aria-label="Настройки"
+          >
+            <IconSettings size={19} />
+          </button>
+        </nav>
+
+        {/* Active Bottom Sheet */}
+        {overlay.kind === 'stop' && (
+          <StopSheet
+            key={overlay.stop.StopId}
+            stop={overlay.stop}
+            enabledTypes={settings.enabledTypes}
+            vehicleIconMode={settings.vehicleIconMode}
+            isFavorite={favoriteStops.some((s) => s.stopId === overlay.stop.StopId)}
+            favoriteRoutes={favoriteRoutes}
+            closing={isClosing}
+            expandSignal={sheetExpandSeq}
+            onToggleFavoriteStop={handleToggleFavoriteStop}
+            onToggleFavoriteRoute={handleToggleFavoriteRoute}
+            onOpenRoute={handleOpenRoute}
+            onClose={() => closeOverlay()}
+          />
+        )}
+
+        {overlay.kind === 'route' && (
+          <RouteSheet
+            key={overlay.route.routeId}
+            route={overlay.route}
+            activeVehicle={overlay.vehicle}
+            liveVehiclesCount={activeRouteVehiclesCount}
+            vehicleIconMode={settings.vehicleIconMode}
+            favoriteRoutes={favoriteRoutes}
+            closing={isClosing}
+            expandSignal={sheetExpandSeq}
+            onSwitchDirection={(nextRoute) =>
+              openOverlay({ kind: 'route', route: nextRoute, vehicle: null })
+            }
+            onToggleFavoriteRoute={handleToggleFavoriteRoute}
+            onSelectStopFromRoute={handleSelectStopFromList}
+            onShowFullRoute={triggerFitRoute}
+            onClose={() => closeOverlay(true)}
+          />
+        )}
+
+        {overlay.kind === 'search' && (
+          <SearchSheet
+            settings={settings}
+            favoriteStops={favoriteStops}
+            favoriteRoutes={favoriteRoutes}
+            closing={isClosing}
+            expandSignal={sheetExpandSeq}
+            onSelectStop={handleSelectStopFromList}
+            onSelectRoute={(r) => handleOpenRoute(r)}
+            onSelectPlace={handleSelectPlace}
+            onOpenSettings={() => openOverlay({ kind: 'settings' })}
+            onClose={() => closeOverlay()}
+          />
+        )}
+
+        {overlay.kind === 'favorites' && (
+          <FavoritesSheet
+            favoriteStops={favoriteStops}
+            favoriteRoutes={favoriteRoutes}
+            vehicleIconMode={settings.vehicleIconMode}
+            closing={isClosing}
+            expandSignal={sheetExpandSeq}
+            onSelectStop={handleSelectStopFromList}
+            onSelectRoute={(r) => handleOpenRoute(r)}
+            onRemoveStop={(stopId) =>
+              setFavoriteStops((prev) => prev.filter((s) => s.stopId !== stopId))
+            }
+            onRemoveRoute={(key) =>
+              setFavoriteRoutes((prev) => prev.filter((r) => r.key !== key))
+            }
+            onClose={() => closeOverlay()}
+          />
+        )}
+
+        {overlay.kind === 'settings' && (
+          <SettingsSheet
+            settings={settings}
+            favoriteStops={favoriteStops}
+            favoriteRoutes={favoriteRoutes}
+            closing={isClosing}
+            expandSignal={sheetExpandSeq}
+            onChangeSettings={setSettings}
+            onImportBackup={(stops, routes, importedSettings) => {
+              setFavoriteStops(stops);
+              setFavoriteRoutes(routes);
+              setSettings(importedSettings);
+            }}
+            onJumpToSettlement={(lng, lat, zoom) =>
+              focusPoint(lng, lat, { exactZoom: zoom })
+            }
+            onClose={() => closeOverlay()}
+          />
+        )}
+      </main>
+    </>
   );
 }

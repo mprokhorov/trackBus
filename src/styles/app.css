@@ -309,13 +309,55 @@ input[type='range']::-webkit-slider-thumb {
 
 /* ===== Main Shell & Map ===== */
 
+.ios-pwa-blur-guard {
+  display: none;
+}
+
 .app-shell {
-  position: fixed;
-  inset: 0;
+  position: relative;
+  z-index: 2;
   width: 100%;
   height: 100%;
   overflow: hidden;
   background: var(--map-bg);
+}
+
+/* iOS installed PWA: height: 100% triggers the bottom chin gap under viewport-fit=cover + black-translucent;
+   100vh/100lvh fills the full physical screen edge-to-edge, while .ios-pwa-blur-guard disables iOS 26 top blur. */
+@media (display-mode: standalone) {
+  html,
+  body,
+  #root {
+    position: static;
+    inset: auto;
+    height: 100vh;
+    height: 100lvh;
+    min-height: 100vh;
+    min-height: 100lvh;
+  }
+
+  .app-shell {
+    height: 100vh;
+    height: 100lvh;
+    min-height: 100vh;
+    min-height: 100lvh;
+  }
+
+  .ios-pwa-blur-guard {
+    display: block;
+    position: fixed;
+    top: 5px;
+    left: 0;
+    right: 0;
+    height: 34px;
+    background: var(--map-bg);
+    z-index: 1;
+    pointer-events: none;
+  }
+
+  .ios-pwa-blur-guard.is-settled {
+    top: 4px;
+  }
 }
 
 .map-stage {
@@ -1202,10 +1244,12 @@ input[type='range']::-webkit-slider-thumb {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 4px;
   min-width: 44px;
   height: 30px;
-  padding: 0 9px;
+  padding: 0 8px;
   border-radius: 11px;
+  border: 1.5px solid transparent;
   color: #ffffff;
   font-family: var(--font-mono);
   font-size: 13.5px;
@@ -1213,6 +1257,18 @@ input[type='range']::-webkit-slider-thumb {
   flex-shrink: 0;
   letter-spacing: -0.02em;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.16);
+}
+
+.route-pill-glyph {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.route-pill-glyph svg {
+  width: 14px;
+  height: 14px;
 }
 
 .route-pill-lg {
@@ -1333,9 +1389,7 @@ input[type='range']::-webkit-slider-thumb {
   font-size: 13.5px;
   font-weight: 600;
   color: var(--ink);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  line-height: 1.32;
 }
 
 .scoreboard-meta {

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
 import {
   IconClose,
   IconCompass,
@@ -16,10 +16,11 @@ import type {
   FavoriteRoute,
   RouteDirection,
   SelectedRouteState,
+  VehicleIconMode,
 } from '../types/transport';
 import { TRANSPORT_META, makeFavoriteRouteKey } from '../types/transport';
 import { getRouteStops } from '../api/transportApi';
-import { resolveMinskMetroLine } from '../data/minskMetro';
+import { getRoutePillStyle, resolveMinskMetroLine } from '../data/minskMetro';
 import { getVehicleFigureSvg } from '../utils/vehicleSvg';
 import { motionEngine } from '../utils/motionEngine';
 
@@ -27,6 +28,7 @@ interface RouteSheetProps {
   route: SelectedRouteState;
   activeVehicle: ApiVehicle | null;
   liveVehiclesCount: number;
+  vehicleIconMode: VehicleIconMode;
   favoriteRoutes: FavoriteRoute[];
   closing?: boolean;
   expandSignal?: number;
@@ -41,6 +43,7 @@ export function RouteSheet({
   route,
   activeVehicle,
   liveVehiclesCount,
+  vehicleIconMode,
   favoriteRoutes,
   closing = false,
   expandSignal,
@@ -94,7 +97,13 @@ export function RouteSheet({
           finishStopName: route.finishStopName,
         })
       : null;
-  const accentColor = metroLine ? metroLine.color : meta.classicColor;
+  const pill = getRoutePillStyle(route.type, vehicleIconMode, {
+    routeId: route.routeId,
+    number: route.number,
+    startStopName: route.startStopName,
+    finishStopName: route.finishStopName,
+  });
+  const accentColor = pill.lineColor;
 
   const effectiveDir: RouteDirection =
     routeStops && routeStops.StopsB.length === 0 && routeStops.StopsA.length > 0
@@ -204,7 +213,7 @@ export function RouteSheet({
             {metroLine ? (
               <span
                 className="route-pill route-pill-lg is-metro-pill"
-                style={{ backgroundColor: accentColor }}
+                style={{ backgroundColor: pill.backgroundColor, color: pill.color }}
                 aria-label={metroLine.lineName}
               >
                 М
@@ -213,7 +222,13 @@ export function RouteSheet({
               <>
                 <span
                   className="route-pill route-pill-lg"
-                  style={{ backgroundColor: accentColor }}
+                  style={
+                    {
+                      backgroundColor: pill.backgroundColor,
+                      color: pill.color,
+                      borderColor: pill.borderColor,
+                    } as CSSProperties
+                  }
                 >
                   {route.number}
                 </span>

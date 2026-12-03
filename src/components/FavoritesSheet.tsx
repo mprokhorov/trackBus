@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react';
 import {
   IconClose,
   IconPin,
@@ -11,13 +12,15 @@ import type {
   FavoriteRoute,
   FavoriteStop,
   SelectedRouteState,
+  VehicleIconMode,
 } from '../types/transport';
-import { TRANSPORT_META } from '../types/transport';
-import { resolveMinskMetroLine } from '../data/minskMetro';
+import { getRoutePillStyle, resolveMinskMetroLine } from '../data/minskMetro';
+import { getVehicleMiniGlyph } from '../utils/vehicleSvg';
 
 interface FavoritesSheetProps {
   favoriteStops: FavoriteStop[];
   favoriteRoutes: FavoriteRoute[];
+  vehicleIconMode: VehicleIconMode;
   closing?: boolean;
   expandSignal?: number;
   onSelectStop: (stop: ApiStop) => void;
@@ -30,6 +33,7 @@ interface FavoritesSheetProps {
 export function FavoritesSheet({
   favoriteStops,
   favoriteRoutes,
+  vehicleIconMode,
   closing = false,
   expandSignal,
   onSelectStop,
@@ -141,7 +145,6 @@ export function FavoritesSheet({
             </div>
 
             {favoriteRoutes.map((r) => {
-              const meta = TRANSPORT_META[r.type] ?? TRANSPORT_META[0];
               const metroLine =
                 r.type === 4
                   ? resolveMinskMetroLine({
@@ -151,7 +154,12 @@ export function FavoritesSheet({
                       finishStopName: r.finishStopName,
                     })
                   : null;
-              const pillColor = metroLine ? metroLine.color : meta.classicColor;
+              const pill = getRoutePillStyle(r.type, vehicleIconMode, {
+                routeId: r.routeId,
+                number: r.number,
+                startStopName: r.startStopName,
+                finishStopName: r.finishStopName,
+              });
               const startName = r.startStopName || metroLine?.startStopName || '';
               const finishName = r.finishStopName || metroLine?.finishStopName || '';
 
@@ -173,9 +181,22 @@ export function FavoritesSheet({
                   >
                     <span
                       className={`route-pill ${metroLine ? 'is-metro-pill' : ''}`}
-                      style={{ backgroundColor: pillColor }}
+                      style={
+                        {
+                          backgroundColor: pill.backgroundColor,
+                          color: pill.color,
+                          borderColor: pill.borderColor,
+                          '--pill-cutout': pill.cutoutColor,
+                        } as CSSProperties
+                      }
                     >
-                      {metroLine ? 'М' : r.number}
+                      {!metroLine && (
+                        <span
+                          className="route-pill-glyph"
+                          dangerouslySetInnerHTML={{ __html: getVehicleMiniGlyph(r.type) }}
+                        />
+                      )}
+                      <span>{metroLine ? 'М' : r.number}</span>
                     </span>
                     <div className="fav-card-text">
                       {metroLine && (

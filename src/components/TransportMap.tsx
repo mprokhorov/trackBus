@@ -646,12 +646,16 @@ export function TransportMap({
             properties: {
               routeId: fav.routeId,
               direction: fav.direction,
-              color: getRouteDisplayColor(fav.type, {
-                routeId: fav.routeId,
-                number: fav.number,
-                startStopName: fav.startStopName,
-                finishStopName: fav.finishStopName,
-              }),
+              color: getRouteDisplayColor(
+                fav.type,
+                {
+                  routeId: fav.routeId,
+                  number: fav.number,
+                  startStopName: fav.startStopName,
+                  finishStopName: fav.finishStopName,
+                },
+                s.vehicleIconMode
+              ),
             },
           });
         }
@@ -705,13 +709,17 @@ export function TransportMap({
     const selStopsSrc = map.getSource('selected-route-stops-src') as maplibregl.GeoJSONSource | undefined;
     const sel = selectedRouteRef.current;
     const selColor = sel
-      ? getRouteDisplayColor(sel.type, {
-          routeId: sel.routeId,
-          number: sel.number,
-          startStopName: sel.startStopName,
-          finishStopName: sel.finishStopName,
-        })
-      : TRANSPORT_META[0].classicColor;
+      ? getRouteDisplayColor(
+          sel.type,
+          {
+            routeId: sel.routeId,
+            number: sel.number,
+            startStopName: sel.startStopName,
+            finishStopName: sel.finishStopName,
+          },
+          s.vehicleIconMode
+        )
+      : TRANSPORT_META[0].minskColor;
 
     if (selRouteSrc) {
       if (sel && selectedTrackRef.current) {

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import {
   IconClose,
   IconPin,
@@ -28,8 +28,9 @@ import {
   searchStopsAndPlaces,
 } from '../api/transportApi';
 import { getSelectedSettlements } from '../data/settlements';
-import { MINSK_METRO_LINES } from '../data/minskMetro';
+import { MINSK_METRO_LINES, getRoutePillStyle } from '../data/minskMetro';
 import { loadCachedCatalog, saveCachedCatalog } from '../utils/storage';
+import { getVehicleMiniGlyph } from '../utils/vehicleSvg';
 
 interface SearchSheetProps {
   settings: AppSettings;
@@ -295,6 +296,7 @@ export function SearchSheet({
         {ALL_TRANSPORT_TYPES.map((t) => {
           const m = TRANSPORT_META[t];
           const active = typeFilter === t;
+          const chipPill = getRoutePillStyle(t, settings.vehicleIconMode);
           return (
             <button
               key={t}
@@ -302,7 +304,11 @@ export function SearchSheet({
               className={`filter-chip ${active ? 'is-active' : ''}`}
               style={
                 active
-                  ? { backgroundColor: m.classicColor, borderColor: m.classicColor, color: '#fff' }
+                  ? {
+                      backgroundColor: chipPill.backgroundColor,
+                      borderColor: chipPill.borderColor ?? chipPill.backgroundColor,
+                      color: chipPill.color,
+                    }
                   : undefined
               }
               onClick={() => setTypeFilter(t)}
@@ -402,6 +408,7 @@ export function SearchSheet({
 
             {matchingSurfaceRoutes.map((r) => {
               const meta = TRANSPORT_META[r.type] ?? TRANSPORT_META[0];
+              const pill = getRoutePillStyle(r.type, settings.vehicleIconMode);
               const isFavA = favRouteKeys.has(makeFavoriteRouteKey(r.routeId, 'A'));
               const isFavB = favRouteKeys.has(makeFavoriteRouteKey(r.routeId, 'B'));
 
@@ -410,9 +417,20 @@ export function SearchSheet({
                   <div className="search-route-head">
                     <span
                       className="route-pill"
-                      style={{ backgroundColor: meta.classicColor }}
+                      style={
+                        {
+                          backgroundColor: pill.backgroundColor,
+                          color: pill.color,
+                          borderColor: pill.borderColor,
+                          '--pill-cutout': pill.cutoutColor,
+                        } as CSSProperties
+                      }
                     >
-                      {r.number}
+                      <span
+                        className="route-pill-glyph"
+                        dangerouslySetInnerHTML={{ __html: getVehicleMiniGlyph(r.type) }}
+                      />
+                      <span>{r.number}</span>
                     </span>
                     <span className="search-route-type">{meta.label}</span>
                   </div>
@@ -434,7 +452,7 @@ export function SearchSheet({
                     >
                       <span
                         className="dir-dot"
-                        style={{ backgroundColor: meta.classicColor }}
+                        style={{ backgroundColor: pill.lineColor }}
                         aria-hidden="true"
                       />
                       <span className="dir-label">
@@ -461,7 +479,7 @@ export function SearchSheet({
                     >
                       <span
                         className="dir-dot"
-                        style={{ backgroundColor: meta.classicColor }}
+                        style={{ backgroundColor: pill.lineColor }}
                         aria-hidden="true"
                       />
                       <span className="dir-label">

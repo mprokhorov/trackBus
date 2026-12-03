@@ -215,9 +215,89 @@ export function resolveMinskMetroLine(params: {
   return null;
 }
 
+export interface RoutePillStyle {
+  backgroundColor: string;
+  color: string;
+  borderColor?: string;
+  cutoutColor: string;
+  /** High-contrast color for polylines & dots on map/timeline */
+  lineColor: string;
+}
+
 /**
- * Returns the route's display color: official Minsk Metro line color for Type === 4,
- * or standard transport type color for surface routes.
+ * Returns consistent pill/badge colors across the entire UI:
+ * - Metro (4): official Minsk Metro line colors (blue / red / green)
+ * - Figures mode: Minsk livery (yellow MAZ bus, green trolleybus, cyan tram, white+amber minibus)
+ * - Classic mode: classic map scheme (green bus, blue trolleybus, red tram, orange minibus)
+ */
+export function getRoutePillStyle(
+  type: TransportType,
+  mode: 'figures' | 'classic' = 'figures',
+  params?: {
+    routeId?: string | number;
+    number?: string | number;
+    startStopName?: string;
+    finishStopName?: string;
+  }
+): RoutePillStyle {
+  if (type === 4) {
+    const line = params ? resolveMinskMetroLine(params) : null;
+    const c = line?.color ?? TRANSPORT_META[4].minskColor;
+    return {
+      backgroundColor: c,
+      color: '#FFFFFF',
+      cutoutColor: '#0F172A',
+      lineColor: c,
+    };
+  }
+
+  if (mode === 'figures') {
+    switch (type) {
+      case 0: // Yellow Minsk MAZ bus
+        return {
+          backgroundColor: '#F5C400',
+          color: '#1A1500',
+          borderColor: '#CA9A00',
+          cutoutColor: '#FEF08A',
+          lineColor: '#E5AE00',
+        };
+      case 1: // Green Minsk BKM trolleybus
+        return {
+          backgroundColor: '#43B02A',
+          color: '#FFFFFF',
+          cutoutColor: '#14532D',
+          lineColor: '#3FA626',
+        };
+      case 2: // Cyan Minsk BKM tram
+        return {
+          backgroundColor: '#00A8B5',
+          color: '#FFFFFF',
+          cutoutColor: '#134E4A',
+          lineColor: '#00A8B5',
+        };
+      case 3: // White marshrutka with amber stripe
+        return {
+          backgroundColor: '#FFFFFF',
+          color: '#111827',
+          borderColor: '#F59E0B',
+          cutoutColor: '#FDE68A',
+          lineColor: '#F59E0B',
+        };
+    }
+  }
+
+  const classic = (TRANSPORT_META[type] ?? TRANSPORT_META[0]).classicColor;
+  return {
+    backgroundColor: classic,
+    color: '#FFFFFF',
+    cutoutColor: '#171715',
+    lineColor: classic,
+  };
+}
+
+/**
+ * Returns the route's display line color: official Minsk Metro line color for Type === 4,
+ * or mode-matched transport color for surface routes.
  */
 export function getRouteDisplayColor(
   type: TransportType,
@@ -226,11 +306,8 @@ export function getRouteDisplayColor(
     number?: string | number;
     startStopName?: string;
     finishStopName?: string;
-  }
+  },
+  mode: 'figures' | 'classic' = 'figures'
 ): string {
-  if (type === 4 && params) {
-    const line = resolveMinskMetroLine(params);
-    if (line) return line.color;
-  }
-  return (TRANSPORT_META[type] ?? TRANSPORT_META[0]).classicColor;
+  return getRoutePillStyle(type, mode, params).lineColor;
 }

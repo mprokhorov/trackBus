@@ -18,8 +18,9 @@ import type {
   RouteDirection,
   SelectedRouteState,
   TransportType,
+  VehicleIconMode,
 } from '../types/transport';
-import { TRANSPORT_META, makeFavoriteRouteKey } from '../types/transport';
+import { makeFavoriteRouteKey } from '../types/transport';
 import {
   getCachedRouteTrack,
   getRouteStops,
@@ -36,11 +37,13 @@ import {
   motionEngine,
   reconcileScoreboardItem,
 } from '../utils/motionEngine';
-import { resolveMinskMetroLine } from '../data/minskMetro';
+import { getRoutePillStyle, resolveMinskMetroLine } from '../data/minskMetro';
+import { getVehicleMiniGlyph } from '../utils/vehicleSvg';
 
 interface StopSheetProps {
   stop: ApiStop;
   enabledTypes: TransportType[];
+  vehicleIconMode: VehicleIconMode;
   isFavorite: boolean;
   favoriteRoutes: FavoriteRoute[];
   closing?: boolean;
@@ -79,6 +82,7 @@ function matchesDayGroup(daysStr: string, group: DayGroup): boolean {
 export function StopSheet({
   stop,
   enabledTypes,
+  vehicleIconMode,
   isFavorite,
   favoriteRoutes,
   closing = false,
@@ -354,6 +358,17 @@ export function StopSheet({
       }));
   }, [scheduleItems, dayGroup]);
 
+  // Resolve start -> finish endpoints for each scoreboard route using parallel getStopRoutes data
+  const routeEndpointsByRoute = useMemo(() => {
+    const byRoute = new Map<string, ApiRouteSummary[]>();
+    for (const r of routes) {
+      const list = byRoute.get(r.RouteId) ?? [];
+      list.push(r);
+      byRoute.set(r.RouteId, list);
+    }
+    return byRoute;
+  }, [routes]);
+
   const nowDate = new Date();
   const nowMinutesTotal = nowDate.getHours() * 60 + nowDate.getMinutes();
 
@@ -487,7 +502,6 @@ export function StopSheet({
             )}
 
             {scoreboard.map((item) => {
-              const meta = TRANSPORT_META[item.Type] ?? TRANSPORT_META[0];
               const metroLine =
                 item.Type === 4
                   ? resolveMinskMetroLine({
@@ -496,11 +510,36 @@ export function StopSheet({
                       finishStopName: item.EndStop,
                     })
                   : null;
-              const pillColor = metroLine ? metroLine.color : meta.classicColor;
+              const pill = getRoutePillStyle(item.Type, vehicleIconMode, {
+                routeId: item.RouteId,
+                number: item.Number,
+                finishStopName: item.EndStop,
+              });
               const veh1 =
                 item.IdVehicle1 && Number(item.IdVehicle1) > 0
                   ? item.IdVehicle1
                   : undefined;
+
+              // Match scoreboard route with stop's routes list to display full Start -> Finish
+              const candidates = routeEndpointsByRoute.get(String(item.RouteId)) ?? [];
+              const normEnd = (item.EndStop || '').trim().toLowerCase();
+              const matchedRoute =
+                candidates.find(
+                  (c) => (c.FinishStopName || '').trim().toLowerCase() === normEnd
+                ) ??
+                candidates.find((c) => {
+                  const f = (c.FinishStopName || '').trim().toLowerCase();
+                  return f && normEnd && (f.includes(normEnd) || normEnd.includes(f));
+                }) ??
+                (candidates.length === 1 ? candidates[0] : undefined);
+
+              const startStopName =
+                metroLine?.startStopName || matchedRoute?.StartStopName || '';
+              const finishStopName =
+                item.EndStop ||
+                matchedRoute?.FinishStopName ||
+                metroLine?.finishStopName ||
+                '';
 
               const rec = reconcileScoreboardItem({
                 item,
@@ -510,11 +549,8 @@ export function StopSheet({
                 track: getCachedRouteTrack(String(item.RouteId)),
               });
 
-              const metaParts: string[] = [metroLine ? metroLine.lineName : meta.label];
+              const metaParts: string[] = [];
               if (rec.isLivePrimary && rec.distToStopM !== null) {
-                if (rec.stopsAway !== null && rec.stopsAway > 0) {
-                  metaParts.push(`${rec.stopsAway} ост.`);
-                }
                 metaParts.push(formatDistanceM(rec.distToStopM));
               }
               if (rec.isLivePrimary && rec.speedKmh !== null) {
@@ -537,29 +573,54 @@ export function StopSheet({
                       item.RouteId,
                       item.Number,
                       item.Type,
-                      { finishStopName: item.EndStop },
+                      { finishStopName },
                       veh1
                     )
                   }
                 >
                   <span
                     className={`route-pill ${metroLine ? 'is-metro-pill' : ''}`}
-                    style={{ backgroundColor: pillColor }}
+                    style={
+                      {
+                        backgroundColor: pill.backgroundColor,
+                        color: pill.color,
+                        borderColor: pill.borderColor,
+                        '--pill-cutout': pill.cutoutColor,
+                      } as CSSProperties
+                    }
                   >
-                    {metroLine ? 'М' : item.Number}
+                    {!metroLine && (
+                      <span
+                        className="route-pill-glyph"
+                        dangerouslySetInnerHTML={{ __html: getVehicleMiniGlyph(item.Type) }}
+                      />
+                    )}
+                    <span>{metroLine ? 'М' : item.Number}</span>
                   </span>
 
                   <div className="scoreboard-info">
-                    <div className="scoreboard-dest">→ {item.EndStop}</div>
-                    <div className="scoreboard-meta">
-                      {metroLine ? (
-                        <span className="metro-line-inline" style={{ color: metroLine.color }}>
-                          {metroLine.lineName}
-                        </span>
+                    <div className="scoreboard-dest route-endpoints">
+                      {startStopName && startStopName !== finishStopName ? (
+                        <>
+                          <span>{startStopName}</span>
+                          <span className="route-dir-arrow" aria-hidden="true">→</span>
+                          <span>{finishStopName}</span>
+                        </>
                       ) : (
-                        metaParts.join(' · ')
+                        <span>{finishStopName}</span>
                       )}
                     </div>
+                    {(metroLine || metaParts.length > 0) && (
+                      <div className="scoreboard-meta">
+                        {metroLine ? (
+                          <span className="metro-line-inline" style={{ color: metroLine.color }}>
+                            {metroLine.lineName}
+                          </span>
+                        ) : (
+                          metaParts.join(' · ')
+                        )}
+                      </div>
+                    )}
                   </div>
 
                   <div className="scoreboard-times">
@@ -609,7 +670,6 @@ export function StopSheet({
               <div className="empty-box">Маршруты для этой остановки не найдены</div>
             )}
             {routes.map((r) => {
-              const meta = TRANSPORT_META[r.Type] ?? TRANSPORT_META[0];
               const metroLine =
                 r.Type === 4
                   ? resolveMinskMetroLine({
@@ -619,7 +679,12 @@ export function StopSheet({
                       finishStopName: r.FinishStopName,
                     })
                   : null;
-              const pillColor = metroLine ? metroLine.color : meta.classicColor;
+              const pill = getRoutePillStyle(r.Type, vehicleIconMode, {
+                routeId: r.RouteId,
+                number: r.Number,
+                startStopName: r.StartStopName,
+                finishStopName: r.FinishStopName,
+              });
               const keyA = makeFavoriteRouteKey(r.RouteId, 'A');
               const keyB = makeFavoriteRouteKey(r.RouteId, 'B');
               const isAnyDirFav = favRouteKeys.has(keyA) || favRouteKeys.has(keyB);
@@ -638,9 +703,22 @@ export function StopSheet({
                   >
                     <span
                       className={`route-pill ${metroLine ? 'is-metro-pill' : ''}`}
-                      style={{ backgroundColor: pillColor }}
+                      style={
+                        {
+                          backgroundColor: pill.backgroundColor,
+                          color: pill.color,
+                          borderColor: pill.borderColor,
+                          '--pill-cutout': pill.cutoutColor,
+                        } as CSSProperties
+                      }
                     >
-                      {metroLine ? 'М' : r.Number}
+                      {!metroLine && (
+                        <span
+                          className="route-pill-glyph"
+                          dangerouslySetInnerHTML={{ __html: getVehicleMiniGlyph(r.Type) }}
+                        />
+                      )}
+                      <span>{metroLine ? 'М' : r.Number}</span>
                     </span>
                     <div className="route-row-text">
                       {metroLine && (
@@ -681,7 +759,6 @@ export function StopSheet({
             {routes.length > 0 && (
               <div className="route-chip-scroller">
                 {routes.map((r) => {
-                  const meta = TRANSPORT_META[r.Type] ?? TRANSPORT_META[0];
                   const metroLine =
                     r.Type === 4
                       ? resolveMinskMetroLine({
@@ -691,7 +768,12 @@ export function StopSheet({
                           finishStopName: r.FinishStopName,
                         })
                       : null;
-                  const chipColor = metroLine ? metroLine.color : meta.classicColor;
+                  const pill = getRoutePillStyle(r.Type, vehicleIconMode, {
+                    routeId: r.RouteId,
+                    number: r.Number,
+                    startStopName: r.StartStopName,
+                    finishStopName: r.FinishStopName,
+                  });
                   const active = selectedScheduleRouteId === r.RouteId;
                   return (
                     <button
@@ -700,9 +782,13 @@ export function StopSheet({
                       className={`schedule-route-chip ${metroLine ? '' : 'mono-num'} ${active ? 'is-active' : ''}`}
                       style={
                         active
-                          ? { backgroundColor: chipColor, borderColor: chipColor, color: '#fff' }
+                          ? {
+                              backgroundColor: pill.backgroundColor,
+                              borderColor: pill.borderColor ?? pill.backgroundColor,
+                              color: pill.color,
+                            }
                           : metroLine
-                          ? { borderColor: `${chipColor}66` }
+                          ? { borderColor: `${pill.lineColor}66` }
                           : undefined
                       }
                       onClick={() => setSelectedScheduleRouteId(r.RouteId)}
@@ -711,9 +797,13 @@ export function StopSheet({
                         <span className="metro-chip-inner">
                           <span
                             className="metro-chip-dot"
-                            style={{ backgroundColor: active ? '#fff' : chipColor }}
+                            style={{ backgroundColor: active ? '#fff' : pill.lineColor }}
                           />
-                          <span>→ {r.FinishStopName || metroLine.shortName}</span>
+                          <span>
+                            {r.StartStopName
+                              ? `${r.StartStopName} → ${r.FinishStopName}`
+                              : r.FinishStopName || metroLine.shortName}
+                          </span>
                         </span>
                       ) : (
                         r.Number

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import {
   IconClose,
   IconCompass,
+  IconFitRoute,
   IconPin,
   IconSpeed,
   IconStar,
@@ -28,6 +29,7 @@ interface RouteSheetProps {
   onSwitchDirection: (next: SelectedRouteState) => void;
   onToggleFavoriteRoute: (fav: FavoriteRoute) => void;
   onSelectStopFromRoute: (stop: ApiStop) => void;
+  onShowFullRoute: () => void;
   onClose: () => void;
 }
 
@@ -39,6 +41,7 @@ export function RouteSheet({
   onSwitchDirection,
   onToggleFavoriteRoute,
   onSelectStopFromRoute,
+  onShowFullRoute,
   onClose,
 }: RouteSheetProps) {
   const [routeStops, setRouteStops] = useState<ApiRouteStops | null>(null);
@@ -176,7 +179,7 @@ export function RouteSheet({
         </div>
       </header>
 
-      {/* Directional action bar: explicitly treats A and B as separate favorite routes */}
+      {/* Directional action bar: favorite per direction, flip direction, or open full route map */}
       <div className="route-action-bar">
         <button
           type="button"
@@ -184,11 +187,17 @@ export function RouteSheet({
           onClick={handleToggleFav}
         >
           <IconStar size={16} filled={isFavThisDir} />
-          <span>
-            {isFavThisDir
-              ? 'Это направление в избранном'
-              : 'В избранное (это направление)'}
-          </span>
+          <span>{isFavThisDir ? 'В избранном' : 'В избранное'}</span>
+        </button>
+
+        <button
+          type="button"
+          className="flip-dir-btn"
+          onClick={onShowFullRoute}
+          title="Показать весь маршрут на карте целиком"
+        >
+          <IconFitRoute size={16} />
+          <span>Весь маршрут</span>
         </button>
 
         <button

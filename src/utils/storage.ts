@@ -14,19 +14,23 @@ const KEYS = {
   CATALOG: 'tby_route_catalog_v1',
 };
 
+export const DEFAULT_LOD = {
+  favoriteRoutesZoom: 11.4,
+  regularStopsZoom: 13.4,
+  regularVehiclesZoom: 14.7,
+};
+
 export const DEFAULT_SETTINGS: AppSettings = {
+  themeMode: 'system',
   vehicleIconMode: 'figures',
   motionPrediction: true,
   enabledTypes: [...ALL_TRANSPORT_TYPES],
   mapBaseMode: 'scheme',
   satelliteProvider: 'esri',
-  satelliteLabels: true,
+  showStreetNames: true,
+  showHouseNumbers: true,
   selectedSettlementIds: [...DEFAULT_SETTLEMENT_IDS],
-  lod: {
-    favoriteRoutesZoom: 11.5,
-    regularStopsZoom: 13.8,
-    regularVehiclesZoom: 15.2,
-  },
+  lod: { ...DEFAULT_LOD },
 };
 
 function safeRead<T>(key: string, fallback: T): T {
@@ -65,24 +69,42 @@ export function saveFavoriteRoutes(routes: FavoriteRoute[]): void {
   safeWrite(KEYS.FAV_ROUTES, routes);
 }
 
-export function loadSettings(): AppSettings {
-  const raw = safeRead<Partial<AppSettings>>(KEYS.SETTINGS, {});
+type LegacySettings = Partial<AppSettings> & { satelliteLabels?: boolean };
+
+function normalizeSettings(raw: LegacySettings | undefined): AppSettings {
+  const src = raw ?? {};
+  const legacyLabels = typeof src.satelliteLabels === 'boolean' ? src.satelliteLabels : undefined;
   return {
     ...DEFAULT_SETTINGS,
-    ...raw,
-    lod: {
-      ...DEFAULT_SETTINGS.lod,
-      ...raw.lod,
-    },
+    ...src,
+    themeMode:
+      src.themeMode === 'light' || src.themeMode === 'dark' || src.themeMode === 'system'
+        ? src.themeMode
+        : DEFAULT_SETTINGS.themeMode,
+    showStreetNames:
+      typeof src.showStreetNames === 'boolean'
+        ? src.showStreetNames
+        : legacyLabels ?? DEFAULT_SETTINGS.showStreetNames,
+    showHouseNumbers:
+      typeof src.showHouseNumbers === 'boolean'
+        ? src.showHouseNumbers
+        : legacyLabels ?? DEFAULT_SETTINGS.showHouseNumbers,
+    // Always use curated LOD defaults (no user-facing LOD sliders)
+    lod: { ...DEFAULT_LOD },
     enabledTypes:
-      Array.isArray(raw.enabledTypes) && raw.enabledTypes.length > 0
-        ? raw.enabledTypes
+      Array.isArray(src.enabledTypes) && src.enabledTypes.length > 0
+        ? src.enabledTypes
         : [...ALL_TRANSPORT_TYPES],
     selectedSettlementIds:
-      Array.isArray(raw.selectedSettlementIds) && raw.selectedSettlementIds.length > 0
-        ? raw.selectedSettlementIds
+      Array.isArray(src.selectedSettlementIds) && src.selectedSettlementIds.length > 0
+        ? src.selectedSettlementIds
         : [...DEFAULT_SETTLEMENT_IDS],
   };
+}
+
+export function loadSettings(): AppSettings {
+  const raw = safeRead<LegacySettings>(KEYS.SETTINGS, {});
+  return normalizeSettings(raw);
 }
 
 export function saveSettings(settings: AppSettings): void {
@@ -96,6 +118,31 @@ interface CachedCatalog {
 }
 
 const CATALOG_TTL_MS = 12 * 60 * 60 * 1000; // 12 hours
+const TRAM_STOPS_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
+const TRAM_STOPS_KEY = 'tby_tram_stops_v1';
+
+interface CachedTramStops {
+  settlementKey: string;
+  updatedAt: number;
+  stopIds: string[];
+}
+
+export function loadCachedTramStopIds(settlementIds: string[]): string[] | null {
+  const key = [...settlementIds].sort().join(',');
+  const cached = safeRead<CachedTramStops | null>(TRAM_STOPS_KEY, null);
+  if (!cached || cached.settlementKey !== key) return null;
+  if (Date.now() - cached.updatedAt > TRAM_STOPS_TTL_MS) return null;
+  return Array.isArray(cached.stopIds) ? cached.stopIds : null;
+}
+
+export function saveCachedTramStopIds(settlementIds: string[], stopIds: string[]): void {
+  const key = [...settlementIds].sort().join(',');
+  safeWrite(TRAM_STOPS_KEY, {
+    settlementKey: key,
+    updatedAt: Date.now(),
+    stopIds,
+  } satisfies CachedTramStops);
+}
 
 export function loadCachedCatalog(settlementIds: string[]): CatalogRouteEntry[] | null {
   const key = [...settlementIds].sort().join(',');
@@ -147,11 +194,7 @@ export function parseBackupJson(raw: string): BackupPayload | null {
       exportedAt: typeof p.exportedAt === 'string' ? p.exportedAt : new Date().toISOString(),
       favoriteStops: p.favoriteStops,
       favoriteRoutes: p.favoriteRoutes,
-      settings: {
-        ...DEFAULT_SETTINGS,
-        ...p.settings,
-        lod: { ...DEFAULT_SETTINGS.lod, ...p.settings?.lod },
-      },
+      settings: normalizeSettings(p.settings as LegacySettings | undefined),
     };
   } catch {
     return null;

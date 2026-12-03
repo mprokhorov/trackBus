@@ -459,6 +459,61 @@ export async function fetchSettlementsRouteCatalog(
   });
 }
 
+/**
+ * Resolves the exact set of StopIds served by tram routes (Type === 2) in the active settlements.
+ * In Minsk there are only ~12 tram routes, so this finishes in under a second and is cached for 24h.
+ */
+export async function fetchSettlementTramStopIds(
+  settlements: Settlement[],
+  signal?: AbortSignal
+): Promise<string[]> {
+  const tramRouteIds = new Set<string>();
+
+  await Promise.all(
+    settlements.map(async (s) => {
+      const [minLng, minLat, maxLng, maxLat] = s.bbox;
+      try {
+        const list = await getRectangleRoutes(
+          { Latitude: maxLat, Longitude: minLng },
+          { Latitude: minLat, Longitude: maxLng },
+          signal
+        );
+        for (const r of list) {
+          if (r?.Type === 2 && r?.RouteId) {
+            tramRouteIds.add(String(r.RouteId));
+          }
+        }
+      } catch {
+        // ignore individual settlement failure
+      }
+    })
+  );
+
+  if (tramRouteIds.size === 0 || signal?.aborted) return [];
+
+  const stopIds = new Set<string>();
+  const ids = Array.from(tramRouteIds);
+  const CONCURRENCY = 4;
+  let cursor = 0;
+
+  async function worker() {
+    while (cursor < ids.length) {
+      if (signal?.aborted) return;
+      const rid = ids[cursor++];
+      try {
+        const rs = await getRouteStops(rid, signal);
+        for (const st of rs.StopsA) stopIds.add(String(st.StopId));
+        for (const st of rs.StopsB) stopIds.add(String(st.StopId));
+      } catch {
+        // ignore single route error
+      }
+    }
+  }
+
+  await Promise.all(Array.from({ length: Math.min(CONCURRENCY, ids.length) }, worker));
+  return Array.from(stopIds);
+}
+
 // --- Direction resolution helpers ---
 
 function segmentBearingDeg(a: GeoPoint, b: GeoPoint): number {

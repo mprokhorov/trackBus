@@ -381,22 +381,22 @@ export function StopSheet({
         <button
           type="button"
           role="tab"
-          aria-selected={tab === 'routes'}
-          className={`sheet-tab ${tab === 'routes' ? 'is-active' : ''}`}
-          onClick={() => setTab('routes')}
-        >
-          <IconRoute size={14} />
-          <span>Маршруты ({routes.length})</span>
-        </button>
-        <button
-          type="button"
-          role="tab"
           aria-selected={tab === 'schedule'}
           className={`sheet-tab ${tab === 'schedule' ? 'is-active' : ''}`}
           onClick={() => setTab('schedule')}
         >
           <IconClock size={14} />
           <span>Расписание</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'routes'}
+          className={`sheet-tab ${tab === 'routes' ? 'is-active' : ''}`}
+          onClick={() => setTab('routes')}
+        >
+          <IconRoute size={14} />
+          <span>Маршруты</span>
         </button>
       </nav>
 
@@ -578,9 +578,16 @@ export function StopSheet({
                       {r.Number}
                     </span>
                     <div className="route-row-text">
-                      <div className="route-row-title">→ {r.FinishStopName}</div>
-                      <div className="route-row-sub">
-                        {meta.label} · от {r.StartStopName}
+                      <div className="route-row-title route-endpoints">
+                        {r.StartStopName ? (
+                          <>
+                            <span>{r.StartStopName}</span>
+                            <span className="route-dir-arrow" aria-hidden="true">→</span>
+                            <span>{r.FinishStopName}</span>
+                          </>
+                        ) : (
+                          <span>{r.FinishStopName}</span>
+                        )}
                       </div>
                     </div>
                   </button>

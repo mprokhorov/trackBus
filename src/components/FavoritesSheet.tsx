@@ -86,7 +86,7 @@ export function FavoritesSheet({
                       StopName: st.stopName,
                       Address: st.address,
                       Bearing: st.bearing,
-                      StopType: 1,
+                      StopType: st.stopType ?? 1,
                       Point: { Latitude: st.lat, Longitude: st.lng },
                     })
                   }

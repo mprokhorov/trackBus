@@ -4,23 +4,22 @@ import {
   IconClose,
   IconDownload,
   IconMap,
-  IconReset,
+  IconMonitor,
+  IconMoon,
   IconSatellite,
+  IconSun,
   IconUpload,
 } from './Icons';
 import type {
   AppSettings,
   FavoriteRoute,
   FavoriteStop,
+  ThemeMode,
   TransportType,
 } from '../types/transport';
 import { ALL_TRANSPORT_TYPES, TRANSPORT_META } from '../types/transport';
 import { BELARUS_SETTLEMENTS } from '../data/settlements';
-import {
-  DEFAULT_SETTINGS,
-  createBackupJson,
-  parseBackupJson,
-} from '../utils/storage';
+import { createBackupJson, parseBackupJson } from '../utils/storage';
 import {
   getClassicDropSvg,
   getVehicleFigureSvg,
@@ -39,6 +38,31 @@ interface SettingsSheetProps {
   ) => void;
   onJumpToSettlement: (lng: number, lat: number, zoom: number) => void;
   onClose: () => void;
+}
+
+function NativeSwitch({
+  checked,
+  onChange,
+  ariaLabel,
+}: {
+  checked: boolean;
+  onChange: (next: boolean) => void;
+  ariaLabel: string;
+}) {
+  return (
+    <span className={`native-switch ${checked ? 'is-on' : ''}`}>
+      <input
+        type="checkbox"
+        role="switch"
+        aria-label={ariaLabel}
+        checked={checked}
+        onChange={(e) => onChange(e.target.checked)}
+      />
+      <span className="native-switch-track">
+        <span className="native-switch-thumb" />
+      </span>
+    </span>
+  );
 }
 
 export function SettingsSheet({
@@ -115,6 +139,12 @@ export function SettingsSheet({
     );
   });
 
+  const themeOptions: Array<{ id: ThemeMode; label: string; icon: React.ReactNode }> = [
+    { id: 'system', label: 'Авто', icon: <IconMonitor size={14} /> },
+    { id: 'light', label: 'Светлая', icon: <IconSun size={14} /> },
+    { id: 'dark', label: 'Тёмная', icon: <IconMoon size={14} /> },
+  ];
+
   return (
     <section className="sheet sheet-tall" aria-label="Настройки">
       <div className="sheet-handle" />
@@ -135,7 +165,25 @@ export function SettingsSheet({
       </header>
 
       <div className="sheet-body settings-body">
-        {/* 1. Vehicle Marker Style (Figures vs Classic) */}
+        {/* 1. Theme */}
+        <div className="settings-card">
+          <div className="settings-card-title">Тема оформления</div>
+          <div className="segmented-three">
+            {themeOptions.map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                className={`seg-btn ${settings.themeMode === opt.id ? 'is-active' : ''}`}
+                onClick={() => onChangeSettings({ ...settings, themeMode: opt.id })}
+              >
+                {opt.icon}
+                <span>{opt.label}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* 2. Vehicle Marker Style (Figures vs Classic) */}
         <div className="settings-card">
           <div className="settings-card-title">Отображение транспорта на карте</div>
           <div className="mode-toggle-grid">
@@ -196,20 +244,20 @@ export function SettingsSheet({
                 Оценивает текущее положение по маршруту с запасом, не опережая остановки
               </div>
             </div>
-            <input
-              type="checkbox"
+            <NativeSwitch
               checked={settings.motionPrediction}
-              onChange={(e) =>
+              ariaLabel="Плавный прогноз движения ТС"
+              onChange={(checked) =>
                 onChangeSettings({
                   ...settings,
-                  motionPrediction: e.target.checked,
+                  motionPrediction: checked,
                 })
               }
             />
           </label>
         </div>
 
-        {/* 2. Transport Types Filter */}
+        {/* 3. Transport Types Filter */}
         <div className="settings-card">
           <div className="settings-card-title">Виды транспорта на карте</div>
           <div className="type-toggle-list">
@@ -227,11 +275,11 @@ export function SettingsSheet({
                 : m.classicColor;
               const activeBg = isFigures
                 ? t === 0
-                  ? 'rgba(245, 196, 0, 0.18)'
+                  ? 'rgba(245, 196, 0, 0.2)'
                   : t === 3
-                  ? 'rgba(245, 158, 11, 0.12)'
-                  : `${m.minskColor}18`
-                : `${m.classicColor}14`;
+                  ? 'rgba(245, 158, 11, 0.16)'
+                  : `${m.minskColor}22`
+                : `${m.classicColor}20`;
 
               return (
                 <button
@@ -260,9 +308,9 @@ export function SettingsSheet({
           </div>
         </div>
 
-        {/* 3. Map Style & Summer Satellite */}
+        {/* 4. Map Style, Summer Satellite & Clean Vector Labels */}
         <div className="settings-card">
-          <div className="settings-card-title">Подложка карты и спутник</div>
+          <div className="settings-card-title">Подложка карты и подписи</div>
 
           <div className="segmented-two">
             <button
@@ -286,7 +334,7 @@ export function SettingsSheet({
           </div>
 
           <div className="sat-sub-options">
-            <div className="sub-label">Источник летней спутниковой съёмки:</div>
+            <div className="sub-label">Источник спутниковых снимков:</div>
             <div className="segmented-two">
               <button
                 type="button"
@@ -316,19 +364,33 @@ export function SettingsSheet({
                   })
                 }
               >
-                Google Satellite
+                Google (чистый)
               </button>
             </div>
 
             <label className="switch-row">
-              <span>Подписи улиц и домов поверх спутника</span>
-              <input
-                type="checkbox"
-                checked={settings.satelliteLabels}
-                onChange={(e) =>
+              <span>Названия улиц на карте</span>
+              <NativeSwitch
+                checked={settings.showStreetNames}
+                ariaLabel="Названия улиц на карте"
+                onChange={(checked) =>
                   onChangeSettings({
                     ...settings,
-                    satelliteLabels: e.target.checked,
+                    showStreetNames: checked,
+                  })
+                }
+              />
+            </label>
+
+            <label className="switch-row">
+              <span>Номера домов</span>
+              <NativeSwitch
+                checked={settings.showHouseNumbers}
+                ariaLabel="Номера домов"
+                onChange={(checked) =>
+                  onChangeSettings({
+                    ...settings,
+                    showHouseNumbers: checked,
                   })
                 }
               />
@@ -336,7 +398,7 @@ export function SettingsSheet({
           </div>
         </div>
 
-        {/* 4. Settlements / Regions */}
+        {/* 5. Settlements / Regions */}
         <div className="settings-card">
           <div className="settings-card-title">
             Мои населённые пункты ({settings.selectedSettlementIds.length})
@@ -386,100 +448,6 @@ export function SettingsSheet({
                 </div>
               );
             })}
-          </div>
-        </div>
-
-        {/* 5. Zoom LOD Thresholds */}
-        <div className="settings-card">
-          <div className="settings-card-head">
-            <span className="settings-card-title">Проявление слоёв по зуму</span>
-            <button
-              type="button"
-              className="text-action-btn"
-              onClick={() =>
-                onChangeSettings({ ...settings, lod: { ...DEFAULT_SETTINGS.lod } })
-              }
-            >
-              <IconReset size={13} />
-              <span>Сброс</span>
-            </button>
-          </div>
-          <div className="lod-sliders">
-            <label className="lod-slider-row">
-              <div>
-                <span>Избранные маршруты с зума</span>
-                <strong className="mono-num">z{settings.lod.favoriteRoutesZoom.toFixed(1)}</strong>
-              </div>
-              <input
-                type="range"
-                min="9"
-                max="14"
-                step="0.5"
-                value={settings.lod.favoriteRoutesZoom}
-                onChange={(e) => {
-                  const v = Number(e.target.value);
-                  onChangeSettings({
-                    ...settings,
-                    lod: {
-                      ...settings.lod,
-                      favoriteRoutesZoom: v,
-                      regularStopsZoom: Math.max(settings.lod.regularStopsZoom, v + 0.5),
-                    },
-                  });
-                }}
-              />
-            </label>
-
-            <label className="lod-slider-row">
-              <div>
-                <span>Обычные остановки с зума</span>
-                <strong className="mono-num">z{settings.lod.regularStopsZoom.toFixed(1)}</strong>
-              </div>
-              <input
-                type="range"
-                min="11.6"
-                max="16"
-                step="0.2"
-                value={settings.lod.regularStopsZoom}
-                onChange={(e) => {
-                  const v = Number(e.target.value);
-                  onChangeSettings({
-                    ...settings,
-                    lod: {
-                      ...settings.lod,
-                      regularStopsZoom: v,
-                      regularVehiclesZoom: Math.max(
-                        settings.lod.regularVehiclesZoom,
-                        v + 0.4
-                      ),
-                    },
-                  });
-                }}
-              />
-            </label>
-
-            <label className="lod-slider-row">
-              <div>
-                <span>Все обычные маршруты (ТС) с зума</span>
-                <strong className="mono-num">z{settings.lod.regularVehiclesZoom.toFixed(1)}</strong>
-              </div>
-              <input
-                type="range"
-                min="13"
-                max="17"
-                step="0.2"
-                value={settings.lod.regularVehiclesZoom}
-                onChange={(e) =>
-                  onChangeSettings({
-                    ...settings,
-                    lod: {
-                      ...settings.lod,
-                      regularVehiclesZoom: Number(e.target.value),
-                    },
-                  })
-                }
-              />
-            </label>
           </div>
         </div>
 

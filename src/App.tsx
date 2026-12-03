@@ -18,6 +18,7 @@ import {
   saveFavoriteStops,
   saveSettings,
 } from './utils/storage';
+import type { ResolvedTheme } from './utils/mapStyles';
 import { TransportMap, type MapCameraCommand } from './components/TransportMap';
 import { StopSheet } from './components/StopSheet';
 import { RouteSheet } from './components/RouteSheet';
@@ -33,8 +34,17 @@ type ActiveOverlay =
   | { kind: 'stop'; stop: ApiStop }
   | { kind: 'route'; route: SelectedRouteState; vehicle: ApiVehicle | null };
 
+function getSystemDark(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-color-scheme: dark)').matches
+  );
+}
+
 export default function App() {
   const [settings, setSettings] = useState<AppSettings>(() => loadSettings());
+  const [systemDark, setSystemDark] = useState<boolean>(getSystemDark);
   const [favoriteStops, setFavoriteStops] = useState<FavoriteStop[]>(() =>
     loadFavoriteStops()
   );
@@ -50,9 +60,50 @@ export default function App() {
   const [cameraCommand, setCameraCommand] = useState<MapCameraCommand | null>(null);
   const cameraSeqRef = useRef(0);
 
-  const flyTo = useCallback((lng: number, lat: number, zoom?: number) => {
+  // Follow device dark/light theme automatically when themeMode === 'system'
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const onChange = (e: MediaQueryListEvent) => setSystemDark(e.matches);
+    setSystemDark(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+
+  const resolvedTheme: ResolvedTheme =
+    settings.themeMode === 'system'
+      ? systemDark
+        ? 'dark'
+        : 'light'
+      : settings.themeMode;
+
+  // Apply resolved theme to document root & browser chrome meta tag
+  useEffect(() => {
+    document.documentElement.dataset.theme = resolvedTheme;
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) {
+      meta.setAttribute('content', resolvedTheme === 'dark' ? '#10141B' : '#EEF1F6');
+    }
+  }, [resolvedTheme]);
+
+  const focusPoint = useCallback(
+    (lng: number, lat: number, opts?: { minZoom?: number; exactZoom?: number }) => {
+      cameraSeqRef.current += 1;
+      setCameraCommand({
+        id: cameraSeqRef.current,
+        kind: 'focus',
+        lng,
+        lat,
+        minZoom: opts?.minZoom,
+        exactZoom: opts?.exactZoom,
+      });
+    },
+    []
+  );
+
+  const triggerFitRoute = useCallback(() => {
     cameraSeqRef.current += 1;
-    setCameraCommand({ id: cameraSeqRef.current, lng, lat, zoom });
+    setCameraCommand({ id: cameraSeqRef.current, kind: 'fitRoute' });
   }, []);
 
   // Persist state to localStorage
@@ -80,6 +131,7 @@ export default function App() {
           lat: stop.Point.Latitude,
           lng: stop.Point.Longitude,
           bearing: stop.Bearing || 0,
+          stopType: stop.StopType,
         },
         ...prev,
       ];
@@ -94,13 +146,24 @@ export default function App() {
     });
   }, []);
 
-  const handleSelectStop = useCallback(
+  // Clicking a stop on the map: pan gently without changing zoom (never unzoom!)
+  const handleSelectStopFromMap = useCallback(
     (stop: ApiStop) => {
       setHighlightedVehicleId(null);
       setOverlay({ kind: 'stop', stop });
-      flyTo(stop.Point.Longitude, stop.Point.Latitude, 15.8);
+      focusPoint(stop.Point.Longitude, stop.Point.Latitude);
     },
-    [flyTo]
+    [focusPoint]
+  );
+
+  // Selecting a stop from Search / Favorites / Route timeline: zoom IN if zoomed far out, NEVER unzoom
+  const handleSelectStopFromList = useCallback(
+    (stop: ApiStop) => {
+      setHighlightedVehicleId(null);
+      setOverlay({ kind: 'stop', stop });
+      focusPoint(stop.Point.Longitude, stop.Point.Latitude, { minZoom: 15.4 });
+    },
+    [focusPoint]
   );
 
   const handleOpenRoute = useCallback(
@@ -131,9 +194,9 @@ export default function App() {
   const handleSelectPlace = useCallback(
     (place: SearchAddressHit) => {
       setOverlay({ kind: 'none' });
-      flyTo(place.lng, place.lat, 15.6);
+      focusPoint(place.lng, place.lat, { minZoom: 15.4 });
     },
-    [flyTo]
+    [focusPoint]
   );
 
   const handleToggleMapBase = useCallback(() => {
@@ -152,19 +215,19 @@ export default function App() {
 
       <TransportMap
         settings={settings}
+        resolvedTheme={resolvedTheme}
         favoriteStops={favoriteStops}
         favoriteRoutes={favoriteRoutes}
         selectedRoute={selectedRoute}
         highlightedVehicleId={highlightedVehicleId}
         cameraCommand={cameraCommand}
-        onSelectStop={handleSelectStop}
+        onSelectStop={handleSelectStopFromMap}
         onSelectVehicle={handleSelectVehicle}
         onToggleMapBase={handleToggleMapBase}
-        onLodChange={() => {}}
         onActiveRouteVehiclesCount={setActiveRouteVehiclesCount}
       />
 
-      {/* Bottom Floating Mobile Dock (hidden when a tall sheet covers it) */}
+      {/* Bottom Floating Mobile Dock (hidden when a sheet is open) */}
       {overlay.kind === 'none' && (
         <nav className="floating-dock" aria-label="Основная навигация">
           <button
@@ -221,7 +284,8 @@ export default function App() {
             setOverlay({ kind: 'route', route: nextRoute, vehicle: null })
           }
           onToggleFavoriteRoute={handleToggleFavoriteRoute}
-          onSelectStopFromRoute={handleSelectStop}
+          onSelectStopFromRoute={handleSelectStopFromList}
+          onShowFullRoute={triggerFitRoute}
           onClose={() => {
             setHighlightedVehicleId(null);
             setOverlay({ kind: 'none' });
@@ -234,7 +298,7 @@ export default function App() {
           settings={settings}
           favoriteStops={favoriteStops}
           favoriteRoutes={favoriteRoutes}
-          onSelectStop={handleSelectStop}
+          onSelectStop={handleSelectStopFromList}
           onSelectRoute={(r) => handleOpenRoute(r)}
           onSelectPlace={handleSelectPlace}
           onOpenSettings={() => setOverlay({ kind: 'settings' })}
@@ -246,7 +310,7 @@ export default function App() {
         <FavoritesSheet
           favoriteStops={favoriteStops}
           favoriteRoutes={favoriteRoutes}
-          onSelectStop={handleSelectStop}
+          onSelectStop={handleSelectStopFromList}
           onSelectRoute={(r) => handleOpenRoute(r)}
           onRemoveStop={(stopId) =>
             setFavoriteStops((prev) => prev.filter((s) => s.stopId !== stopId))
@@ -269,7 +333,9 @@ export default function App() {
             setFavoriteRoutes(routes);
             setSettings(importedSettings);
           }}
-          onJumpToSettlement={(lng, lat, zoom) => flyTo(lng, lat, zoom)}
+          onJumpToSettlement={(lng, lat, zoom) =>
+            focusPoint(lng, lat, { exactZoom: zoom })
+          }
           onClose={() => setOverlay({ kind: 'none' })}
         />
       )}

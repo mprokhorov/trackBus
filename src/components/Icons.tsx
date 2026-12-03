@@ -460,8 +460,93 @@ export function IconDirection({ size = 15, className, style }: IconProps) {
         d="M3 9.5L16.5 3.5L10.5 17L9 11L3 9.5Z"
         stroke="currentColor"
         strokeWidth="1.75"
-        strokeLinejoin="miter"
+        strokeLinejoin="round"
       />
+    </svg>
+  );
+}
+
+export function IconSun({ size = 15, className, style }: IconProps) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 20 20"
+      fill="none"
+      className={className}
+      style={style}
+      aria-hidden="true"
+    >
+      <circle cx="10" cy="10" r="3.8" stroke="currentColor" strokeWidth="1.8" />
+      <path
+        d="M10 2.2V4.2M10 15.8V17.8M2.2 10H4.2M15.8 10H17.8M4.5 4.5L5.9 5.9M14.1 14.1L15.5 15.5M15.5 4.5L14.1 5.9M5.9 14.1L4.5 15.5"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
+export function IconMoon({ size = 15, className, style }: IconProps) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 20 20"
+      fill="none"
+      className={className}
+      style={style}
+      aria-hidden="true"
+    >
+      <path
+        d="M15.6 12.6A6.4 6.4 0 0 1 7.4 4.4A6.5 6.5 0 1 0 15.6 12.6Z"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+export function IconMonitor({ size = 15, className, style }: IconProps) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 20 20"
+      fill="none"
+      className={className}
+      style={style}
+      aria-hidden="true"
+    >
+      <rect x="2.8" y="3.5" width="14.4" height="10" rx="2" stroke="currentColor" strokeWidth="1.8" />
+      <path d="M7.2 16.5H12.8M10 13.5V16.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+export function IconFitRoute({ size = 16, className, style }: IconProps) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 20 20"
+      fill="none"
+      className={className}
+      style={style}
+      aria-hidden="true"
+    >
+      <path
+        d="M3.5 7.5V4.5C3.5 3.95 3.95 3.5 4.5 3.5H7.5M12.5 3.5H15.5C16.05 3.5 16.5 3.95 16.5 4.5V7.5M16.5 12.5V15.5C16.5 16.05 16.05 16.5 15.5 16.5H12.5M7.5 16.5H4.5C3.95 16.5 3.5 16.05 3.5 15.5V12.5"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <circle cx="7" cy="12.5" r="1.5" fill="currentColor" />
+      <circle cx="13" cy="7.5" r="1.5" fill="currentColor" />
+      <path d="M8.1 11.5L11.9 8.5" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
     </svg>
   );
 }

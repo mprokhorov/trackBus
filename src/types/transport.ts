@@ -119,6 +119,7 @@ export interface FavoriteStop {
   lat: number;
   lng: number;
   bearing: number;
+  stopType?: number;
 }
 
 /**
@@ -146,20 +147,23 @@ export interface CatalogRouteEntry {
 export type VehicleIconMode = 'figures' | 'classic';
 export type MapBaseMode = 'scheme' | 'satellite';
 export type SatelliteProvider = 'google' | 'esri';
+export type ThemeMode = 'system' | 'light' | 'dark';
 
 export interface LodThresholds {
-  favoriteRoutesZoom: number; // default 11.5
-  regularStopsZoom: number;   // default 13.8
-  regularVehiclesZoom: number;// default 15.2
+  favoriteRoutesZoom: number;
+  regularStopsZoom: number;
+  regularVehiclesZoom: number;
 }
 
 export interface AppSettings {
+  themeMode: ThemeMode;
   vehicleIconMode: VehicleIconMode;
   motionPrediction: boolean;
   enabledTypes: TransportType[];
   mapBaseMode: MapBaseMode;
   satelliteProvider: SatelliteProvider;
-  satelliteLabels: boolean;
+  showStreetNames: boolean;
+  showHouseNumbers: boolean;
   selectedSettlementIds: string[];
   lod: LodThresholds;
 }
@@ -232,9 +236,9 @@ export const TRANSPORT_META: Record<
   4: {
     label: 'Метро',
     shortLabel: 'Метро',
-    classicColor: '#8E24AA',
-    minskColor: '#7C3AED',
-    minskAccent: '#4C1D95',
+    classicColor: '#1D5FD6',
+    minskColor: '#1D5FD6',
+    minskAccent: '#1E3A8A',
   },
 };
 

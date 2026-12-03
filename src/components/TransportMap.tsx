@@ -6,13 +6,13 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 // MapLibre GL v6 loads its GeoJSON/vector worker from a separate file;
 // tell it the exact Vite-bundled asset URL so stop pins & route tracks always render.
 maplibregl.setWorkerUrl(maplibreWorkerUrl);
+
 import {
   IconCompass,
   IconLayers,
   IconLocate,
   IconMinus,
   IconPlus,
-  IconRefresh,
 } from './Icons';
 import type {
   ApiRouteStops,
@@ -28,6 +28,7 @@ import type {
 } from '../types/transport';
 import { TRANSPORT_META, makeFavoriteRouteKey } from '../types/transport';
 import {
+  fetchSettlementTramStopIds,
   getCachedRouteTrack,
   getRectangleVehicles,
   getRouteStops,
@@ -41,19 +42,36 @@ import {
   getSelectedSettlements,
   isPointInSettlements,
 } from '../data/settlements';
-import { getMapStyleForSettings } from '../utils/mapStyles';
+import {
+  HOUSE_NUMBER_LAYER_IDS,
+  STREET_LABEL_LAYER_IDS,
+  getMapStyleForSettings,
+  type ResolvedTheme,
+} from '../utils/mapStyles';
+import {
+  loadCachedTramStopIds,
+  saveCachedTramStopIds,
+} from '../utils/storage';
 import { renderVehicleMarkerHtml } from '../utils/vehicleSvg';
 import { motionEngine } from '../utils/motionEngine';
 
-export interface MapCameraCommand {
-  id: number;
-  lng: number;
-  lat: number;
-  zoom?: number;
-}
+export type MapCameraCommand =
+  | {
+      id: number;
+      kind: 'focus';
+      lng: number;
+      lat: number;
+      minZoom?: number;
+      exactZoom?: number;
+    }
+  | {
+      id: number;
+      kind: 'fitRoute';
+    };
 
 interface TransportMapProps {
   settings: AppSettings;
+  resolvedTheme: ResolvedTheme;
   favoriteStops: FavoriteStop[];
   favoriteRoutes: FavoriteRoute[];
   selectedRoute: SelectedRouteState | null;
@@ -62,7 +80,6 @@ interface TransportMapProps {
   onSelectStop: (stop: ApiStop) => void;
   onSelectVehicle: (vehicle: ApiVehicle, resolvedDir: RouteDirection) => void;
   onToggleMapBase: () => void;
-  onLodChange: (stage: LodStage, zoom: number) => void;
   onActiveRouteVehiclesCount: (count: number) => void;
 }
 
@@ -104,6 +121,7 @@ function computeLodStage(zoom: number, lod: AppSettings['lod']): LodStage {
 
 export function TransportMap({
   settings,
+  resolvedTheme,
   favoriteStops,
   favoriteRoutes,
   selectedRoute,
@@ -112,7 +130,6 @@ export function TransportMap({
   onSelectStop,
   onSelectVehicle,
   onToggleMapBase,
-  onLodChange,
   onActiveRouteVehiclesCount,
 }: TransportMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -120,9 +137,8 @@ export function TransportMap({
   const styleReadyRef = useRef(false);
   const lastStyleKeyRef = useRef('');
 
-  const [zoom, setZoom] = useState<number>(12.2);
+  const [mapReady, setMapReady] = useState(false);
   const [bearing, setBearing] = useState<number>(0);
-  const [isRefreshing, setIsRefreshing] = useState(false);
   const [apiError, setApiError] = useState<string | null>(null);
   const [mapInitError, setMapInitError] = useState<string | null>(null);
   const [outOfRegion, setOutOfRegion] = useState(false);
@@ -131,6 +147,8 @@ export function TransportMap({
   // Refs for latest props inside async loops & map callbacks
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
+  const resolvedThemeRef = useRef(resolvedTheme);
+  resolvedThemeRef.current = resolvedTheme;
   const favStopsRef = useRef(favoriteStops);
   favStopsRef.current = favoriteStops;
   const favRoutesRef = useRef(favoriteRoutes);
@@ -144,13 +162,12 @@ export function TransportMap({
   onSelectStopRef.current = onSelectStop;
   const onSelectVehicleRef = useRef(onSelectVehicle);
   onSelectVehicleRef.current = onSelectVehicle;
-  const onLodChangeRef = useRef(onLodChange);
-  onLodChangeRef.current = onLodChange;
   const onActiveRouteVehiclesCountRef = useRef(onActiveRouteVehiclesCount);
   onActiveRouteVehiclesCountRef.current = onActiveRouteVehiclesCount;
 
   // Data caches for map layers
   const regularStopsRef = useRef<ApiStop[]>([]);
+  const tramStopIdsRef = useRef<Set<string>>(new Set());
   const favTracksRef = useRef<Map<string, ApiRouteTrack>>(new Map());
   const selectedTrackRef = useRef<ApiRouteTrack | null>(null);
   const selectedRouteStopsRef = useRef<ApiRouteStops | null>(null);
@@ -162,7 +179,11 @@ export function TransportMap({
   const pollAbortRef = useRef<AbortController | null>(null);
   const stopsAbortRef = useRef<AbortController | null>(null);
 
-  // Draw crisp retina stop icons directly onto canvas (works on both Scheme & Satellite with zero external glyphs)
+  // Draw crisp retina stop icons on canvas:
+  // - Ground (bus/trolley/marshrutka): vibrant transit emerald (#0E9B56)
+  // - Tram: crimson tram red (#E0342C) with pantograph glyph
+  // - Metro: Minsk metro blue (#1D5FD6) with bold M
+  // - Favorite: rich amber gold (#D97706) with star
   const registerStopImages = useCallback((map: maplibregl.Map) => {
     const makeBadge = (
       size: number,
@@ -175,38 +196,45 @@ export function TransportMap({
       const ctx = canvas.getContext('2d');
       if (!ctx) return null;
       const c = size / 2;
-      const r = size / 2 - 4;
+      const r = size / 2 - 5;
 
-      // Subtle dark outer hairline for high contrast on white roads & green satellite
-      ctx.beginPath();
-      ctx.arc(c, c, r + 1.5, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(23, 23, 21, 0.45)';
-      ctx.fill();
-
-      // White ring
+      // Soft ground drop shadow so pins pop cleanly on light, dark, and satellite maps
+      ctx.save();
+      ctx.shadowColor = 'rgba(10, 14, 22, 0.44)';
+      ctx.shadowBlur = 5;
+      ctx.shadowOffsetY = 2;
       ctx.beginPath();
       ctx.arc(c, c, r, 0, Math.PI * 2);
       ctx.fillStyle = '#FFFFFF';
       ctx.fill();
+      ctx.restore();
 
-      // Colored core
+      // Colored core disc
       ctx.beginPath();
-      ctx.arc(c, c, r - 3.5, 0, Math.PI * 2);
+      ctx.arc(c, c, r - 3.6, 0, Math.PI * 2);
       ctx.fillStyle = fill;
+      ctx.fill();
+
+      // Subtle glossy specular rim at top of disc
+      const grad = ctx.createLinearGradient(c, c - r, c, c + r);
+      grad.addColorStop(0, 'rgba(255, 255, 255, 0.28)');
+      grad.addColorStop(0.5, 'rgba(255, 255, 255, 0)');
+      ctx.beginPath();
+      ctx.arc(c, c, r - 3.6, 0, Math.PI * 2);
+      ctx.fillStyle = grad;
       ctx.fill();
 
       drawGlyph(ctx, c);
       return ctx.getImageData(0, 0, size, size);
     };
 
-    if (!map.hasImage('regular-stop-pin')) {
-      const img = makeBadge(44, '#1D4ED8', (ctx, c) => {
-        // Minimal crisp white bus-front glyph inside the stop badge
-        const x = c - 7;
-        const y = c - 7.5;
-        const w = 14;
-        const h = 12.5;
-        const rad = 2.5;
+    if (!map.hasImage('ground-stop-pin')) {
+      const img = makeBadge(54, '#0E9B56', (ctx, c) => {
+        const x = c - 8;
+        const y = c - 8.5;
+        const w = 16;
+        const h = 14;
+        const rad = 3;
         ctx.fillStyle = '#FFFFFF';
         ctx.beginPath();
         ctx.moveTo(x + rad, y);
@@ -220,25 +248,101 @@ export function TransportMap({
         ctx.quadraticCurveTo(x, y, x + rad, y);
         ctx.closePath();
         ctx.fill();
-        ctx.fillStyle = '#1D4ED8';
-        ctx.fillRect(c - 5, c - 5.5, 10, 4.8);
-        ctx.fillRect(c - 4.8, c + 1.2, 2.2, 2);
-        ctx.fillRect(c + 2.6, c + 1.2, 2.2, 2);
+
+        // Windshield & headlights cutout
+        ctx.fillStyle = '#0E9B56';
+        ctx.fillRect(c - 5.8, c - 6.2, 11.6, 5.4);
+        ctx.beginPath();
+        ctx.arc(c - 4.4, c + 2.4, 1.4, 0, Math.PI * 2);
+        ctx.arc(c + 4.4, c + 2.4, 1.4, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Wheels
         ctx.fillStyle = '#FFFFFF';
-        ctx.fillRect(c - 5.2, c + 5, 2.6, 2.4);
-        ctx.fillRect(c + 2.6, c + 5, 2.6, 2.4);
+        ctx.fillRect(c - 6.2, c + 5.6, 3.2, 2.8);
+        ctx.fillRect(c + 3, c + 5.6, 3.2, 2.8);
       });
-      if (img) map.addImage('regular-stop-pin', img, { pixelRatio: 2 });
+      if (img) map.addImage('ground-stop-pin', img, { pixelRatio: 2 });
+    }
+
+    if (!map.hasImage('tram-stop-pin')) {
+      const img = makeBadge(54, '#E0342C', (ctx, c) => {
+        // Overhead pantograph bar
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.lineWidth = 2.1;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(c - 5.5, c - 10.2);
+        ctx.lineTo(c + 5.5, c - 10.2);
+        ctx.moveTo(c, c - 10.2);
+        ctx.lineTo(c, c - 7);
+        ctx.stroke();
+
+        // Tram body
+        const x = c - 7.5;
+        const y = c - 7;
+        const w = 15;
+        const h = 13.2;
+        const rad = 3;
+        ctx.fillStyle = '#FFFFFF';
+        ctx.beginPath();
+        ctx.moveTo(x + rad, y);
+        ctx.lineTo(x + w - rad, y);
+        ctx.quadraticCurveTo(x + w, y, x + w, y + rad);
+        ctx.lineTo(x + w, y + h - rad);
+        ctx.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+        ctx.lineTo(x + rad, y + h);
+        ctx.quadraticCurveTo(x, y + h, x, y + h - rad);
+        ctx.lineTo(x, y + rad);
+        ctx.quadraticCurveTo(x, y, x + rad, y);
+        ctx.closePath();
+        ctx.fill();
+
+        // Windshield & central lamp
+        ctx.fillStyle = '#E0342C';
+        ctx.fillRect(c - 5.2, c - 4.8, 10.4, 5.2);
+        ctx.beginPath();
+        ctx.arc(c, c + 3.2, 1.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Rails
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(c - 4.5, c + 6.4);
+        ctx.lineTo(c - 6.8, c + 9.6);
+        ctx.moveTo(c + 4.5, c + 6.4);
+        ctx.lineTo(c + 6.8, c + 9.6);
+        ctx.stroke();
+      });
+      if (img) map.addImage('tram-stop-pin', img, { pixelRatio: 2 });
+    }
+
+    if (!map.hasImage('metro-stop-pin')) {
+      const img = makeBadge(56, '#1D5FD6', (ctx, c) => {
+        // Bold crisp M emblem
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.lineWidth = 3.2;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        ctx.moveTo(c - 7.8, c + 6.8);
+        ctx.lineTo(c - 7.8, c - 6.8);
+        ctx.lineTo(c, c + 1.8);
+        ctx.lineTo(c + 7.8, c - 6.8);
+        ctx.lineTo(c + 7.8, c + 6.8);
+        ctx.stroke();
+      });
+      if (img) map.addImage('metro-stop-pin', img, { pixelRatio: 2 });
     }
 
     if (!map.hasImage('fav-stop-pin')) {
-      const img = makeBadge(52, '#D97706', (ctx, c) => {
-        // Crisp white 5-point star
+      const img = makeBadge(58, '#D97706', (ctx, c) => {
         ctx.fillStyle = '#FFFFFF';
         ctx.beginPath();
         for (let i = 0; i < 10; i++) {
           const rad = (i * Math.PI) / 5 - Math.PI / 2;
-          const dist = i % 2 === 0 ? 10 : 4.4;
+          const dist = i % 2 === 0 ? 11 : 4.9;
           const x = c + Math.cos(rad) * dist;
           const y = c + Math.sin(rad) * dist;
           if (i === 0) ctx.moveTo(x, y);
@@ -253,9 +357,15 @@ export function TransportMap({
 
   const ensureCustomLayers = useCallback(
     (map: maplibregl.Map): boolean => {
-      // Do NOT gate on map.isStyleLoaded() here: during style.load, raster tiles are
-      // still downloading so isStyleLoaded() is false even though the style accepts layers!
       if (!map.getStyle()) return false;
+
+      const isDarkSurface =
+        settingsRef.current.mapBaseMode === 'satellite' ||
+        resolvedThemeRef.current === 'dark';
+
+      const haloColor = isDarkSurface
+        ? 'rgba(11, 15, 22, 0.94)'
+        : 'rgba(255, 255, 255, 0.96)';
 
       try {
         registerStopImages(map);
@@ -280,9 +390,9 @@ export function TransportMap({
             source: 'fav-routes-src',
             layout: { 'line-join': 'round', 'line-cap': 'round' },
             paint: {
-              'line-color': '#FFFFFF',
-              'line-width': ['interpolate', ['linear'], ['zoom'], 11, 5, 16, 8],
-              'line-opacity': 0.72,
+              'line-color': isDarkSurface ? '#0F141D' : '#FFFFFF',
+              'line-width': ['interpolate', ['linear'], ['zoom'], 11, 5.5, 16, 8.5],
+              'line-opacity': 0.78,
             },
           });
         }
@@ -294,8 +404,8 @@ export function TransportMap({
             layout: { 'line-join': 'round', 'line-cap': 'round' },
             paint: {
               'line-color': ['get', 'color'],
-              'line-width': ['interpolate', ['linear'], ['zoom'], 11, 2.8, 16, 4.5],
-              'line-opacity': 0.88,
+              'line-width': ['interpolate', ['linear'], ['zoom'], 11, 3, 16, 4.8],
+              'line-opacity': 0.92,
             },
           });
         }
@@ -308,9 +418,9 @@ export function TransportMap({
             source: 'selected-route-src',
             layout: { 'line-join': 'round', 'line-cap': 'round' },
             paint: {
-              'line-color': '#FFFFFF',
-              'line-width': ['interpolate', ['linear'], ['zoom'], 10, 7, 16, 11],
-              'line-opacity': 0.92,
+              'line-color': isDarkSurface ? '#0F141D' : '#FFFFFF',
+              'line-width': ['interpolate', ['linear'], ['zoom'], 10, 7.5, 16, 11.5],
+              'line-opacity': 0.94,
             },
           });
         }
@@ -322,52 +432,108 @@ export function TransportMap({
             layout: { 'line-join': 'round', 'line-cap': 'round' },
             paint: {
               'line-color': ['get', 'color'],
-              'line-width': ['interpolate', ['linear'], ['zoom'], 10, 4, 16, 6.5],
+              'line-width': ['interpolate', ['linear'], ['zoom'], 10, 4.2, 16, 6.8],
               'line-opacity': 1,
             },
           });
         }
 
-        // 3. Regular stops (shown at zoom >= lod.regularStopsZoom)
+        // 3. Regular stops (ground emerald, tram crimson, metro blue) with prominent readable names
         if (!map.getLayer('regular-stops-circle')) {
           map.addLayer({
             id: 'regular-stops-circle',
             type: 'symbol',
             source: 'regular-stops-src',
             layout: {
-              'icon-image': 'regular-stop-pin',
-              'icon-size': ['interpolate', ['linear'], ['zoom'], 13.5, 0.78, 16, 1.05],
+              'icon-image': ['get', 'icon'],
+              'icon-size': ['interpolate', ['linear'], ['zoom'], 13.4, 0.84, 16, 1.08],
               'icon-allow-overlap': true,
               'icon-ignore-placement': true,
+              'symbol-sort-key': ['get', 'sortKey'],
+              'text-field': ['get', 'stopName'],
+              'text-font': ['Noto Sans Bold'],
+              'text-size': ['interpolate', ['linear'], ['zoom'], 13.4, 11, 16, 13],
+              'text-offset': [0, 1.38],
+              'text-anchor': 'top',
+              'text-max-width': 10.5,
+              'text-optional': true,
+              'text-padding': 3,
+            },
+            paint: {
+              'text-color': isDarkSurface
+                ? [
+                    'match',
+                    ['get', 'category'],
+                    'metro',
+                    '#93C5FD',
+                    'tram',
+                    '#FCA5A5',
+                    '#FFFFFF',
+                  ]
+                : [
+                    'match',
+                    ['get', 'category'],
+                    'metro',
+                    '#1D4ED8',
+                    'tram',
+                    '#B91C1C',
+                    '#0C4A2C',
+                  ],
+              'text-halo-color': haloColor,
+              'text-halo-width': 2.3,
+              'text-halo-blur': 0.35,
             },
           });
         }
 
-        // 4. Stops along selected route
+        // 4. Stops along selected route (dots + clear stop names)
         if (!map.getLayer('selected-route-stops-circle')) {
           map.addLayer({
             id: 'selected-route-stops-circle',
             type: 'circle',
             source: 'selected-route-stops-src',
             paint: {
-              'circle-radius': ['interpolate', ['linear'], ['zoom'], 11, 5, 16, 8],
+              'circle-radius': ['interpolate', ['linear'], ['zoom'], 11, 5.5, 16, 8.5],
               'circle-color': '#FFFFFF',
               'circle-stroke-color': ['get', 'color'],
-              'circle-stroke-width': 2.8,
+              'circle-stroke-width': 3,
+            },
+          });
+        }
+        if (!map.getLayer('selected-route-stops-label')) {
+          map.addLayer({
+            id: 'selected-route-stops-label',
+            type: 'symbol',
+            source: 'selected-route-stops-src',
+            minzoom: 12.2,
+            layout: {
+              'text-field': ['get', 'stopName'],
+              'text-font': ['Noto Sans Bold'],
+              'text-size': ['interpolate', ['linear'], ['zoom'], 12.2, 10.5, 16, 12.5],
+              'text-offset': [0, 1.15],
+              'text-anchor': 'top',
+              'text-max-width': 10,
+              'text-padding': 3,
+            },
+            paint: {
+              'text-color': isDarkSurface ? '#FFFFFF' : '#111827',
+              'text-halo-color': haloColor,
+              'text-halo-width': 2.3,
+              'text-halo-blur': 0.35,
             },
           });
         }
 
-        // 5. Favorite stops (always visible, even at far zoom!)
+        // 5. Favorite stops (always visible at every zoom, prominent gold badge + label)
         if (!map.getLayer('fav-stops-halo')) {
           map.addLayer({
             id: 'fav-stops-halo',
             type: 'circle',
             source: 'fav-stops-src',
             paint: {
-              'circle-radius': ['interpolate', ['linear'], ['zoom'], 8, 13, 14, 17],
+              'circle-radius': ['interpolate', ['linear'], ['zoom'], 8, 15, 14, 19],
               'circle-color': '#F59E0B',
-              'circle-opacity': 0.25,
+              'circle-opacity': 0.26,
             },
           });
         }
@@ -378,9 +544,23 @@ export function TransportMap({
             source: 'fav-stops-src',
             layout: {
               'icon-image': 'fav-stop-pin',
-              'icon-size': ['interpolate', ['linear'], ['zoom'], 8, 0.82, 14, 1.05],
+              'icon-size': ['interpolate', ['linear'], ['zoom'], 8, 0.84, 14, 1.08],
               'icon-allow-overlap': true,
               'icon-ignore-placement': true,
+              'text-field': ['get', 'stopName'],
+              'text-font': ['Noto Sans Bold'],
+              'text-size': ['interpolate', ['linear'], ['zoom'], 10, 11, 14, 13],
+              'text-offset': [0, 1.48],
+              'text-anchor': 'top',
+              'text-max-width': 11,
+              'text-optional': true,
+              'text-padding': 2,
+            },
+            paint: {
+              'text-color': isDarkSurface ? '#FDE68A' : '#92400E',
+              'text-halo-color': haloColor,
+              'text-halo-width': 2.4,
+              'text-halo-blur': 0.35,
             },
           });
         }
@@ -420,6 +600,7 @@ export function TransportMap({
             stopName: st.stopName,
             address: st.address,
             bearing: st.bearing,
+            stopType: st.stopType ?? 1,
           },
         })),
       });
@@ -455,26 +636,41 @@ export function TransportMap({
       }
     }
 
-    // Regular stops (visible at zoom >= lod.regularStopsZoom)
+    // Regular stops (visible at zoom >= lod.regularStopsZoom), categorized into metro / tram / ground
     const regStopsSrc = map.getSource('regular-stops-src') as maplibregl.GeoJSONSource | undefined;
     if (regStopsSrc) {
       if (stage === 'all-stops' || stage === 'all-vehicles') {
         const favIds = new Set(favStopsRef.current.map((x) => x.stopId));
+        const tramIds = tramStopIdsRef.current;
         regStopsSrc.setData({
           type: 'FeatureCollection',
           features: regularStopsRef.current
             .filter((st) => !favIds.has(st.StopId))
-            .map((st) => ({
-              type: 'Feature',
-              geometry: { type: 'Point', coordinates: [st.Point.Longitude, st.Point.Latitude] },
-              properties: {
-                stopId: st.StopId,
-                stopName: st.StopName,
-                address: st.Address,
-                bearing: st.Bearing,
-                stopType: st.StopType,
-              },
-            })),
+            .map((st) => {
+              const isMetro = st.StopType === 2;
+              const isTram = !isMetro && tramIds.has(String(st.StopId));
+              const category = isMetro ? 'metro' : isTram ? 'tram' : 'ground';
+              const icon = isMetro
+                ? 'metro-stop-pin'
+                : isTram
+                ? 'tram-stop-pin'
+                : 'ground-stop-pin';
+              const sortKey = isMetro ? 1 : isTram ? 2 : 3;
+              return {
+                type: 'Feature',
+                geometry: { type: 'Point', coordinates: [st.Point.Longitude, st.Point.Latitude] },
+                properties: {
+                  stopId: st.StopId,
+                  stopName: st.StopName,
+                  address: st.Address,
+                  bearing: st.Bearing,
+                  stopType: st.StopType,
+                  category,
+                  icon,
+                  sortKey,
+                },
+              };
+            }),
         });
       } else {
         regStopsSrc.setData(EMPTY_FC);
@@ -544,10 +740,35 @@ export function TransportMap({
     }
   }, [ensureCustomLayers]);
 
+  // Load exact tram stop IDs for active settlements (instant from 24h cache, background refresh)
+  const settlementKey = settings.selectedSettlementIds.slice().sort().join(',');
+  useEffect(() => {
+    const ids = settingsRef.current.selectedSettlementIds;
+    const cached = loadCachedTramStopIds(ids);
+    if (cached) {
+      tramStopIdsRef.current = new Set(cached);
+      syncGeoJsonSources();
+      return;
+    }
+
+    const ac = new AbortController();
+    const settlements = getSelectedSettlements(ids);
+    fetchSettlementTramStopIds(settlements, ac.signal)
+      .then((stopIds) => {
+        if (ac.signal.aborted || stopIds.length === 0) return;
+        tramStopIdsRef.current = new Set(stopIds);
+        saveCachedTramStopIds(ids, stopIds);
+        syncGeoJsonSources();
+      })
+      .catch(() => {
+        // Best-effort; stops still render as ground stops
+      });
+    return () => ac.abort();
+  }, [settlementKey, syncGeoJsonSources]);
+
   // Track in-flight background route-track fetches so regular buses snap to real roads
   const prefetchingRoutesRef = useRef<Set<string>>(new Set());
 
-  // Always prefetch missing route tracks for visible vehicles so every bus aligns cleanly to its road lane
   const prefetchTracksForVehicles = useCallback(
     (items: Array<{ vehicle: ApiVehicle; resolvedDir: RouteDirection; isFav: boolean }>) => {
       const missingIds: string[] = [];
@@ -571,7 +792,6 @@ export function TransportMap({
           try {
             const track = await getRouteTrack(rid);
             const now = performance.now();
-            // Re-ingest active markers on this route so they immediately snap to the road polyline & road tangent
             for (const entry of markersRef.current.values()) {
               if (String(entry.vehicle.RouteId) === rid) {
                 const dir = resolveVehicleDirection(
@@ -622,7 +842,6 @@ export function TransportMap({
     rafRef.current = requestAnimationFrame(tick);
   }, []);
 
-  // Resume animation loop automatically when user switches back to tab
   useEffect(() => {
     const onVisibility = () => {
       if (!document.hidden && markersRef.current.size > 0) {
@@ -721,7 +940,6 @@ export function TransportMap({
         }
       }
 
-      // Remove stale markers
       for (const [id, entry] of markersRef.current.entries()) {
         if (!nextIds.has(id)) {
           entry.marker.remove();
@@ -802,7 +1020,6 @@ export function TransportMap({
     const enabledSet = new Set(s.enabledTypes);
     const settlements = getSelectedSettlements(s.selectedSettlementIds);
 
-    // At far zoom with no selected route -> show zero vehicles, zero network load
     if (stage === 'fav-stops' && !sel) {
       updateVehicleMarkers([]);
       onActiveRouteVehiclesCountRef.current(0);
@@ -813,7 +1030,6 @@ export function TransportMap({
     pollAbortRef.current?.abort();
     const ac = new AbortController();
     pollAbortRef.current = ac;
-    setIsRefreshing(true);
 
     try {
       const merged = new Map<
@@ -823,7 +1039,7 @@ export function TransportMap({
 
       const favRouteKeySet = new Set(favRoutes.map((f) => f.key));
 
-      // 1. Selected route vehicles (always fetched regardless of zoom)
+      // 1. Selected route vehicles
       let selectedCount = 0;
       if (sel) {
         const track = selectedTrackRef.current;
@@ -846,9 +1062,8 @@ export function TransportMap({
       }
       onActiveRouteVehiclesCountRef.current(selectedCount);
 
-      // 2. Favorite route vehicles (zoom >= lod.favoriteRoutesZoom)
+      // 2. Favorite route vehicles
       if (stage !== 'fav-stops' && favRoutes.length > 0) {
-        // Deduplicate upstream routeIds across A/B directions
         const routeIds = Array.from(
           new Set(
             favRoutes
@@ -881,7 +1096,7 @@ export function TransportMap({
         }
       }
 
-      // 3. Regular vehicles in viewport (zoom >= lod.regularVehiclesZoom)
+      // 3. Regular vehicles in viewport
       if (stage === 'all-vehicles') {
         const bounds = map.getBounds();
         const overlaps = doesViewportOverlapSettlements(
@@ -904,7 +1119,7 @@ export function TransportMap({
               continue;
             }
             const id = String(v.VehicleId);
-            if (merged.has(id)) continue; // keep already-resolved fav/selected entry
+            if (merged.has(id)) continue;
             const track =
               favTracksRef.current.get(String(v.RouteId)) ??
               getCachedRouteTrack(String(v.RouteId));
@@ -932,12 +1147,25 @@ export function TransportMap({
       if ((err as Error).name !== 'AbortError') {
         setApiError('Нет связи с сервером transport-by.app');
       }
-    } finally {
-      if (!ac.signal.aborted) {
-        setIsRefreshing(false);
-      }
     }
   }, [updateVehicleMarkers]);
+
+  // Apply street-name & house-number visibility toggles instantaneously without reloading style
+  const applyLabelVisibility = useCallback((map: maplibregl.Map) => {
+    const s = settingsRef.current;
+    const streetVis = s.showStreetNames ? 'visible' : 'none';
+    const houseVis = s.showHouseNumbers ? 'visible' : 'none';
+    for (const id of STREET_LABEL_LAYER_IDS) {
+      if (map.getLayer(id)) {
+        map.setLayoutProperty(id, 'visibility', streetVis);
+      }
+    }
+    for (const id of HOUSE_NUMBER_LAYER_IDS) {
+      if (map.getLayer(id)) {
+        map.setLayoutProperty(id, 'visibility', houseVis);
+      }
+    }
+  }, []);
 
   // Initialize MapLibre instance once
   useEffect(() => {
@@ -948,9 +1176,11 @@ export function TransportMap({
     const initialStyle = getMapStyleForSettings(
       settingsRef.current.mapBaseMode,
       settingsRef.current.satelliteProvider,
-      settingsRef.current.satelliteLabels
+      resolvedThemeRef.current,
+      settingsRef.current.showStreetNames,
+      settingsRef.current.showHouseNumbers
     );
-    lastStyleKeyRef.current = `${settingsRef.current.mapBaseMode}|${settingsRef.current.satelliteProvider}|${settingsRef.current.satelliteLabels}`;
+    lastStyleKeyRef.current = `${settingsRef.current.mapBaseMode}|${settingsRef.current.satelliteProvider}|${resolvedThemeRef.current}`;
 
     let map: maplibregl.Map;
     try {
@@ -963,6 +1193,8 @@ export function TransportMap({
         minZoom: 6.5,
         attributionControl: false,
         pitchWithRotate: false,
+        maxTileCacheZoomLevels: 8,
+        fadeDuration: 260,
       });
     } catch (err) {
       setMapInitError(
@@ -973,14 +1205,10 @@ export function TransportMap({
       return;
     }
 
-    map.addControl(
-      new maplibregl.AttributionControl({ compact: true }),
-      'bottom-left'
-    );
-
     mapRef.current = map;
 
     const handleStyleReady = () => {
+      applyLabelVisibility(map);
       if (ensureCustomLayers(map)) {
         styleReadyRef.current = true;
         syncGeoJsonSources();
@@ -994,16 +1222,16 @@ export function TransportMap({
       }
     });
 
+    map.once('render', () => setMapReady(true));
+
     map.on('load', () => {
+      setMapReady(true);
       handleStyleReady();
-      const z = map.getZoom();
-      setZoom(z);
-      onLodChangeRef.current(computeLodStage(z, settingsRef.current.lod), z);
       refreshRegularStops();
       pollVehicles();
     });
 
-    // Generous +-16px tap/click hit-box for effortless stop selection on mobile & desktop
+    // Generous +-20px tap/click hit-box for effortless stop selection on mobile & desktop
     const STOP_LAYERS = [
       'fav-stops-circle',
       'selected-route-stops-circle',
@@ -1020,7 +1248,6 @@ export function TransportMap({
       const features = map.queryRenderedFeatures(bbox, { layers: activeLayers });
       if (features.length === 0) return null;
 
-      // Pick highest priority layer, breaking ties by closest pixel distance to tap point
       let best = features[0];
       let bestPriority = activeLayers.indexOf(best.layer.id);
       let bestDist2 = Infinity;
@@ -1042,7 +1269,7 @@ export function TransportMap({
     };
 
     map.on('click', (e) => {
-      const f = queryNearbyStop(e.point, 18);
+      const f = queryNearbyStop(e.point, 20);
       if (!f || !f.properties || f.geometry.type !== 'Point') return;
       const [lng, lat] = f.geometry.coordinates;
       onSelectStopRef.current({
@@ -1056,16 +1283,13 @@ export function TransportMap({
     });
 
     map.on('mousemove', (e) => {
-      const hit = queryNearbyStop(e.point, 12);
+      const hit = queryNearbyStop(e.point, 14);
       map.getCanvas().style.cursor = hit ? 'pointer' : '';
     });
 
     let moveDebounce: number | null = null;
     map.on('moveend', () => {
-      const z = map.getZoom();
-      setZoom(z);
       setBearing(map.getBearing());
-      onLodChangeRef.current(computeLodStage(z, settingsRef.current.lod), z);
       syncGeoJsonSources();
 
       if (moveDebounce !== null) window.clearTimeout(moveDebounce);
@@ -1095,13 +1319,13 @@ export function TransportMap({
       map.remove();
       mapRef.current = null;
     };
-  }, [ensureCustomLayers, pollVehicles, refreshRegularStops, syncGeoJsonSources]);
+  }, [applyLabelVisibility, ensureCustomLayers, pollVehicles, refreshRegularStops, syncGeoJsonSources]);
 
-  // Switch map base style (scheme <-> google/esri satellite + labels) seamlessly
+  // Switch map base style (scheme light/dark <-> esri/google satellite) seamlessly
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
-    const styleKey = `${settings.mapBaseMode}|${settings.satelliteProvider}|${settings.satelliteLabels}`;
+    const styleKey = `${settings.mapBaseMode}|${settings.satelliteProvider}|${resolvedTheme}`;
     if (styleKey === lastStyleKeyRef.current) return;
     lastStyleKeyRef.current = styleKey;
     styleReadyRef.current = false;
@@ -1109,10 +1333,19 @@ export function TransportMap({
     const nextStyle = getMapStyleForSettings(
       settings.mapBaseMode,
       settings.satelliteProvider,
-      settings.satelliteLabels
+      resolvedTheme,
+      settings.showStreetNames,
+      settings.showHouseNumbers
     );
     map.setStyle(nextStyle, { diff: false });
-  }, [settings.mapBaseMode, settings.satelliteProvider, settings.satelliteLabels]);
+  }, [settings.mapBaseMode, settings.satelliteProvider, resolvedTheme, settings.showStreetNames, settings.showHouseNumbers]);
+
+  // Instant toggle for street names & house numbers (zero style reload!)
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    applyLabelVisibility(map);
+  }, [settings.showStreetNames, settings.showHouseNumbers, applyLabelVisibility]);
 
   // Load tracks for favorite routes whenever favoriteRoutes changes
   useEffect(() => {
@@ -1146,7 +1379,7 @@ export function TransportMap({
     };
   }, [favoriteRoutes, pollVehicles, syncGeoJsonSources]);
 
-  // Load track & stops for selectedRoute whenever it changes
+  // Load track & stops for selectedRoute (NEVER auto-unzoom; fitBounds only on explicit 'fitRoute' command)
   useEffect(() => {
     let cancelled = false;
     if (!selectedRoute) {
@@ -1166,21 +1399,6 @@ export function TransportMap({
       selectedRouteStopsRef.current = stops;
       syncGeoJsonSources();
       pollVehicles();
-
-      // Gently fit route bounds when route is newly selected and has points
-      const map = mapRef.current;
-      if (map && track) {
-        const pts = selectedRoute.direction === 'A' ? track.PointsA : track.PointsB;
-        if (pts.length > 2) {
-          const b = new maplibregl.LngLatBounds();
-          for (const p of pts) b.extend([p.Point.Longitude, p.Point.Latitude]);
-          map.fitBounds(b, {
-            padding: { top: 88, right: 48, bottom: 260, left: 48 },
-            maxZoom: 14.5,
-            duration: 650,
-          });
-        }
-      }
     });
 
     return () => {
@@ -1188,14 +1406,9 @@ export function TransportMap({
     };
   }, [selectedRoute, pollVehicles, syncGeoJsonSources]);
 
-  // Sync favorite stops + settings changes (icon mode, types, settlements, lod)
+  // Sync favorite stops + settings changes
   useEffect(() => {
     syncGeoJsonSources();
-    const map = mapRef.current;
-    if (map) {
-      const z = map.getZoom();
-      onLodChangeRef.current(computeLodStage(z, settings.lod), z);
-    }
     refreshRegularStops();
     pollVehicles();
   }, [
@@ -1211,16 +1424,75 @@ export function TransportMap({
     syncGeoJsonSources,
   ]);
 
-  // Execute external camera flyTo commands (search hit, favorite tap, region jump)
+  // Execute external camera commands (focus without unzooming, or explicit fitRoute)
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !cameraCommand) return;
-    map.flyTo({
-      center: [cameraCommand.lng, cameraCommand.lat],
-      zoom: cameraCommand.zoom ?? Math.max(map.getZoom(), 15.2),
-      duration: 650,
-      essential: true,
-    });
+
+    if (cameraCommand.kind === 'fitRoute') {
+      const sel = selectedRouteRef.current;
+      if (!sel) return;
+      const fitWithTrack = (track: ApiRouteTrack | null) => {
+        if (!track || !mapRef.current) return;
+        const pts = sel.direction === 'A' ? track.PointsA : track.PointsB;
+        if (pts.length < 2) return;
+        const b = new maplibregl.LngLatBounds();
+        for (const p of pts) b.extend([p.Point.Longitude, p.Point.Latitude]);
+        mapRef.current.fitBounds(b, {
+          padding: {
+            top: 76,
+            right: 48,
+            bottom: window.innerWidth < 640 ? 270 : 60,
+            left: window.innerWidth < 640 ? 48 : 440,
+          },
+          maxZoom: 15.2,
+          duration: 650,
+        });
+      };
+
+      if (selectedTrackRef.current) {
+        fitWithTrack(selectedTrackRef.current);
+      } else {
+        getRouteTrack(sel.routeId)
+          .then((tr) => {
+            selectedTrackRef.current = tr;
+            fitWithTrack(tr);
+          })
+          .catch(() => {});
+      }
+      return;
+    }
+
+    const currentZoom = map.getZoom();
+    if (cameraCommand.exactZoom !== undefined) {
+      map.flyTo({
+        center: [cameraCommand.lng, cameraCommand.lat],
+        zoom: cameraCommand.exactZoom,
+        duration: 600,
+        essential: true,
+      });
+    } else if (cameraCommand.minZoom !== undefined) {
+      map.flyTo({
+        center: [cameraCommand.lng, cameraCommand.lat],
+        zoom: Math.max(currentZoom, cameraCommand.minZoom),
+        duration: 550,
+        essential: true,
+      });
+    } else {
+      // Tapped stop directly on map: preserve current zoom (NEVER unzoom!), pan gently above bottom sheet
+      map.easeTo({
+        center: [cameraCommand.lng, cameraCommand.lat],
+        zoom: currentZoom,
+        padding: {
+          top: 0,
+          right: 0,
+          bottom: window.innerWidth < 640 ? 210 : 0,
+          left: 0,
+        },
+        duration: 400,
+        essential: true,
+      });
+    }
   }, [cameraCommand]);
 
   // Render user GPS location dot
@@ -1244,10 +1516,10 @@ export function TransportMap({
       (pos) => {
         const coords: [number, number] = [pos.coords.longitude, pos.coords.latitude];
         setUserLocation(coords);
-        mapRef.current?.flyTo({ center: coords, zoom: 15.6, duration: 700 });
+        const curZ = mapRef.current?.getZoom() ?? 15.4;
+        mapRef.current?.flyTo({ center: coords, zoom: Math.max(curZ, 15.4), duration: 700 });
       },
       () => {
-        // Fallback to primary settlement center
         const primary = getSelectedSettlements(settings.selectedSettlementIds)[0];
         mapRef.current?.flyTo({
           center: primary.center,
@@ -1268,17 +1540,12 @@ export function TransportMap({
     });
   };
 
-  const stage = computeLodStage(zoom, settings.lod);
-  const stageLabels: Record<LodStage, string> = {
-    'fav-stops': 'Только избранные остановки',
-    'fav-routes': 'Избранные остановки и маршруты',
-    'all-stops': '+ Обычные остановки',
-    'all-vehicles': '+ Весь транспорт онлайн',
-  };
-
   return (
     <div className="map-stage">
-      <div ref={containerRef} className="map-canvas" />
+      <div
+        ref={containerRef}
+        className={`map-canvas ${mapReady ? 'is-ready' : ''}`}
+      />
 
       {mapInitError && (
         <div className="fatal-error-screen" role="alert">
@@ -1296,33 +1563,28 @@ export function TransportMap({
         </div>
       )}
 
-      {/* Top-left LOD & network status bar */}
-      <div className="map-status-stack">
-        <div className={`lod-pill stage-${stage}`}>
-          <span className="lod-dot" />
-          <span className="lod-text">{stageLabels[stage]}</span>
-          <span className="lod-zoom mono-num">z{zoom.toFixed(1)}</span>
-          {isRefreshing && <IconRefresh size={12} className="spin-icon" />}
+      {/* Top-left alerts only (network error / out-of-region) — no zoom/LOD clutter */}
+      {(apiError || outOfRegion) && (
+        <div className="map-status-stack">
+          {apiError && (
+            <div className="map-warning-pill" role="alert">
+              {apiError}
+            </div>
+          )}
+
+          {outOfRegion && (
+            <button
+              type="button"
+              className="map-region-pill"
+              onClick={handleReturnToRegion}
+            >
+              Вне выбранных населённых пунктов · Вернуться
+            </button>
+          )}
         </div>
+      )}
 
-        {apiError && (
-          <div className="map-warning-pill" role="alert">
-            {apiError}
-          </div>
-        )}
-
-        {outOfRegion && (
-          <button
-            type="button"
-            className="map-region-pill"
-            onClick={handleReturnToRegion}
-          >
-            Вне выбранных населённых пунктов · Вернуться
-          </button>
-        )}
-      </div>
-
-      {/* Right-side tactile map controls */}
+      {/* Right-side liquid-glass map controls */}
       <div className="map-controls">
         <button
           type="button"

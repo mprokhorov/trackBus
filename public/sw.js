@@ -3,7 +3,7 @@
 // - Map tile cache (OpenFreeMap / Esri / Google / Carto) with LRU cap for instant rendering
 // - Network-only for live /api/* vehicle positions
 
-const SHELL_CACHE = 'tby-shell-v12';
+const SHELL_CACHE = 'tby-shell-v13';
 const TILE_CACHE = 'tby-tiles-v2';
 const MAX_TILES = 800;
 
@@ -20,7 +20,19 @@ const TILE_HOSTS = [
 self.addEventListener('install', (event) => {
   self.skipWaiting();
   event.waitUntil(
-    caches.open(SHELL_CACHE).then((cache) => cache.addAll(['./', './manifest.webmanifest', './icons/icon.svg']).catch(() => {}))
+    caches
+      .open(SHELL_CACHE)
+      .then((cache) =>
+        cache
+          .addAll([
+            './',
+            './manifest.webmanifest',
+            './icons/icon.svg',
+            './icons/icon-192.png',
+            './icons/apple-touch-icon.png',
+          ])
+          .catch(() => {})
+      )
   );
 });
 

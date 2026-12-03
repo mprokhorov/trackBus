@@ -723,7 +723,7 @@ export function StopSheet({
               <span className="seg-indicator" aria-hidden="true" />
               {(
                 [
-                  ['weekday', 'Будни'],
+                  ['weekday', 'Будние дни'],
                   ['sat', 'Суббота'],
                   ['sun', 'Воскресенье'],
                 ] as const

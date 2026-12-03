@@ -3,7 +3,7 @@
 // - Map tile cache (OpenFreeMap / Esri / Google / Carto) with LRU cap for instant rendering
 // - Network-only for live /api/* vehicle positions
 
-const SHELL_CACHE = 'tby-shell-v3';
+const SHELL_CACHE = 'tby-shell-v4';
 const TILE_CACHE = 'tby-tiles-v1';
 const MAX_TILES = 450;
 
@@ -20,7 +20,7 @@ const TILE_HOSTS = [
 self.addEventListener('install', (event) => {
   self.skipWaiting();
   event.waitUntil(
-    caches.open(SHELL_CACHE).then((cache) => cache.addAll(['/', '/manifest.webmanifest', '/icons/icon.svg']).catch(() => {}))
+    caches.open(SHELL_CACHE).then((cache) => cache.addAll(['./', './manifest.webmanifest', './icons/icon.svg']).catch(() => {}))
   );
 });
 
@@ -52,7 +52,7 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
 
   // Never cache live API
-  if (url.pathname.startsWith('/api/')) return;
+  if (url.pathname.includes('/api/')) return;
 
   // Cache map tiles aggressively for zero-flicker pan/zoom
   if (TILE_HOSTS.some((h) => url.hostname.endsWith(h))) {
@@ -84,7 +84,7 @@ self.addEventListener('fetch', (event) => {
           if (resp.ok) cache.put(req, resp.clone()).catch(() => {});
           return resp;
         } catch {
-          const cached = (await cache.match(req)) || (await caches.match('/'));
+          const cached = (await cache.match(req)) || (await caches.match('./'));
           return cached || new Response('Нет подключения к сети', { status: 503 });
         }
       })

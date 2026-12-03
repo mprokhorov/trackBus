@@ -155,7 +155,7 @@ export function SettingsSheet({
                   />
                 ))}
               </div>
-              <div className="mode-card-label">Фигурки (Минск)</div>
+              <div className="mode-card-label">Фигурки</div>
               <div className="mode-card-desc">
                 Жёлтый МАЗ, троллейбус с рогами, трамвай, короткая маршрутка
               </div>
@@ -172,6 +172,7 @@ export function SettingsSheet({
                 {([0, 1, 2, 3] as TransportType[]).map((t) => (
                   <span key={t} className="mode-preview-classic">
                     <span
+                      className="mode-preview-classic-svg"
                       dangerouslySetInnerHTML={{ __html: getClassicDropSvg(t) }}
                     />
                     <span
@@ -196,6 +197,23 @@ export function SettingsSheet({
             {ALL_TRANSPORT_TYPES.map((t) => {
               const m = TRANSPORT_META[t];
               const active = settings.enabledTypes.includes(t);
+              const isFigures = settings.vehicleIconMode === 'figures';
+              const dotBg = isFigures ? m.minskColor : m.classicColor;
+              const borderCol = isFigures
+                ? t === 0
+                  ? '#CA8A04'
+                  : t === 3
+                  ? '#D97706'
+                  : m.minskColor
+                : m.classicColor;
+              const activeBg = isFigures
+                ? t === 0
+                  ? 'rgba(245, 196, 0, 0.18)'
+                  : t === 3
+                  ? 'rgba(245, 158, 11, 0.12)'
+                  : `${m.minskColor}18`
+                : `${m.classicColor}14`;
+
               return (
                 <button
                   key={t}
@@ -203,14 +221,17 @@ export function SettingsSheet({
                   className={`type-pill-toggle ${active ? 'is-active' : ''}`}
                   style={
                     active
-                      ? { borderColor: m.classicColor, backgroundColor: `${m.classicColor}14` }
+                      ? { borderColor: borderCol, backgroundColor: activeBg }
                       : undefined
                   }
                   onClick={() => toggleType(t)}
                 >
                   <span
-                    className="type-color-dot"
-                    style={{ backgroundColor: m.classicColor }}
+                    className={`type-color-dot ${isFigures && t === 3 ? 'is-marshrutka' : ''}`}
+                    style={{
+                      backgroundColor: dotBg,
+                      borderColor: isFigures && t === 3 ? '#D97706' : borderCol,
+                    }}
                   />
                   <span>{m.label}</span>
                   {active && <IconCheck size={13} />}

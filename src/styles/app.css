@@ -350,13 +350,13 @@ input {
 }
 
 .vm-classic {
-  width: 36px;
+  width: 40px;
   height: 40px;
 }
 
 .vm-classic-core {
   position: absolute;
-  top: 16px;
+  top: 50%;
   left: 50%;
   transform: translate(-50%, -50%);
   color: #ffffff;
@@ -364,6 +364,12 @@ input {
   align-items: center;
   justify-content: center;
   pointer-events: none;
+}
+
+.vm-glyph {
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .vm-badge {
@@ -1792,11 +1798,11 @@ input {
 
 .mode-preview-row {
   width: 100%;
-  min-height: 46px;
+  min-height: 52px;
   display: flex;
   align-items: center;
   justify-content: space-around;
-  padding: 4px 2px;
+  padding: 5px 4px;
   border-radius: var(--radius-sm);
   background: var(--surface-muted);
   border: 1px solid var(--border);
@@ -1811,19 +1817,38 @@ input {
 
 .mode-preview-classic {
   position: relative;
+  width: 34px;
+  height: 34px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  transform: scale(0.8);
+}
+
+.mode-preview-classic-svg {
+  display: flex;
+  width: 34px;
+  height: 34px;
+}
+
+.mode-preview-classic-svg svg {
+  width: 34px;
+  height: 34px;
 }
 
 .mode-preview-glyph {
   position: absolute;
-  top: 16px;
+  top: 50%;
   left: 50%;
   transform: translate(-50%, -50%);
   color: #ffffff;
   display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.mode-preview-glyph svg {
+  width: 13px;
+  height: 13px;
 }
 
 .mode-card-label {
@@ -1862,9 +1887,11 @@ input {
 }
 
 .type-color-dot {
-  width: 8px;
-  height: 8px;
+  width: 10px;
+  height: 10px;
   border-radius: 2px;
+  border: 1.5px solid transparent;
+  flex-shrink: 0;
 }
 
 .segmented-two {

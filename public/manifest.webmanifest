@@ -2,7 +2,7 @@
   "name": "trackBus · Транспорт Беларуси",
   "short_name": "trackBus",
   "description": "Быстрая карта общественного транспорта Беларуси: избранные остановки и маршруты по направлениям, живые фигурки минского транспорта и летний спутник.",
-  "start_url": "/",
+  "start_url": "./",
   "display": "standalone",
   "orientation": "portrait-primary",
   "background_color": "#F5F4EF",
@@ -11,13 +11,13 @@
   "categories": ["navigation", "travel", "utilities"],
   "icons": [
     {
-      "src": "/icons/icon.svg",
+      "src": "./icons/icon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any"
     },
     {
-      "src": "/icons/icon-maskable.svg",
+      "src": "./icons/icon-maskable.svg",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "maskable"

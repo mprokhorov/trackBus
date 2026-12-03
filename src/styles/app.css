@@ -480,6 +480,9 @@ input[type='range']::-webkit-slider-thumb {
   flex-direction: column;
   align-items: center;
   justify-content: center;
+  transform: scale(var(--vm-scale, 0.72));
+  transform-origin: center center;
+  will-change: transform;
 }
 
 .vm-rotator {
@@ -526,7 +529,8 @@ input[type='range']::-webkit-slider-thumb {
   position: absolute;
   bottom: -11px;
   left: 50%;
-  transform: translateX(-50%);
+  transform: translateX(-50%) scale(var(--vm-badge-boost, 1));
+  transform-origin: center top;
   display: inline-flex;
   align-items: center;
   gap: 2.5px;
@@ -1873,8 +1877,8 @@ input[type='range']::-webkit-slider-thumb {
   width: 100%;
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 8px 10px;
+  gap: 9px;
+  padding: 9px 11px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border);
   background: var(--surface-muted);
@@ -1889,26 +1893,73 @@ input[type='range']::-webkit-slider-thumb {
   border-color: var(--border-strong);
 }
 
-.dir-tag {
-  width: 22px;
-  height: 22px;
+.dir-dot {
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
-  background: var(--ink);
-  color: var(--ink-inverse);
-  font-size: 11px;
-  font-weight: 700;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
   flex-shrink: 0;
 }
 
 .dir-label {
   flex: 1;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.32;
+  white-space: normal;
+  word-break: break-word;
+}
+
+.route-heading-endpoints {
+  font-size: 16px;
+  line-height: 1.28;
+  white-space: normal;
+  word-break: break-word;
+}
+
+.route-pill.is-metro-pill {
+  min-width: 36px;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border-radius: 50%;
+  font-family: var(--font-sans);
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.route-pill-lg.is-metro-pill {
+  min-width: 42px;
+  width: 42px;
+  height: 42px;
+  font-size: 17px;
+}
+
+.metro-line-inline,
+.metro-line-kicker {
+  font-weight: 700;
+  font-size: 11.5px;
+  line-height: 1.25;
+}
+
+.metro-line-kicker {
+  margin-bottom: 2px;
+}
+
+.search-metro-title {
+  font-size: 13.5px;
+  font-weight: 700;
+}
+
+.metro-chip-inner {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.metro-chip-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
 }
 
 .star-inline {
@@ -2050,6 +2101,12 @@ input[type='range']::-webkit-slider-thumb {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.fav-card-title.route-endpoints {
+  white-space: normal;
+  line-height: 1.32;
+  word-break: break-word;
 }
 
 .fav-card-sub {

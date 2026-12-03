@@ -42,6 +42,7 @@ import {
   getSelectedSettlements,
   isPointInSettlements,
 } from '../data/settlements';
+import { getRouteDisplayColor } from '../data/minskMetro';
 import {
   HOUSE_NUMBER_LAYER_IDS,
   STREET_LABEL_LAYER_IDS,
@@ -119,6 +120,20 @@ function computeLodStage(zoom: number, lod: AppSettings['lod']): LodStage {
   return 'all-vehicles';
 }
 
+/**
+ * Nonlinear power-law zoom scaling for vehicle markers:
+ * - Compact & uncluttered at district overview (z14.7 -> 0.63x body, 0.90x legible badge)
+ * - Natural street-level presence when zoomed in (z16.5 -> 0.88x, z17.5 -> 1.02x, z18.2+ -> 1.10x)
+ * - Gently shrinks for far city overview (z11.5 -> 0.41x) without vanishing like strict 2^(z-z0) scaling.
+ */
+function computeMarkerScales(zoom: number): { bodyScale: number; badgeBoost: number } {
+  const t = Math.max(0, Math.min(1, (zoom - 11.2) / 6.8));
+  const bodyScale = 0.40 + 0.70 * Math.pow(t, 1.65);
+  const targetBadgeScale = 0.76 + 0.28 * t;
+  const badgeBoost = Math.max(0.94, Math.min(1.5, targetBadgeScale / bodyScale));
+  return { bodyScale, badgeBoost };
+}
+
 export function TransportMap({
   settings,
   resolvedTheme,
@@ -132,6 +147,7 @@ export function TransportMap({
   onToggleMapBase,
   onActiveRouteVehiclesCount,
 }: TransportMapProps) {
+  const stageRef = useRef<HTMLDivElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const styleReadyRef = useRef(false);
@@ -628,7 +644,12 @@ export function TransportMap({
             properties: {
               routeId: fav.routeId,
               direction: fav.direction,
-              color: TRANSPORT_META[fav.type].classicColor,
+              color: getRouteDisplayColor(fav.type, {
+                routeId: fav.routeId,
+                number: fav.number,
+                startStopName: fav.startStopName,
+                finishStopName: fav.finishStopName,
+              }),
             },
           });
         }
@@ -681,6 +702,14 @@ export function TransportMap({
     const selRouteSrc = map.getSource('selected-route-src') as maplibregl.GeoJSONSource | undefined;
     const selStopsSrc = map.getSource('selected-route-stops-src') as maplibregl.GeoJSONSource | undefined;
     const sel = selectedRouteRef.current;
+    const selColor = sel
+      ? getRouteDisplayColor(sel.type, {
+          routeId: sel.routeId,
+          number: sel.number,
+          startStopName: sel.startStopName,
+          finishStopName: sel.finishStopName,
+        })
+      : TRANSPORT_META[0].classicColor;
 
     if (selRouteSrc) {
       if (sel && selectedTrackRef.current) {
@@ -699,7 +728,7 @@ export function TransportMap({
                   coordinates: pts.map((p) => [p.Point.Longitude, p.Point.Latitude]),
                 },
                 properties: {
-                  color: TRANSPORT_META[sel.type].classicColor,
+                  color: selColor,
                 },
               },
             ],
@@ -718,7 +747,6 @@ export function TransportMap({
           sel.direction === 'A'
             ? selectedRouteStopsRef.current.StopsA
             : selectedRouteStopsRef.current.StopsB;
-        const color = TRANSPORT_META[sel.type].classicColor;
         selStopsSrc.setData({
           type: 'FeatureCollection',
           features: stList.map((st) => ({
@@ -730,7 +758,7 @@ export function TransportMap({
               address: st.Address,
               bearing: st.Bearing,
               stopType: st.StopType,
-              color,
+              color: selColor,
             },
           })),
         });
@@ -1207,6 +1235,16 @@ export function TransportMap({
 
     mapRef.current = map;
 
+    const syncZoomScale = () => {
+      const el = stageRef.current;
+      if (!el) return;
+      const { bodyScale, badgeBoost } = computeMarkerScales(map.getZoom());
+      el.style.setProperty('--vm-scale', bodyScale.toFixed(3));
+      el.style.setProperty('--vm-badge-boost', badgeBoost.toFixed(3));
+    };
+    syncZoomScale();
+    map.on('zoom', syncZoomScale);
+
     const handleStyleReady = () => {
       applyLabelVisibility(map);
       if (ensureCustomLayers(map)) {
@@ -1541,7 +1579,7 @@ export function TransportMap({
   };
 
   return (
-    <div className="map-stage">
+    <div ref={stageRef} className="map-stage">
       <div
         ref={containerRef}
         className={`map-canvas ${mapReady ? 'is-ready' : ''}`}

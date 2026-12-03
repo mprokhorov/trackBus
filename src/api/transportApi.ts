@@ -610,6 +610,9 @@ export function resolveDirectionFromRouteStops(
   stopsData: ApiRouteStops,
   hint?: { stopId?: string; finishStopName?: string; upstreamDirection?: boolean }
 ): RouteDirection {
+  if (stopsData.StopsA.length > 0 && stopsData.StopsB.length === 0) return 'A';
+  if (stopsData.StopsB.length > 0 && stopsData.StopsA.length === 0) return 'B';
+
   if (hint?.finishStopName) {
     const target = hint.finishStopName.trim().toLowerCase();
     const lastA = stopsData.StopsA[stopsData.StopsA.length - 1]?.StopName.trim().toLowerCase();

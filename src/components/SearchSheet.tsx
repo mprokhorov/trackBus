@@ -28,6 +28,7 @@ import {
   searchStopsAndPlaces,
 } from '../api/transportApi';
 import { getSelectedSettlements } from '../data/settlements';
+import { MINSK_METRO_LINES } from '../data/minskMetro';
 import { loadCachedCatalog, saveCachedCatalog } from '../utils/storage';
 
 interface SearchSheetProps {
@@ -67,6 +68,13 @@ export function SearchSheet({
   const settlements = useMemo(
     () => getSelectedSettlements(settings.selectedSettlementIds),
     [settings.selectedSettlementIds]
+  );
+
+  const hasMinskSelected = useMemo(
+    () =>
+      settings.selectedSettlementIds.includes('minsk') ||
+      catalog.some((r) => r.type === 4),
+    [settings.selectedSettlementIds, catalog]
   );
 
   const favStopIds = useMemo(
@@ -145,12 +153,36 @@ export function SearchSheet({
     };
   }, [query, settlements]);
 
-  const matchingRoutes = useMemo(() => {
+  // Official Minsk Metro lines (3 named non-circular lines with 2 directions each; never numbered 1..6)
+  const matchingMetroLines = useMemo(() => {
+    if (!hasMinskSelected) return [];
+    const enabledSet = new Set(settings.enabledTypes);
+    if (typeFilter !== 'all' && typeFilter !== 4) return [];
+    if (typeFilter === 'all' && !enabledSet.has(4)) return [];
+
+    const q = query.trim().toLowerCase();
+    if (!q) return MINSK_METRO_LINES;
+
+    return MINSK_METRO_LINES.filter((line) => {
+      if ('метро'.includes(q) && q.length >= 2) return true;
+      if (line.lineName.toLowerCase().includes(q)) return true;
+      return line.directions.some(
+        (d) =>
+          d.startStopName.toLowerCase().includes(q) ||
+          d.finishStopName.toLowerCase().includes(q)
+      );
+    });
+  }, [hasMinskSelected, query, typeFilter, settings.enabledTypes]);
+
+  // Surface transport routes (exclude raw metro 1..6 entries handled above as 3 named lines)
+  const matchingSurfaceRoutes = useMemo(() => {
+    if (typeFilter === 4) return [];
     const q = query.trim().toLowerCase();
     const enabledSet = new Set(settings.enabledTypes);
 
     return catalog
       .filter((r) => {
+        if (r.type === 4) return false;
         if (typeFilter !== 'all' && r.type !== typeFilter) return false;
         if (typeFilter === 'all' && !enabledSet.has(r.type)) return false;
         if (!q) return true;
@@ -171,6 +203,10 @@ export function SearchSheet({
       .slice(0, 40);
   }, [catalog, query, typeFilter, settings.enabledTypes]);
 
+  const totalMatches = matchingMetroLines.length + matchingSurfaceRoutes.length;
+  const catalogDisplayCount =
+    catalog.filter((r) => r.type !== 4).length + (hasMinskSelected ? MINSK_METRO_LINES.length : 0);
+
   return (
     <section
       className={`sheet sheet-tall ${closing ? 'is-closing' : ''}`}
@@ -188,7 +224,7 @@ export function SearchSheet({
             ref={inputRef}
             type="search"
             className="search-input"
-            placeholder="Номер маршрута (113с, 22) или остановка..."
+            placeholder="Номер маршрута (113с, 22), ветка метро или остановка..."
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             autoComplete="off"
@@ -234,7 +270,7 @@ export function SearchSheet({
           title="Обновить каталог маршрутов выбранных регионов"
         >
           <IconRefresh size={13} className={loadingCatalog ? 'spin-icon' : ''} />
-          <span className="mono-num">{catalog.length} маршр.</span>
+          <span className="mono-num">{catalogDisplayCount} маршр.</span>
         </button>
       </div>
 
@@ -269,95 +305,169 @@ export function SearchSheet({
       </div>
 
       <AnimatedSheetBody minHeight={240} resetScrollKey={typeFilter}>
-        {/* Matching Routes */}
-        <div className="search-section">
-          <div className="section-label">
-            Маршруты {loadingCatalog ? '' : `(${matchingRoutes.length})`}
-          </div>
-
-          {loadingCatalog && catalog.length === 0 && (
-            <div className="skeleton-stack" aria-label="Загрузка каталога маршрутов">
-              {Array.from({ length: 4 }).map((_, idx) => (
-                <div key={idx} className="skeleton-route-card">
-                  <div className="skeleton-route-head">
-                    <span className="skeleton-pill" />
-                    <span className="skeleton-bar short" style={{ width: '28%' }} />
-                  </div>
-                  <span className="skeleton-bar" style={{ width: '92%' }} />
-                  <span className="skeleton-bar" style={{ width: '84%' }} />
-                </div>
-              ))}
-            </div>
-          )}
-
-          {!loadingCatalog && matchingRoutes.length === 0 && (
-            <div className="empty-inline">Маршруты по запросу не найдены</div>
-          )}
-
-          {matchingRoutes.map((r) => {
-            const meta = TRANSPORT_META[r.type] ?? TRANSPORT_META[0];
-            const isFavA = favRouteKeys.has(makeFavoriteRouteKey(r.routeId, 'A'));
-            const isFavB = favRouteKeys.has(makeFavoriteRouteKey(r.routeId, 'B'));
-
-            return (
-              <div key={r.routeId} className="search-route-card">
+        {/* Minsk Metro Lines (3 named lines with official colors) */}
+        {matchingMetroLines.length > 0 && (
+          <div className="search-section">
+            <div className="section-label">Линии метро</div>
+            {matchingMetroLines.map((line) => (
+              <div key={line.lineId} className="search-route-card">
                 <div className="search-route-head">
                   <span
-                    className="route-pill"
-                    style={{ backgroundColor: meta.classicColor }}
+                    className="route-pill is-metro-pill"
+                    style={{ backgroundColor: line.color }}
                   >
-                    {r.number}
+                    М
                   </span>
-                  <span className="search-route-type">{meta.label}</span>
+                  <span
+                    className="search-metro-title"
+                    style={{ color: line.color }}
+                  >
+                    {line.lineName}
+                  </span>
                 </div>
 
                 <div className="search-route-dirs">
-                  <button
-                    type="button"
-                    className="dir-pick-btn"
-                    onClick={() =>
-                      onSelectRoute({
-                        routeId: r.routeId,
-                        direction: 'A',
-                        number: r.number,
-                        type: r.type,
-                        startStopName: r.startStopName,
-                        finishStopName: r.finishStopName,
-                      })
-                    }
-                  >
-                    <span className="dir-tag mono-num">A</span>
-                    <span className="dir-label">
-                      {r.startStopName} → {r.finishStopName}
-                    </span>
-                    {isFavA && <IconStar size={14} className="star-inline" filled />}
-                  </button>
-
-                  <button
-                    type="button"
-                    className="dir-pick-btn"
-                    onClick={() =>
-                      onSelectRoute({
-                        routeId: r.routeId,
-                        direction: 'B',
-                        number: r.number,
-                        type: r.type,
-                        startStopName: r.finishStopName,
-                        finishStopName: r.startStopName,
-                      })
-                    }
-                  >
-                    <span className="dir-tag mono-num">B</span>
-                    <span className="dir-label">
-                      {r.finishStopName} → {r.startStopName}
-                    </span>
-                    {isFavB && <IconStar size={14} className="star-inline" filled />}
-                  </button>
+                  {line.directions.map((dir) => {
+                    const isFav = favRouteKeys.has(makeFavoriteRouteKey(dir.routeId, 'A'));
+                    return (
+                      <button
+                        key={dir.routeId}
+                        type="button"
+                        className="dir-pick-btn"
+                        onClick={() =>
+                          onSelectRoute({
+                            routeId: dir.routeId,
+                            direction: 'A',
+                            number: line.shortName,
+                            type: 4,
+                            startStopName: dir.startStopName,
+                            finishStopName: dir.finishStopName,
+                          })
+                        }
+                      >
+                        <span
+                          className="dir-dot"
+                          style={{ backgroundColor: line.color }}
+                          aria-hidden="true"
+                        />
+                        <span className="dir-label">
+                          <span>{dir.startStopName}</span>
+                          <span className="route-dir-arrow" aria-hidden="true">→</span>
+                          <span>{dir.finishStopName}</span>
+                        </span>
+                        {isFav && <IconStar size={14} className="star-inline" filled />}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
-            );
-          })}
-        </div>
+            ))}
+          </div>
+        )}
+
+        {/* Matching Surface Routes */}
+        {typeFilter !== 4 && (
+          <div className="search-section">
+            <div className="section-label">
+              Маршруты {loadingCatalog ? '' : `(${matchingSurfaceRoutes.length})`}
+            </div>
+
+            {loadingCatalog && catalog.length === 0 && (
+              <div className="skeleton-stack" aria-label="Загрузка каталога маршрутов">
+                {Array.from({ length: 4 }).map((_, idx) => (
+                  <div key={idx} className="skeleton-route-card">
+                    <div className="skeleton-route-head">
+                      <span className="skeleton-pill" />
+                      <span className="skeleton-bar short" style={{ width: '28%' }} />
+                    </div>
+                    <span className="skeleton-bar" style={{ width: '92%' }} />
+                    <span className="skeleton-bar" style={{ width: '84%' }} />
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {!loadingCatalog && totalMatches === 0 && (
+              <div className="empty-inline">Маршруты по запросу не найдены</div>
+            )}
+
+            {matchingSurfaceRoutes.map((r) => {
+              const meta = TRANSPORT_META[r.type] ?? TRANSPORT_META[0];
+              const isFavA = favRouteKeys.has(makeFavoriteRouteKey(r.routeId, 'A'));
+              const isFavB = favRouteKeys.has(makeFavoriteRouteKey(r.routeId, 'B'));
+
+              return (
+                <div key={r.routeId} className="search-route-card">
+                  <div className="search-route-head">
+                    <span
+                      className="route-pill"
+                      style={{ backgroundColor: meta.classicColor }}
+                    >
+                      {r.number}
+                    </span>
+                    <span className="search-route-type">{meta.label}</span>
+                  </div>
+
+                  <div className="search-route-dirs">
+                    <button
+                      type="button"
+                      className="dir-pick-btn"
+                      onClick={() =>
+                        onSelectRoute({
+                          routeId: r.routeId,
+                          direction: 'A',
+                          number: r.number,
+                          type: r.type,
+                          startStopName: r.startStopName,
+                          finishStopName: r.finishStopName,
+                        })
+                      }
+                    >
+                      <span
+                        className="dir-dot"
+                        style={{ backgroundColor: meta.classicColor }}
+                        aria-hidden="true"
+                      />
+                      <span className="dir-label">
+                        <span>{r.startStopName}</span>
+                        <span className="route-dir-arrow" aria-hidden="true">→</span>
+                        <span>{r.finishStopName}</span>
+                      </span>
+                      {isFavA && <IconStar size={14} className="star-inline" filled />}
+                    </button>
+
+                    <button
+                      type="button"
+                      className="dir-pick-btn"
+                      onClick={() =>
+                        onSelectRoute({
+                          routeId: r.routeId,
+                          direction: 'B',
+                          number: r.number,
+                          type: r.type,
+                          startStopName: r.finishStopName,
+                          finishStopName: r.startStopName,
+                        })
+                      }
+                    >
+                      <span
+                        className="dir-dot"
+                        style={{ backgroundColor: meta.classicColor }}
+                        aria-hidden="true"
+                      />
+                      <span className="dir-label">
+                        <span>{r.finishStopName}</span>
+                        <span className="route-dir-arrow" aria-hidden="true">→</span>
+                        <span>{r.startStopName}</span>
+                      </span>
+                      {isFavB && <IconStar size={14} className="star-inline" filled />}
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
 
         {/* Matching Stops */}
         {query.trim().length >= 2 && (

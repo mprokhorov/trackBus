@@ -12,7 +12,11 @@ import { TRANSPORT_META } from '../types/transport';
  *
  * All top-down figures point NORTH (0 deg) so rotating by vehicle.Bearing aligns them with travel direction.
  */
-export function getVehicleFigureSvg(type: TransportType, scale = 1): string {
+export function getVehicleFigureSvg(
+  type: TransportType,
+  scale = 1,
+  metroColor = '#167ABC'
+): string {
   switch (type) {
     case 0: {
       // Minsk Yellow MAZ-203 Bus (12.0 m x 2.55 m -> body 48 x 20)
@@ -149,10 +153,10 @@ export function getVehicleFigureSvg(type: TransportType, scale = 1): string {
     }
 
     default: {
-      // Metro emblem (blue)
-      const size = Math.round(26 * scale);
+      // Metro emblem in the active line's official color
+      const size = Math.round(28 * scale);
       return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 26 26">
-        <circle cx="13" cy="13" r="11" fill="#1D5FD6" stroke="#FFFFFF" stroke-width="2"/>
+        <circle cx="13" cy="13" r="11" fill="${metroColor}" stroke="#FFFFFF" stroke-width="2"/>
         <path d="M7.5 18.5 V8.5 L13 14.5 L18.5 8.5 V18.5" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
       </svg>`;
     }

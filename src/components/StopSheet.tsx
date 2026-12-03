@@ -36,6 +36,7 @@ import {
   motionEngine,
   reconcileScoreboardItem,
 } from '../utils/motionEngine';
+import { resolveMinskMetroLine } from '../data/minskMetro';
 
 interface StopSheetProps {
   stop: ApiStop;
@@ -479,6 +480,15 @@ export function StopSheet({
 
             {scoreboard.map((item) => {
               const meta = TRANSPORT_META[item.Type] ?? TRANSPORT_META[0];
+              const metroLine =
+                item.Type === 4
+                  ? resolveMinskMetroLine({
+                      routeId: item.RouteId,
+                      number: item.Number,
+                      finishStopName: item.EndStop,
+                    })
+                  : null;
+              const pillColor = metroLine ? metroLine.color : meta.classicColor;
               const veh1 =
                 item.IdVehicle1 && Number(item.IdVehicle1) > 0
                   ? item.IdVehicle1
@@ -492,7 +502,7 @@ export function StopSheet({
                 track: getCachedRouteTrack(String(item.RouteId)),
               });
 
-              const metaParts: string[] = [meta.label];
+              const metaParts: string[] = [metroLine ? metroLine.lineName : meta.label];
               if (rec.isLivePrimary && rec.distToStopM !== null) {
                 if (rec.stopsAway !== null && rec.stopsAway > 0) {
                   metaParts.push(`${rec.stopsAway} ост.`);
@@ -525,15 +535,23 @@ export function StopSheet({
                   }
                 >
                   <span
-                    className="route-pill"
-                    style={{ backgroundColor: meta.classicColor }}
+                    className={`route-pill ${metroLine ? 'is-metro-pill' : ''}`}
+                    style={{ backgroundColor: pillColor }}
                   >
-                    {item.Number}
+                    {metroLine ? 'М' : item.Number}
                   </span>
 
                   <div className="scoreboard-info">
                     <div className="scoreboard-dest">→ {item.EndStop}</div>
-                    <div className="scoreboard-meta">{metaParts.join(' · ')}</div>
+                    <div className="scoreboard-meta">
+                      {metroLine ? (
+                        <span className="metro-line-inline" style={{ color: metroLine.color }}>
+                          {metroLine.lineName}
+                        </span>
+                      ) : (
+                        metaParts.join(' · ')
+                      )}
+                    </div>
                   </div>
 
                   <div className="scoreboard-times">
@@ -584,6 +602,16 @@ export function StopSheet({
             )}
             {routes.map((r) => {
               const meta = TRANSPORT_META[r.Type] ?? TRANSPORT_META[0];
+              const metroLine =
+                r.Type === 4
+                  ? resolveMinskMetroLine({
+                      routeId: r.RouteId,
+                      number: r.Number,
+                      startStopName: r.StartStopName,
+                      finishStopName: r.FinishStopName,
+                    })
+                  : null;
+              const pillColor = metroLine ? metroLine.color : meta.classicColor;
               const keyA = makeFavoriteRouteKey(r.RouteId, 'A');
               const keyB = makeFavoriteRouteKey(r.RouteId, 'B');
               const isAnyDirFav = favRouteKeys.has(keyA) || favRouteKeys.has(keyB);
@@ -601,12 +629,17 @@ export function StopSheet({
                     }
                   >
                     <span
-                      className="route-pill"
-                      style={{ backgroundColor: meta.classicColor }}
+                      className={`route-pill ${metroLine ? 'is-metro-pill' : ''}`}
+                      style={{ backgroundColor: pillColor }}
                     >
-                      {r.Number}
+                      {metroLine ? 'М' : r.Number}
                     </span>
                     <div className="route-row-text">
+                      {metroLine && (
+                        <div className="metro-line-kicker" style={{ color: metroLine.color }}>
+                          {metroLine.lineName}
+                        </div>
+                      )}
                       <div className="route-row-title route-endpoints">
                         {r.StartStopName ? (
                           <>
@@ -641,20 +674,42 @@ export function StopSheet({
               <div className="route-chip-scroller">
                 {routes.map((r) => {
                   const meta = TRANSPORT_META[r.Type] ?? TRANSPORT_META[0];
+                  const metroLine =
+                    r.Type === 4
+                      ? resolveMinskMetroLine({
+                          routeId: r.RouteId,
+                          number: r.Number,
+                          startStopName: r.StartStopName,
+                          finishStopName: r.FinishStopName,
+                        })
+                      : null;
+                  const chipColor = metroLine ? metroLine.color : meta.classicColor;
                   const active = selectedScheduleRouteId === r.RouteId;
                   return (
                     <button
                       key={r.RouteId}
                       type="button"
-                      className={`schedule-route-chip mono-num ${active ? 'is-active' : ''}`}
+                      className={`schedule-route-chip ${metroLine ? '' : 'mono-num'} ${active ? 'is-active' : ''}`}
                       style={
                         active
-                          ? { backgroundColor: meta.classicColor, borderColor: meta.classicColor, color: '#fff' }
+                          ? { backgroundColor: chipColor, borderColor: chipColor, color: '#fff' }
+                          : metroLine
+                          ? { borderColor: `${chipColor}66` }
                           : undefined
                       }
                       onClick={() => setSelectedScheduleRouteId(r.RouteId)}
                     >
-                      {r.Number}
+                      {metroLine ? (
+                        <span className="metro-chip-inner">
+                          <span
+                            className="metro-chip-dot"
+                            style={{ backgroundColor: active ? '#fff' : chipColor }}
+                          />
+                          <span>→ {r.FinishStopName || metroLine.shortName}</span>
+                        </span>
+                      ) : (
+                        r.Number
+                      )}
                     </button>
                   );
                 })}

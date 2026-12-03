@@ -13,6 +13,7 @@ import type {
   SelectedRouteState,
 } from '../types/transport';
 import { TRANSPORT_META } from '../types/transport';
+import { resolveMinskMetroLine } from '../data/minskMetro';
 
 interface FavoritesSheetProps {
   favoriteStops: FavoriteStop[];
@@ -128,11 +129,24 @@ export function FavoritesSheet({
           <div className="fav-section">
             <div className="section-label">
               <IconRoute size={13} />
-              <span>Маршруты по направлениям ({favoriteRoutes.length})</span>
+              <span>Маршруты ({favoriteRoutes.length})</span>
             </div>
 
             {favoriteRoutes.map((r) => {
               const meta = TRANSPORT_META[r.type] ?? TRANSPORT_META[0];
+              const metroLine =
+                r.type === 4
+                  ? resolveMinskMetroLine({
+                      routeId: r.routeId,
+                      number: r.number,
+                      startStopName: r.startStopName,
+                      finishStopName: r.finishStopName,
+                    })
+                  : null;
+              const pillColor = metroLine ? metroLine.color : meta.classicColor;
+              const startName = r.startStopName || metroLine?.startStopName || '';
+              const finishName = r.finishStopName || metroLine?.finishStopName || '';
+
               return (
                 <div key={r.key} className="fav-card">
                   <button
@@ -144,23 +158,33 @@ export function FavoritesSheet({
                         direction: r.direction,
                         number: r.number,
                         type: r.type,
-                        startStopName: r.startStopName,
-                        finishStopName: r.finishStopName,
+                        startStopName: startName,
+                        finishStopName: finishName,
                       })
                     }
                   >
                     <span
-                      className="route-pill"
-                      style={{ backgroundColor: meta.classicColor }}
+                      className={`route-pill ${metroLine ? 'is-metro-pill' : ''}`}
+                      style={{ backgroundColor: pillColor }}
                     >
-                      {r.number}
+                      {metroLine ? 'М' : r.number}
                     </span>
                     <div className="fav-card-text">
-                      <div className="fav-card-title">
-                        → {r.finishStopName || `Направление ${r.direction}`}
-                      </div>
-                      <div className="fav-card-sub">
-                        {meta.label} · от {r.startStopName || 'начальной'} · Напр. {r.direction}
+                      {metroLine && (
+                        <div className="metro-line-kicker" style={{ color: metroLine.color }}>
+                          {metroLine.lineName}
+                        </div>
+                      )}
+                      <div className="fav-card-title route-endpoints">
+                        {startName && finishName ? (
+                          <>
+                            <span>{startName}</span>
+                            <span className="route-dir-arrow" aria-hidden="true">→</span>
+                            <span>{finishName}</span>
+                          </>
+                        ) : (
+                          <span>{finishName || startName}</span>
+                        )}
                       </div>
                     </div>
                   </button>

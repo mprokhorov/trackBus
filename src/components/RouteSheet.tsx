@@ -19,6 +19,7 @@ import type {
 } from '../types/transport';
 import { TRANSPORT_META, makeFavoriteRouteKey } from '../types/transport';
 import { getRouteStops } from '../api/transportApi';
+import { resolveMinskMetroLine } from '../data/minskMetro';
 import { getVehicleFigureSvg } from '../utils/vehicleSvg';
 import { motionEngine } from '../utils/motionEngine';
 
@@ -79,31 +80,55 @@ export function RouteSheet({
   }, [route.routeId]);
 
   const meta = TRANSPORT_META[route.type] ?? TRANSPORT_META[0];
+  const metroLine =
+    route.type === 4
+      ? resolveMinskMetroLine({
+          routeId: route.routeId,
+          number: route.number,
+          startStopName: route.startStopName,
+          finishStopName: route.finishStopName,
+        })
+      : null;
+  const accentColor = metroLine ? metroLine.color : meta.classicColor;
+
+  const effectiveDir: RouteDirection =
+    routeStops && routeStops.StopsB.length === 0 && routeStops.StopsA.length > 0
+      ? 'A'
+      : route.direction;
+
   const stopsList =
     routeStops === null
       ? []
-      : route.direction === 'A'
+      : effectiveDir === 'A'
       ? routeStops.StopsA
       : routeStops.StopsB;
 
   const otherStopsList =
     routeStops === null
       ? []
-      : route.direction === 'A'
+      : effectiveDir === 'A'
       ? routeStops.StopsB
       : routeStops.StopsA;
 
   const startStopName =
-    stopsList[0]?.StopName || route.startStopName || 'Начальная';
+    stopsList[0]?.StopName ||
+    route.startStopName ||
+    metroLine?.startStopName ||
+    'Начальная';
   const finishStopName =
-    stopsList[stopsList.length - 1]?.StopName || route.finishStopName || 'Конечная';
+    stopsList[stopsList.length - 1]?.StopName ||
+    route.finishStopName ||
+    metroLine?.finishStopName ||
+    'Конечная';
 
-  const favKey = makeFavoriteRouteKey(route.routeId, route.direction);
+  const favKey = makeFavoriteRouteKey(route.routeId, effectiveDir);
   const isFavThisDir = favoriteRoutes.some((f) => f.key === favKey);
-  const otherDir: RouteDirection = route.direction === 'A' ? 'B' : 'A';
-  const isFavOtherDir = favoriteRoutes.some(
-    (f) => f.key === makeFavoriteRouteKey(route.routeId, otherDir)
-  );
+  const otherDir: RouteDirection = effectiveDir === 'A' ? 'B' : 'A';
+  const isFavOtherDir = metroLine
+    ? favoriteRoutes.some((f) => f.routeId === metroLine.oppositeRouteId)
+    : favoriteRoutes.some(
+        (f) => f.key === makeFavoriteRouteKey(route.routeId, otherDir)
+      );
 
   // Read freshest live telemetry for the active vehicle from motionEngine
   const liveRec = activeVehicle ? motionEngine.getRecord(String(activeVehicle.VehicleId)) : undefined;
@@ -123,6 +148,17 @@ export function RouteSheet({
 
   const handleFlip = () => {
     setFlipCount((c) => c + 1);
+    if (metroLine) {
+      onSwitchDirection({
+        ...route,
+        routeId: metroLine.oppositeRouteId,
+        direction: 'A',
+        startStopName: metroLine.oppositeStartStopName,
+        finishStopName: metroLine.oppositeFinishStopName,
+      });
+      return;
+    }
+
     const nextStart = otherStopsList[0]?.StopName || finishStopName;
     const nextFinish =
       otherStopsList[otherStopsList.length - 1]?.StopName || startStopName;
@@ -138,8 +174,8 @@ export function RouteSheet({
     onToggleFavoriteRoute({
       key: favKey,
       routeId: route.routeId,
-      direction: route.direction,
-      number: route.number,
+      direction: effectiveDir,
+      number: metroLine ? metroLine.shortName : route.number,
       type: route.type,
       startStopName,
       finishStopName,
@@ -157,26 +193,47 @@ export function RouteSheet({
 
         <header className="sheet-header">
           <div className="route-sheet-badge-wrap">
-            <span
-              className="route-pill route-pill-lg"
-              style={{ backgroundColor: meta.classicColor }}
-            >
-              {route.number}
-            </span>
-            <div
-              className="route-mini-figure"
-              dangerouslySetInnerHTML={{
-                __html: getVehicleFigureSvg(route.type, 0.56),
-              }}
-            />
+            {metroLine ? (
+              <span
+                className="route-pill route-pill-lg is-metro-pill"
+                style={{ backgroundColor: accentColor }}
+                aria-label={metroLine.lineName}
+              >
+                М
+              </span>
+            ) : (
+              <>
+                <span
+                  className="route-pill route-pill-lg"
+                  style={{ backgroundColor: accentColor }}
+                >
+                  {route.number}
+                </span>
+                <div
+                  className="route-mini-figure"
+                  dangerouslySetInnerHTML={{
+                    __html: getVehicleFigureSvg(route.type, 0.56, accentColor),
+                  }}
+                />
+              </>
+            )}
           </div>
 
-          <div key={`head-${route.direction}`} className="sheet-title-block panel-fade">
-            <div className="sheet-kicker">
-              {meta.label} · Направление {route.direction}
+          <div
+            key={`head-${route.routeId}-${effectiveDir}`}
+            className="sheet-title-block panel-fade"
+          >
+            <div
+              className="sheet-kicker"
+              style={metroLine ? { color: accentColor } : undefined}
+            >
+              {metroLine ? metroLine.lineName : meta.label}
             </div>
-            <h2 className="sheet-title">{finishStopName}</h2>
-            <p className="sheet-subtitle">от «{startStopName}»</p>
+            <h2 className="sheet-title route-heading-endpoints">
+              <span>{startStopName}</span>
+              <span className="route-dir-arrow" aria-hidden="true">→</span>
+              <span>{finishStopName}</span>
+            </h2>
           </div>
 
           <div className="sheet-header-actions">
@@ -192,7 +249,7 @@ export function RouteSheet({
         </header>
       </div>
 
-      {/* Directional action bar: favorite per direction, flip direction, or open full route map */}
+      {/* Action bar: favorite this direction, fit full route on map, or flip direction */}
       <div className="route-action-bar">
         <button
           type="button"
@@ -229,36 +286,38 @@ export function RouteSheet({
         </button>
       </div>
 
-      {/* Live status & selected vehicle telemetry */}
-      <div className="route-live-strip">
-        <span className="live-count-pill">
-          <span className="live-pulse" />
-          На линии в этом направлении: <strong className="mono-num">{liveVehiclesCount}</strong>
-        </span>
+      {/* Live status & selected vehicle telemetry (hidden for metro which uses timetable only) */}
+      {!metroLine && (
+        <div className="route-live-strip">
+          <span className="live-count-pill">
+            <span className="live-pulse" />
+            На линии: <strong className="mono-num">{liveVehiclesCount}</strong>
+          </span>
 
-        {activeVehicle && (
-          <div className="vehicle-telemetry-chips">
-            <span className="telemetry-chip mono-num">
-              <IconSpeed size={13} />
-              {liveSpeedKmh > 1 ? `${liveSpeedKmh} км/ч` : 'Стоит'}
-            </span>
-            <span className="telemetry-chip mono-num">
-              <IconCompass size={13} />
-              {liveBearing}°
-            </span>
-            {gpsAgeSec !== null && (
-              <span className="telemetry-chip mono-num" title="Время с последнего смещения по GPS">
-                GPS {gpsAgeSec < 60 ? `${gpsAgeSec}с` : '>1м'}
+          {activeVehicle && (
+            <div className="vehicle-telemetry-chips">
+              <span className="telemetry-chip mono-num">
+                <IconSpeed size={13} />
+                {liveSpeedKmh > 1 ? `${liveSpeedKmh} км/ч` : 'Стоит'}
               </span>
-            )}
-            {(activeVehicle.Equipment & 1) !== 0 && (
-              <span className="telemetry-chip">Низкопольный</span>
-            )}
-          </div>
-        )}
-      </div>
+              <span className="telemetry-chip mono-num">
+                <IconCompass size={13} />
+                {liveBearing}°
+              </span>
+              {gpsAgeSec !== null && (
+                <span className="telemetry-chip mono-num" title="Время с последнего смещения по GPS">
+                  GPS {gpsAgeSec < 60 ? `${gpsAgeSec}с` : '>1м'}
+                </span>
+              )}
+              {(activeVehicle.Equipment & 1) !== 0 && (
+                <span className="telemetry-chip">Низкопольный</span>
+              )}
+            </div>
+          )}
+        </div>
+      )}
 
-      <AnimatedSheetBody minHeight={180} resetScrollKey={route.direction}>
+      <AnimatedSheetBody minHeight={180} resetScrollKey={`${route.routeId}-${effectiveDir}`}>
         {loading && (
           <div className="skeleton-timeline panel-fade" aria-label="Загрузка списка остановок">
             {Array.from({ length: 6 }).map((_, idx) => (
@@ -278,7 +337,7 @@ export function RouteSheet({
         )}
 
         {!loading && stopsList.length > 0 && (
-          <ol key={`stops-${route.direction}`} className="route-stops-timeline panel-fade">
+          <ol key={`stops-${route.routeId}-${effectiveDir}`} className="route-stops-timeline panel-fade">
             {stopsList.map((st, idx) => {
               const isFirst = idx === 0;
               const isLast = idx === stopsList.length - 1;
@@ -291,7 +350,7 @@ export function RouteSheet({
                   >
                     <span
                       className={`timeline-dot ${isFirst || isLast ? 'is-terminal' : ''}`}
-                      style={{ borderColor: meta.classicColor }}
+                      style={{ borderColor: accentColor }}
                     />
                     <div className="timeline-content">
                       <span className="timeline-name">{st.StopName}</span>

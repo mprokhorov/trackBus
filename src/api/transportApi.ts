@@ -17,7 +17,8 @@ import type {
 } from '../types/transport';
 import { getCombinedSearchCircle, isPointInSettlements } from '../data/settlements';
 
-const API_BASE = '/api';
+const DIRECT_API_BASE = 'https://transport-by.app/api';
+const PROXY_API_BASE = '/api';
 
 // In-memory caches for static/semi-static responses
 const routeTrackCache = new Map<string, ApiRouteTrack>();
@@ -74,20 +75,44 @@ async function postRaw(
   body: Record<string, unknown>,
   signal?: AbortSignal
 ): Promise<string> {
-  const res = await fetch(`${API_BASE}/${method}`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Accept: 'application/json, text/plain, */*',
-      'Accept-Language': 'ru-RU,ru;q=0.9',
-    },
-    body: JSON.stringify(body),
-    signal,
-  });
-  if (!res.ok) {
-    throw new Error(`API ${method} failed (${res.status})`);
+  const payload = JSON.stringify(body);
+
+  // Direct browser request first: transport-by.app sets Access-Control-Allow-Origin: *
+  // and accepts text/plain JSON (simple CORS request, zero preflight), while its nginx
+  // drops server-side Cloudflare Worker requests (resulting in HTTP 520).
+  try {
+    const directRes = await fetch(`${DIRECT_API_BASE}/${method}`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'text/plain;charset=UTF-8',
+      },
+      body: payload,
+      signal,
+    });
+    if (!directRes.ok) {
+      throw new Error(`API ${method} failed (${directRes.status})`);
+    }
+    return directRes.text();
+  } catch (err) {
+    if ((err as Error).name === 'AbortError') throw err;
+    // If direct fetch failed due to network/CORS (TypeError), fall back to local /api proxy
+    if (err instanceof TypeError) {
+      const proxyRes = await fetch(`${PROXY_API_BASE}/${method}`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json, text/plain, */*',
+        },
+        body: payload,
+        signal,
+      });
+      if (!proxyRes.ok) {
+        throw new Error(`API ${method} failed (${proxyRes.status})`);
+      }
+      return proxyRes.text();
+    }
+    throw err;
   }
-  return res.text();
 }
 
 async function postJson<T>(

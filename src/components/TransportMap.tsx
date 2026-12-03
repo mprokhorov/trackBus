@@ -157,162 +157,246 @@ export function TransportMap({
   const pollAbortRef = useRef<AbortController | null>(null);
   const stopsAbortRef = useRef<AbortController | null>(null);
 
-  const ensureCustomLayers = useCallback((map: maplibregl.Map) => {
-    if (!map.isStyleLoaded()) return;
+  // Draw crisp retina stop icons directly onto canvas (works on both Scheme & Satellite with zero external glyphs)
+  const registerStopImages = useCallback((map: maplibregl.Map) => {
+    const makeBadge = (
+      size: number,
+      fill: string,
+      drawGlyph: (ctx: CanvasRenderingContext2D, c: number) => void
+    ) => {
+      const canvas = document.createElement('canvas');
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return null;
+      const c = size / 2;
+      const r = size / 2 - 4;
 
-    const addSourceIfMissing = (id: string) => {
-      if (!map.getSource(id)) {
-        map.addSource(id, { type: 'geojson', data: EMPTY_FC });
-      }
+      // Subtle dark outer hairline for high contrast on white roads & green satellite
+      ctx.beginPath();
+      ctx.arc(c, c, r + 1.5, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(23, 23, 21, 0.45)';
+      ctx.fill();
+
+      // White ring
+      ctx.beginPath();
+      ctx.arc(c, c, r, 0, Math.PI * 2);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fill();
+
+      // Colored core
+      ctx.beginPath();
+      ctx.arc(c, c, r - 3.5, 0, Math.PI * 2);
+      ctx.fillStyle = fill;
+      ctx.fill();
+
+      drawGlyph(ctx, c);
+      return ctx.getImageData(0, 0, size, size);
     };
 
-    addSourceIfMissing('fav-routes-src');
-    addSourceIfMissing('selected-route-src');
-    addSourceIfMissing('selected-route-stops-src');
-    addSourceIfMissing('regular-stops-src');
-    addSourceIfMissing('fav-stops-src');
-
-    // 1. Favorite routes track lines
-    if (!map.getLayer('fav-routes-casing')) {
-      map.addLayer({
-        id: 'fav-routes-casing',
-        type: 'line',
-        source: 'fav-routes-src',
-        layout: { 'line-join': 'round', 'line-cap': 'round' },
-        paint: {
-          'line-color': '#FFFFFF',
-          'line-width': ['interpolate', ['linear'], ['zoom'], 11, 5, 16, 8],
-          'line-opacity': 0.65,
-        },
+    if (!map.hasImage('regular-stop-pin')) {
+      const img = makeBadge(44, '#1D4ED8', (ctx, c) => {
+        // Minimal crisp white bus-front glyph inside the stop badge
+        const x = c - 7;
+        const y = c - 7.5;
+        const w = 14;
+        const h = 12.5;
+        const rad = 2.5;
+        ctx.fillStyle = '#FFFFFF';
+        ctx.beginPath();
+        ctx.moveTo(x + rad, y);
+        ctx.lineTo(x + w - rad, y);
+        ctx.quadraticCurveTo(x + w, y, x + w, y + rad);
+        ctx.lineTo(x + w, y + h - rad);
+        ctx.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+        ctx.lineTo(x + rad, y + h);
+        ctx.quadraticCurveTo(x, y + h, x, y + h - rad);
+        ctx.lineTo(x, y + rad);
+        ctx.quadraticCurveTo(x, y, x + rad, y);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#1D4ED8';
+        ctx.fillRect(c - 5, c - 5.5, 10, 4.8);
+        ctx.fillRect(c - 4.8, c + 1.2, 2.2, 2);
+        ctx.fillRect(c + 2.6, c + 1.2, 2.2, 2);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(c - 5.2, c + 5, 2.6, 2.4);
+        ctx.fillRect(c + 2.6, c + 5, 2.6, 2.4);
       });
-    }
-    if (!map.getLayer('fav-routes-line')) {
-      map.addLayer({
-        id: 'fav-routes-line',
-        type: 'line',
-        source: 'fav-routes-src',
-        layout: { 'line-join': 'round', 'line-cap': 'round' },
-        paint: {
-          'line-color': ['get', 'color'],
-          'line-width': ['interpolate', ['linear'], ['zoom'], 11, 2.8, 16, 4.5],
-          'line-opacity': 0.85,
-        },
-      });
+      if (img) map.addImage('regular-stop-pin', img, { pixelRatio: 2 });
     }
 
-    // 2. Selected route highlighted track
-    if (!map.getLayer('selected-route-casing')) {
-      map.addLayer({
-        id: 'selected-route-casing',
-        type: 'line',
-        source: 'selected-route-src',
-        layout: { 'line-join': 'round', 'line-cap': 'round' },
-        paint: {
-          'line-color': '#FFFFFF',
-          'line-width': ['interpolate', ['linear'], ['zoom'], 10, 7, 16, 11],
-          'line-opacity': 0.92,
-        },
+    if (!map.hasImage('fav-stop-pin')) {
+      const img = makeBadge(52, '#D97706', (ctx, c) => {
+        // Crisp white 5-point star
+        ctx.fillStyle = '#FFFFFF';
+        ctx.beginPath();
+        for (let i = 0; i < 10; i++) {
+          const rad = (i * Math.PI) / 5 - Math.PI / 2;
+          const dist = i % 2 === 0 ? 10 : 4.4;
+          const x = c + Math.cos(rad) * dist;
+          const y = c + Math.sin(rad) * dist;
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.closePath();
+        ctx.fill();
       });
-    }
-    if (!map.getLayer('selected-route-line')) {
-      map.addLayer({
-        id: 'selected-route-line',
-        type: 'line',
-        source: 'selected-route-src',
-        layout: { 'line-join': 'round', 'line-cap': 'round' },
-        paint: {
-          'line-color': ['get', 'color'],
-          'line-width': ['interpolate', ['linear'], ['zoom'], 10, 4, 16, 6.5],
-          'line-opacity': 1,
-        },
-      });
-    }
-
-    // 3. Regular stops (shown at zoom >= lod.regularStopsZoom)
-    if (!map.getLayer('regular-stops-circle')) {
-      map.addLayer({
-        id: 'regular-stops-circle',
-        type: 'circle',
-        source: 'regular-stops-src',
-        paint: {
-          'circle-radius': ['interpolate', ['linear'], ['zoom'], 13.5, 4.5, 16, 7],
-          'circle-color': '#2563EB',
-          'circle-stroke-color': '#FFFFFF',
-          'circle-stroke-width': 2,
-        },
-      });
-    }
-
-    // 4. Stops along selected route
-    if (!map.getLayer('selected-route-stops-circle')) {
-      map.addLayer({
-        id: 'selected-route-stops-circle',
-        type: 'circle',
-        source: 'selected-route-stops-src',
-        paint: {
-          'circle-radius': ['interpolate', ['linear'], ['zoom'], 11, 4.5, 16, 7.5],
-          'circle-color': '#FFFFFF',
-          'circle-stroke-color': ['get', 'color'],
-          'circle-stroke-width': 2.6,
-        },
-      });
-    }
-
-    // 5. Favorite stops (always visible, even at far zoom!)
-    if (!map.getLayer('fav-stops-halo')) {
-      map.addLayer({
-        id: 'fav-stops-halo',
-        type: 'circle',
-        source: 'fav-stops-src',
-        paint: {
-          'circle-radius': ['interpolate', ['linear'], ['zoom'], 8, 10, 14, 14],
-          'circle-color': '#F59E0B',
-          'circle-opacity': 0.28,
-        },
-      });
-    }
-    if (!map.getLayer('fav-stops-circle')) {
-      map.addLayer({
-        id: 'fav-stops-circle',
-        type: 'circle',
-        source: 'fav-stops-src',
-        paint: {
-          'circle-radius': ['interpolate', ['linear'], ['zoom'], 8, 6.5, 14, 9],
-          'circle-color': '#F59E0B',
-          'circle-stroke-color': '#FFFFFF',
-          'circle-stroke-width': 2.5,
-        },
-      });
-    }
-
-    // Add stop name labels ONLY when style has glyphs (vector scheme).
-    // Satellite raster styles don't specify a glyph server so text-field would fail if added blindly.
-    const styleObj = map.getStyle();
-    if (styleObj?.glyphs && !map.getLayer('fav-stops-label')) {
-      map.addLayer({
-        id: 'fav-stops-label',
-        type: 'symbol',
-        source: 'fav-stops-src',
-        layout: {
-          'text-field': ['concat', '★ ', ['get', 'stopName']],
-          'text-size': 12,
-          'text-offset': [0, 1.35],
-          'text-anchor': 'top',
-          'text-max-width': 12,
-        },
-        paint: {
-          'text-color': '#92400E',
-          'text-halo-color': '#FFFFFF',
-          'text-halo-width': 2,
-        },
-      });
+      if (img) map.addImage('fav-stop-pin', img, { pixelRatio: 2 });
     }
   }, []);
+
+  const ensureCustomLayers = useCallback(
+    (map: maplibregl.Map): boolean => {
+      // Do NOT gate on map.isStyleLoaded() here: during style.load, raster tiles are
+      // still downloading so isStyleLoaded() is false even though the style accepts layers!
+      if (!map.getStyle()) return false;
+
+      try {
+        registerStopImages(map);
+
+        const addSourceIfMissing = (id: string) => {
+          if (!map.getSource(id)) {
+            map.addSource(id, { type: 'geojson', data: EMPTY_FC });
+          }
+        };
+
+        addSourceIfMissing('fav-routes-src');
+        addSourceIfMissing('selected-route-src');
+        addSourceIfMissing('selected-route-stops-src');
+        addSourceIfMissing('regular-stops-src');
+        addSourceIfMissing('fav-stops-src');
+
+        // 1. Favorite routes track lines
+        if (!map.getLayer('fav-routes-casing')) {
+          map.addLayer({
+            id: 'fav-routes-casing',
+            type: 'line',
+            source: 'fav-routes-src',
+            layout: { 'line-join': 'round', 'line-cap': 'round' },
+            paint: {
+              'line-color': '#FFFFFF',
+              'line-width': ['interpolate', ['linear'], ['zoom'], 11, 5, 16, 8],
+              'line-opacity': 0.72,
+            },
+          });
+        }
+        if (!map.getLayer('fav-routes-line')) {
+          map.addLayer({
+            id: 'fav-routes-line',
+            type: 'line',
+            source: 'fav-routes-src',
+            layout: { 'line-join': 'round', 'line-cap': 'round' },
+            paint: {
+              'line-color': ['get', 'color'],
+              'line-width': ['interpolate', ['linear'], ['zoom'], 11, 2.8, 16, 4.5],
+              'line-opacity': 0.88,
+            },
+          });
+        }
+
+        // 2. Selected route highlighted track
+        if (!map.getLayer('selected-route-casing')) {
+          map.addLayer({
+            id: 'selected-route-casing',
+            type: 'line',
+            source: 'selected-route-src',
+            layout: { 'line-join': 'round', 'line-cap': 'round' },
+            paint: {
+              'line-color': '#FFFFFF',
+              'line-width': ['interpolate', ['linear'], ['zoom'], 10, 7, 16, 11],
+              'line-opacity': 0.92,
+            },
+          });
+        }
+        if (!map.getLayer('selected-route-line')) {
+          map.addLayer({
+            id: 'selected-route-line',
+            type: 'line',
+            source: 'selected-route-src',
+            layout: { 'line-join': 'round', 'line-cap': 'round' },
+            paint: {
+              'line-color': ['get', 'color'],
+              'line-width': ['interpolate', ['linear'], ['zoom'], 10, 4, 16, 6.5],
+              'line-opacity': 1,
+            },
+          });
+        }
+
+        // 3. Regular stops (shown at zoom >= lod.regularStopsZoom)
+        if (!map.getLayer('regular-stops-circle')) {
+          map.addLayer({
+            id: 'regular-stops-circle',
+            type: 'symbol',
+            source: 'regular-stops-src',
+            layout: {
+              'icon-image': 'regular-stop-pin',
+              'icon-size': ['interpolate', ['linear'], ['zoom'], 13.5, 0.78, 16, 1.05],
+              'icon-allow-overlap': true,
+              'icon-ignore-placement': true,
+            },
+          });
+        }
+
+        // 4. Stops along selected route
+        if (!map.getLayer('selected-route-stops-circle')) {
+          map.addLayer({
+            id: 'selected-route-stops-circle',
+            type: 'circle',
+            source: 'selected-route-stops-src',
+            paint: {
+              'circle-radius': ['interpolate', ['linear'], ['zoom'], 11, 5, 16, 8],
+              'circle-color': '#FFFFFF',
+              'circle-stroke-color': ['get', 'color'],
+              'circle-stroke-width': 2.8,
+            },
+          });
+        }
+
+        // 5. Favorite stops (always visible, even at far zoom!)
+        if (!map.getLayer('fav-stops-halo')) {
+          map.addLayer({
+            id: 'fav-stops-halo',
+            type: 'circle',
+            source: 'fav-stops-src',
+            paint: {
+              'circle-radius': ['interpolate', ['linear'], ['zoom'], 8, 13, 14, 17],
+              'circle-color': '#F59E0B',
+              'circle-opacity': 0.25,
+            },
+          });
+        }
+        if (!map.getLayer('fav-stops-circle')) {
+          map.addLayer({
+            id: 'fav-stops-circle',
+            type: 'symbol',
+            source: 'fav-stops-src',
+            layout: {
+              'icon-image': 'fav-stop-pin',
+              'icon-size': ['interpolate', ['linear'], ['zoom'], 8, 0.82, 14, 1.05],
+              'icon-allow-overlap': true,
+              'icon-ignore-placement': true,
+            },
+          });
+        }
+
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    [registerStopImages]
+  );
 
   // Push current GeoJSON sources to MapLibre
   const syncGeoJsonSources = useCallback(() => {
     const map = mapRef.current;
-    if (!map || !styleReadyRef.current) return;
+    if (!map) return;
+    if (!map.getSource('regular-stops-src')) {
+      const ok = ensureCustomLayers(map);
+      if (!ok) return;
+      styleReadyRef.current = true;
+    }
 
     const currentZoom = map.getZoom();
     const s = settingsRef.current;
@@ -453,7 +537,7 @@ export function TransportMap({
         selStopsSrc.setData(EMPTY_FC);
       }
     }
-  }, []);
+  }, [ensureCustomLayers]);
 
   // Track in-flight background route-track fetches so regular buses snap to real roads
   const prefetchingRoutesRef = useRef<Set<string>>(new Set());
@@ -876,12 +960,18 @@ export function TransportMap({
     mapRef.current = map;
 
     const handleStyleReady = () => {
-      styleReadyRef.current = true;
-      ensureCustomLayers(map);
-      syncGeoJsonSources();
+      if (ensureCustomLayers(map)) {
+        styleReadyRef.current = true;
+        syncGeoJsonSources();
+      }
     };
 
     map.on('style.load', handleStyleReady);
+    map.on('styledata', () => {
+      if (!map.getSource('regular-stops-src')) {
+        handleStyleReady();
+      }
+    });
 
     map.on('load', () => {
       handleStyleReady();
@@ -892,11 +982,46 @@ export function TransportMap({
       pollVehicles();
     });
 
-    // Click handlers for WebGL stop layers
-    const handleStopLayerClick = (
-      e: maplibregl.MapMouseEvent & { features?: maplibregl.MapGeoJSONFeature[] }
-    ) => {
-      const f = e.features?.[0];
+    // Generous +-16px tap/click hit-box for effortless stop selection on mobile & desktop
+    const STOP_LAYERS = [
+      'fav-stops-circle',
+      'selected-route-stops-circle',
+      'regular-stops-circle',
+    ];
+
+    const queryNearbyStop = (point: maplibregl.Point, pad: number) => {
+      const activeLayers = STOP_LAYERS.filter((id) => Boolean(map.getLayer(id)));
+      if (activeLayers.length === 0) return null;
+      const bbox: [maplibregl.PointLike, maplibregl.PointLike] = [
+        [point.x - pad, point.y - pad],
+        [point.x + pad, point.y + pad],
+      ];
+      const features = map.queryRenderedFeatures(bbox, { layers: activeLayers });
+      if (features.length === 0) return null;
+
+      // Pick highest priority layer, breaking ties by closest pixel distance to tap point
+      let best = features[0];
+      let bestPriority = activeLayers.indexOf(best.layer.id);
+      let bestDist2 = Infinity;
+
+      for (const f of features) {
+        if (f.geometry.type !== 'Point') continue;
+        const prio = activeLayers.indexOf(f.layer.id);
+        const projected = map.project(f.geometry.coordinates as [number, number]);
+        const dx = projected.x - point.x;
+        const dy = projected.y - point.y;
+        const d2 = dx * dx + dy * dy;
+        if (prio < bestPriority || (prio === bestPriority && d2 < bestDist2)) {
+          best = f;
+          bestPriority = prio;
+          bestDist2 = d2;
+        }
+      }
+      return best;
+    };
+
+    map.on('click', (e) => {
+      const f = queryNearbyStop(e.point, 18);
       if (!f || !f.properties || f.geometry.type !== 'Point') return;
       const [lng, lat] = f.geometry.coordinates;
       onSelectStopRef.current({
@@ -907,21 +1032,12 @@ export function TransportMap({
         StopType: Number(f.properties.stopType || 1),
         Point: { Latitude: lat, Longitude: lng },
       });
-    };
+    });
 
-    for (const layerId of [
-      'fav-stops-circle',
-      'selected-route-stops-circle',
-      'regular-stops-circle',
-    ]) {
-      map.on('click', layerId, handleStopLayerClick);
-      map.on('mouseenter', layerId, () => {
-        map.getCanvas().style.cursor = 'pointer';
-      });
-      map.on('mouseleave', layerId, () => {
-        map.getCanvas().style.cursor = '';
-      });
-    }
+    map.on('mousemove', (e) => {
+      const hit = queryNearbyStop(e.point, 12);
+      map.getCanvas().style.cursor = hit ? 'pointer' : '';
+    });
 
     let moveDebounce: number | null = null;
     map.on('moveend', () => {

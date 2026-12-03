@@ -1,0 +1,475 @@
+import { useRef, useState } from 'react';
+import {
+  Check,
+  Download,
+  Globe,
+  Map as MapIcon,
+  RotateCcw,
+  Upload,
+  X,
+} from 'lucide-react';
+import type {
+  AppSettings,
+  FavoriteRoute,
+  FavoriteStop,
+  TransportType,
+} from '../types/transport';
+import { ALL_TRANSPORT_TYPES, TRANSPORT_META } from '../types/transport';
+import { BELARUS_SETTLEMENTS } from '../data/settlements';
+import {
+  DEFAULT_SETTINGS,
+  createBackupJson,
+  parseBackupJson,
+} from '../utils/storage';
+import {
+  getClassicDropSvg,
+  getVehicleFigureSvg,
+  getVehicleMiniGlyph,
+} from '../utils/vehicleSvg';
+
+interface SettingsSheetProps {
+  settings: AppSettings;
+  favoriteStops: FavoriteStop[];
+  favoriteRoutes: FavoriteRoute[];
+  onChangeSettings: (next: AppSettings) => void;
+  onImportBackup: (
+    stops: FavoriteStop[],
+    routes: FavoriteRoute[],
+    settings: AppSettings
+  ) => void;
+  onJumpToSettlement: (lng: number, lat: number, zoom: number) => void;
+  onClose: () => void;
+}
+
+export function SettingsSheet({
+  settings,
+  favoriteStops,
+  favoriteRoutes,
+  onChangeSettings,
+  onImportBackup,
+  onJumpToSettlement,
+  onClose,
+}: SettingsSheetProps) {
+  const [regionQuery, setRegionQuery] = useState('');
+  const [backupNotice, setBackupNotice] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const toggleType = (type: TransportType) => {
+    const exists = settings.enabledTypes.includes(type);
+    if (exists && settings.enabledTypes.length <= 1) return; // keep at least 1 active
+    const next = exists
+      ? settings.enabledTypes.filter((t) => t !== type)
+      : [...settings.enabledTypes, type].sort();
+    onChangeSettings({ ...settings, enabledTypes: next });
+  };
+
+  const toggleSettlement = (id: string) => {
+    const exists = settings.selectedSettlementIds.includes(id);
+    if (exists && settings.selectedSettlementIds.length <= 1) return; // keep at least 1 active
+    const next = exists
+      ? settings.selectedSettlementIds.filter((x) => x !== id)
+      : [...settings.selectedSettlementIds, id];
+    onChangeSettings({ ...settings, selectedSettlementIds: next });
+  };
+
+  const handleExport = () => {
+    const json = createBackupJson(favoriteStops, favoriteRoutes, settings);
+    const blob = new Blob([json], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `trackbus-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    setBackupNotice('Резервная копия сохранена');
+  };
+
+  const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const parsed = parseBackupJson(text);
+      if (!parsed) {
+        setBackupNotice('Файл повреждён или неверного формата');
+        return;
+      }
+      onImportBackup(parsed.favoriteStops, parsed.favoriteRoutes, parsed.settings);
+      setBackupNotice(
+        `Импортировано: ${parsed.favoriteStops.length} ост., ${parsed.favoriteRoutes.length} маршр.`
+      );
+    } catch {
+      setBackupNotice('Не удалось прочитать файл');
+    } finally {
+      e.target.value = '';
+    }
+  };
+
+  const filteredSettlements = BELARUS_SETTLEMENTS.filter((s) => {
+    const q = regionQuery.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      s.name.toLowerCase().includes(q) ||
+      s.subtitle.toLowerCase().includes(q) ||
+      s.region.toLowerCase().includes(q)
+    );
+  });
+
+  return (
+    <section className="sheet sheet-tall" aria-label="Настройки">
+      <div className="sheet-handle" />
+
+      <header className="sheet-header">
+        <div className="sheet-title-block">
+          <div className="sheet-kicker">Персонализация</div>
+          <h2 className="sheet-title">Настройки</h2>
+        </div>
+        <button
+          type="button"
+          className="icon-action-btn"
+          onClick={onClose}
+          aria-label="Закрыть настройки"
+        >
+          <X size={20} />
+        </button>
+      </header>
+
+      <div className="sheet-body settings-body">
+        {/* 1. Vehicle Marker Style (Figures vs Classic) */}
+        <div className="settings-card">
+          <div className="settings-card-title">Отображение транспорта на карте</div>
+          <div className="mode-toggle-grid">
+            <button
+              type="button"
+              className={`mode-card ${settings.vehicleIconMode === 'figures' ? 'is-active' : ''}`}
+              onClick={() =>
+                onChangeSettings({ ...settings, vehicleIconMode: 'figures' })
+              }
+            >
+              <div className="mode-preview-row">
+                {([0, 1, 2, 3] as TransportType[]).map((t) => (
+                  <span
+                    key={t}
+                    className="mode-preview-figure"
+                    dangerouslySetInnerHTML={{ __html: getVehicleFigureSvg(t, 0.56) }}
+                  />
+                ))}
+              </div>
+              <div className="mode-card-label">Фигурки (Минск)</div>
+              <div className="mode-card-desc">
+                Жёлтый МАЗ, троллейбус с рогами, трамвай, короткая маршрутка
+              </div>
+            </button>
+
+            <button
+              type="button"
+              className={`mode-card ${settings.vehicleIconMode === 'classic' ? 'is-active' : ''}`}
+              onClick={() =>
+                onChangeSettings({ ...settings, vehicleIconMode: 'classic' })
+              }
+            >
+              <div className="mode-preview-row">
+                {([0, 1, 2, 3] as TransportType[]).map((t) => (
+                  <span key={t} className="mode-preview-classic">
+                    <span
+                      dangerouslySetInnerHTML={{ __html: getClassicDropSvg(t) }}
+                    />
+                    <span
+                      className="mode-preview-glyph"
+                      dangerouslySetInnerHTML={{ __html: getVehicleMiniGlyph(t) }}
+                    />
+                  </span>
+                ))}
+              </div>
+              <div className="mode-card-label">Классические иконки</div>
+              <div className="mode-card-desc">
+                Цвет по виду ТС, стрелка направления и номер маршрута
+              </div>
+            </button>
+          </div>
+        </div>
+
+        {/* 2. Transport Types Filter */}
+        <div className="settings-card">
+          <div className="settings-card-title">Виды транспорта на карте</div>
+          <div className="type-toggle-list">
+            {ALL_TRANSPORT_TYPES.map((t) => {
+              const m = TRANSPORT_META[t];
+              const active = settings.enabledTypes.includes(t);
+              return (
+                <button
+                  key={t}
+                  type="button"
+                  className={`type-pill-toggle ${active ? 'is-active' : ''}`}
+                  style={
+                    active
+                      ? { borderColor: m.classicColor, backgroundColor: `${m.classicColor}18` }
+                      : undefined
+                  }
+                  onClick={() => toggleType(t)}
+                >
+                  <span
+                    className="type-color-dot"
+                    style={{ backgroundColor: m.classicColor }}
+                  />
+                  <span>{m.label}</span>
+                  {active && <Check size={14} />}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* 3. Map Style & Summer Satellite */}
+        <div className="settings-card">
+          <div className="settings-card-title">Подложка карты и спутник</div>
+
+          <div className="segmented-two">
+            <button
+              type="button"
+              className={`seg-btn ${settings.mapBaseMode === 'scheme' ? 'is-active' : ''}`}
+              onClick={() => onChangeSettings({ ...settings, mapBaseMode: 'scheme' })}
+            >
+              <MapIcon size={15} />
+              <span>Векторная схема</span>
+            </button>
+            <button
+              type="button"
+              className={`seg-btn ${settings.mapBaseMode === 'satellite' ? 'is-active' : ''}`}
+              onClick={() =>
+                onChangeSettings({ ...settings, mapBaseMode: 'satellite' })
+              }
+            >
+              <Globe size={15} />
+              <span>Спутник</span>
+            </button>
+          </div>
+
+          <div className="sat-sub-options">
+            <div className="sub-label">Источник летней спутниковой съёмки:</div>
+            <div className="segmented-two">
+              <button
+                type="button"
+                className={`seg-btn ${
+                  settings.satelliteProvider === 'esri' ? 'is-active' : ''
+                }`}
+                onClick={() =>
+                  onChangeSettings({
+                    ...settings,
+                    satelliteProvider: 'esri',
+                    mapBaseMode: 'satellite',
+                  })
+                }
+              >
+                Esri (летняя)
+              </button>
+              <button
+                type="button"
+                className={`seg-btn ${
+                  settings.satelliteProvider === 'google' ? 'is-active' : ''
+                }`}
+                onClick={() =>
+                  onChangeSettings({
+                    ...settings,
+                    satelliteProvider: 'google',
+                    mapBaseMode: 'satellite',
+                  })
+                }
+              >
+                Google Satellite
+              </button>
+            </div>
+
+            <label className="switch-row">
+              <span>Подписи улиц и домов поверх спутника</span>
+              <input
+                type="checkbox"
+                checked={settings.satelliteLabels}
+                onChange={(e) =>
+                  onChangeSettings({
+                    ...settings,
+                    satelliteLabels: e.target.checked,
+                  })
+                }
+              />
+            </label>
+          </div>
+        </div>
+
+        {/* 4. Settlements / Regions */}
+        <div className="settings-card">
+          <div className="settings-card-title">
+            Мои населённые пункты ({settings.selectedSettlementIds.length})
+          </div>
+          <p className="settings-card-hint">
+            Поиск, каталог маршрутов и загрузка карты работают только по выбранным
+            регионам — без лишней нагрузки.
+          </p>
+
+          <input
+            type="search"
+            className="region-search-input"
+            placeholder="Найти город или район (например, Боровляны, Гродно)..."
+            value={regionQuery}
+            onChange={(e) => setRegionQuery(e.target.value)}
+          />
+
+          <div className="settlement-list">
+            {filteredSettlements.map((s) => {
+              const checked = settings.selectedSettlementIds.includes(s.id);
+              return (
+                <div key={s.id} className={`settlement-row ${checked ? 'is-checked' : ''}`}>
+                  <button
+                    type="button"
+                    className="settlement-toggle"
+                    onClick={() => toggleSettlement(s.id)}
+                  >
+                    <span className={`check-box ${checked ? 'is-checked' : ''}`}>
+                      {checked && <Check size={13} />}
+                    </span>
+                    <div className="settlement-text">
+                      <div className="settlement-name">{s.name}</div>
+                      <div className="settlement-sub">{s.subtitle}</div>
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    className="jump-btn"
+                    onClick={() => {
+                      onJumpToSettlement(s.center[0], s.center[1], s.defaultZoom);
+                      onClose();
+                    }}
+                    title="Перейти на карту"
+                  >
+                    На карту
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* 5. Zoom LOD Thresholds */}
+        <div className="settings-card">
+          <div className="settings-card-head">
+            <span className="settings-card-title">Проявление слоёв по зуму</span>
+            <button
+              type="button"
+              className="text-action-btn"
+              onClick={() =>
+                onChangeSettings({ ...settings, lod: { ...DEFAULT_SETTINGS.lod } })
+              }
+            >
+              <RotateCcw size={13} />
+              <span>Сброс</span>
+            </button>
+          </div>
+          <div className="lod-sliders">
+            <label className="lod-slider-row">
+              <div>
+                <span>Избранные маршруты с зума</span>
+                <strong>z{settings.lod.favoriteRoutesZoom.toFixed(1)}</strong>
+              </div>
+              <input
+                type="range"
+                min="9"
+                max="14"
+                step="0.5"
+                value={settings.lod.favoriteRoutesZoom}
+                onChange={(e) => {
+                  const v = Number(e.target.value);
+                  onChangeSettings({
+                    ...settings,
+                    lod: {
+                      ...settings.lod,
+                      favoriteRoutesZoom: v,
+                      regularStopsZoom: Math.max(settings.lod.regularStopsZoom, v + 0.5),
+                    },
+                  });
+                }}
+              />
+            </label>
+
+            <label className="lod-slider-row">
+              <div>
+                <span>Обычные остановки с зума</span>
+                <strong>z{settings.lod.regularStopsZoom.toFixed(1)}</strong>
+              </div>
+              <input
+                type="range"
+                min="11.6"
+                max="16"
+                step="0.2"
+                value={settings.lod.regularStopsZoom}
+                onChange={(e) => {
+                  const v = Number(e.target.value);
+                  onChangeSettings({
+                    ...settings,
+                    lod: {
+                      ...settings.lod,
+                      regularStopsZoom: v,
+                      regularVehiclesZoom: Math.max(
+                        settings.lod.regularVehiclesZoom,
+                        v + 0.4
+                      ),
+                    },
+                  });
+                }}
+              />
+            </label>
+
+            <label className="lod-slider-row">
+              <div>
+                <span>Все обычные маршруты (ТС) с зума</span>
+                <strong>z{settings.lod.regularVehiclesZoom.toFixed(1)}</strong>
+              </div>
+              <input
+                type="range"
+                min="13"
+                max="17"
+                step="0.2"
+                value={settings.lod.regularVehiclesZoom}
+                onChange={(e) =>
+                  onChangeSettings({
+                    ...settings,
+                    lod: {
+                      ...settings.lod,
+                      regularVehiclesZoom: Number(e.target.value),
+                    },
+                  })
+                }
+              />
+            </label>
+          </div>
+        </div>
+
+        {/* 6. Backup / Restore */}
+        <div className="settings-card">
+          <div className="settings-card-title">Резервная копия избранного</div>
+          <div className="backup-btn-row">
+            <button type="button" className="outline-btn" onClick={handleExport}>
+              <Download size={15} />
+              <span>Экспорт JSON</span>
+            </button>
+            <button
+              type="button"
+              className="outline-btn"
+              onClick={() => fileInputRef.current?.click()}
+            >
+              <Upload size={15} />
+              <span>Импорт JSON</span>
+            </button>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="application/json"
+              hidden
+              onChange={handleImportFile}
+            />
+          </div>
+          {backupNotice && <div className="backup-notice">{backupNotice}</div>}
+        </div>
+      </div>
+    </section>
+  );
+}

@@ -1,0 +1,244 @@
+export type TransportType = 0 | 1 | 2 | 3 | 4;
+// 0 = Автобус, 1 = Троллейбус, 2 = Трамвай, 3 = Маршрутка, 4 = Метро
+
+export type RouteDirection = 'A' | 'B';
+
+export interface GeoPoint {
+  Latitude: number;
+  Longitude: number;
+}
+
+export interface ApiVehicle {
+  VehicleId: string;
+  Point: GeoPoint;
+  Bearing: number;
+  Speed: number;
+  Type: TransportType;
+  Number: string;
+  Equipment: number;
+  RouteId: string;
+  PaymentSystems?: number;
+  TrafficCategory?: number;
+  RouteCategory?: number;
+  Direction: boolean;
+  TripId?: string;
+  IsTransfer?: boolean;
+}
+
+export interface ApiStop {
+  StopId: string;
+  StopName: string;
+  Point: GeoPoint;
+  Bearing: number;
+  StopType: number;
+  Address: string;
+}
+
+export interface ApiRouteSummary {
+  RouteId: string;
+  Type: TransportType;
+  Number: string;
+  Direction: boolean;
+  StartStopName: string;
+  FinishStopName: string;
+  TrafficCategory?: number;
+  RouteCategory?: number;
+}
+
+export interface ApiTrackPoint {
+  StopId: string;
+  Point: GeoPoint;
+}
+
+export interface ApiRouteTrack {
+  PointsA: ApiTrackPoint[];
+  PointsB: ApiTrackPoint[];
+}
+
+export interface ApiRouteStops {
+  Route: ApiRouteSummary;
+  StopsA: ApiStop[];
+  StopsB: ApiStop[];
+}
+
+export interface ApiScoreboardItem {
+  Type: TransportType;
+  Number: string;
+  EndStop: string;
+  RouteId: string;
+  Info: number[];
+  InfoM: number[];
+  IsScheduled1: boolean;
+  IsScheduled2: boolean;
+  IdVehicle1: string;
+  IdVehicle2: string;
+  TrafficCategory?: number;
+  RouteCategory?: number;
+  Depart?: string;
+}
+
+export interface ApiScheduleItem {
+  Days: string; // '1'..'7' (1=Пн .. 7=Вс)
+  Hour: string;
+  Minutes: string;
+  IsDirect: boolean;
+  StopIdFirst: string;
+  StopIdLast: string;
+  TripId: string;
+  StopId: string;
+  StopName: string;
+  Arrivals: boolean;
+}
+
+export interface ApiScheduleResponse {
+  Id: { StopId: string; RouteId: string };
+  Items: ApiScheduleItem[];
+  TrafficCategory?: number;
+  RouteCategory?: number;
+}
+
+export interface SearchAddressHit {
+  id: string;
+  name: string;
+  label: string;
+  lat: number;
+  lng: number;
+}
+
+export interface SearchResult {
+  stops: ApiStop[];
+  addresses: SearchAddressHit[];
+}
+
+// --- App domain models ---
+
+export interface FavoriteStop {
+  stopId: string;
+  stopName: string;
+  address: string;
+  lat: number;
+  lng: number;
+  bearing: number;
+}
+
+/**
+ * Directional favorite route:
+ * Direction 'A' (StopsA/PointsA) and 'B' (StopsB/PointsB) are stored as two distinct favorites.
+ */
+export interface FavoriteRoute {
+  key: string; // `${routeId}_${direction}`
+  routeId: string;
+  direction: RouteDirection;
+  number: string;
+  type: TransportType;
+  startStopName: string;
+  finishStopName: string;
+}
+
+export interface CatalogRouteEntry {
+  routeId: string;
+  type: TransportType;
+  number: string;
+  startStopName: string;
+  finishStopName: string;
+}
+
+export type VehicleIconMode = 'figures' | 'classic';
+export type MapBaseMode = 'scheme' | 'satellite';
+export type SatelliteProvider = 'google' | 'esri';
+
+export interface LodThresholds {
+  favoriteRoutesZoom: number; // default 11.5
+  regularStopsZoom: number;   // default 13.8
+  regularVehiclesZoom: number;// default 15.2
+}
+
+export interface AppSettings {
+  vehicleIconMode: VehicleIconMode;
+  enabledTypes: TransportType[];
+  mapBaseMode: MapBaseMode;
+  satelliteProvider: SatelliteProvider;
+  satelliteLabels: boolean;
+  selectedSettlementIds: string[];
+  lod: LodThresholds;
+}
+
+export interface Settlement {
+  id: string;
+  name: string;
+  subtitle: string;
+  region: string;
+  center: [number, number]; // [lng, lat]
+  defaultZoom: number;
+  radiusKm: number;
+  /** [minLng, minLat, maxLng, maxLat] */
+  bbox: [number, number, number, number];
+}
+
+export interface SelectedRouteState {
+  routeId: string;
+  direction: RouteDirection;
+  number: string;
+  type: TransportType;
+  startStopName?: string;
+  finishStopName?: string;
+}
+
+export type LodStage =
+  | 'fav-stops'
+  | 'fav-routes'
+  | 'all-stops'
+  | 'all-vehicles';
+
+export const TRANSPORT_META: Record<
+  TransportType,
+  {
+    label: string;
+    shortLabel: string;
+    classicColor: string;
+    minskColor: string;
+    minskAccent: string;
+  }
+> = {
+  0: {
+    label: 'Автобус',
+    shortLabel: 'Авт',
+    classicColor: '#00B248',
+    minskColor: '#F5C400',
+    minskAccent: '#9A6700',
+  },
+  1: {
+    label: 'Троллейбус',
+    shortLabel: 'Трол',
+    classicColor: '#1E88E5',
+    minskColor: '#52C41A',
+    minskAccent: '#1F6B1A',
+  },
+  2: {
+    label: 'Трамвай',
+    shortLabel: 'Трам',
+    classicColor: '#E53935',
+    minskColor: '#00A8B5',
+    minskAccent: '#D92D20',
+  },
+  3: {
+    label: 'Маршрутка',
+    shortLabel: 'Марш',
+    classicColor: '#FB8C00',
+    minskColor: '#FFFFFF',
+    minskAccent: '#F59E0B',
+  },
+  4: {
+    label: 'Метро',
+    shortLabel: 'Метро',
+    classicColor: '#8E24AA',
+    minskColor: '#7C3AED',
+    minskAccent: '#4C1D95',
+  },
+};
+
+export const ALL_TRANSPORT_TYPES: TransportType[] = [0, 1, 2, 3, 4];
+
+export function makeFavoriteRouteKey(routeId: string, direction: RouteDirection): string {
+  return `${routeId}_${direction}`;
+}

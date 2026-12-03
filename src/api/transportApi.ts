@@ -1,0 +1,532 @@
+import type {
+  ApiRouteStops,
+  ApiRouteSummary,
+  ApiRouteTrack,
+  ApiScheduleResponse,
+  ApiScoreboardItem,
+  ApiStop,
+  ApiTrackPoint,
+  ApiVehicle,
+  CatalogRouteEntry,
+  GeoPoint,
+  RouteDirection,
+  SearchAddressHit,
+  SearchResult,
+  Settlement,
+  TransportType,
+} from '../types/transport';
+import { getCombinedSearchCircle, isPointInSettlements } from '../data/settlements';
+
+const API_BASE = '/api';
+
+// In-memory caches for static/semi-static responses
+const routeTrackCache = new Map<string, ApiRouteTrack>();
+const routeStopsCache = new Map<string, ApiRouteStops>();
+const stopInfoCache = new Map<string, ApiStop>();
+
+function parseNdjson<T>(raw: string): T[] {
+  const trimmed = raw.trim();
+  if (!trimmed) return [];
+
+  // Try plain JSON array or single object first
+  if (trimmed.startsWith('[')) {
+    try {
+      const arr = JSON.parse(trimmed);
+      if (Array.isArray(arr)) {
+        return arr.map((item) => (item && typeof item === 'object' && 'result' in item ? item.result : item));
+      }
+    } catch {
+      // fall through to line parsing
+    }
+  }
+
+  const out: T[] = [];
+  const lines = trimmed.split('\n');
+  for (const line of lines) {
+    const clean = line.trim();
+    if (!clean) continue;
+    try {
+      const parsed = JSON.parse(clean);
+      if (parsed && typeof parsed === 'object' && 'result' in parsed) {
+        if (parsed.result) out.push(parsed.result as T);
+      } else if (parsed) {
+        out.push(parsed as T);
+      }
+    } catch {
+      // Some responses concatenate {"result":...}{"result":...} without newlines
+      const chunks = clean.split(/(?=\{"result":)/);
+      for (const ch of chunks) {
+        if (!ch.trim()) continue;
+        try {
+          const p = JSON.parse(ch);
+          if (p && p.result) out.push(p.result as T);
+        } catch {
+          // ignore malformed fragment
+        }
+      }
+    }
+  }
+  return out;
+}
+
+async function postRaw(
+  method: string,
+  body: Record<string, unknown>,
+  signal?: AbortSignal
+): Promise<string> {
+  const res = await fetch(`${API_BASE}/${method}`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json, text/plain, */*',
+      'Accept-Language': 'ru-RU,ru;q=0.9',
+    },
+    body: JSON.stringify(body),
+    signal,
+  });
+  if (!res.ok) {
+    throw new Error(`API ${method} failed (${res.status})`);
+  }
+  return res.text();
+}
+
+async function postJson<T>(
+  method: string,
+  body: Record<string, unknown>,
+  signal?: AbortSignal
+): Promise<T> {
+  const txt = await postRaw(method, body, signal);
+  return JSON.parse(txt) as T;
+}
+
+async function postNdjson<T>(
+  method: string,
+  body: Record<string, unknown>,
+  signal?: AbortSignal
+): Promise<T[]> {
+  const txt = await postRaw(method, body, signal);
+  return parseNdjson<T>(txt);
+}
+
+/**
+ * Live vehicles on a specific route (returns both directions).
+ */
+export async function getRouteVehicles(
+  routeId: string | number,
+  signal?: AbortSignal
+): Promise<ApiVehicle[]> {
+  const numId = Number(routeId);
+  const data = await postJson<{ Vehicles?: ApiVehicle[] }>(
+    'GetRouteVehicles',
+    { RouteId: Number.isFinite(numId) ? numId : routeId },
+    signal
+  );
+  return Array.isArray(data?.Vehicles) ? data.Vehicles : [];
+}
+
+/**
+ * Live vehicles inside a bounding box (NW Point1 -> SE Point2).
+ */
+export async function getRectangleVehicles(
+  nw: GeoPoint,
+  se: GeoPoint,
+  signal?: AbortSignal
+): Promise<ApiVehicle[]> {
+  return postNdjson<ApiVehicle>(
+    'GetRectangleVehicles',
+    { Point1: nw, Point2: se },
+    signal
+  );
+}
+
+/**
+ * Position of a single vehicle by VehicleId.
+ */
+export async function getVehiclePosition(
+  vehicleId: string | number,
+  signal?: AbortSignal
+): Promise<ApiVehicle | null> {
+  const items = await postNdjson<ApiVehicle>(
+    'GetVehiclePosition',
+    { id: Number(vehicleId) },
+    signal
+  );
+  return items[0] ?? null;
+}
+
+/**
+ * Stops inside a bounding box (NW Point1 -> SE Point2).
+ */
+export async function getStopsInRectangle(
+  nw: GeoPoint,
+  se: GeoPoint,
+  signal?: AbortSignal
+): Promise<ApiStop[]> {
+  return postNdjson<ApiStop>('GetStops', { Point1: nw, Point2: se }, signal);
+}
+
+/**
+ * Single stop details.
+ */
+export async function getStopInfo(
+  stopId: string,
+  signal?: AbortSignal
+): Promise<ApiStop | null> {
+  if (stopInfoCache.has(stopId)) return stopInfoCache.get(stopId)!;
+  try {
+    const data = await postJson<ApiStop>('GetStopInfo', { id: stopId }, signal);
+    if (data && data.StopId) {
+      stopInfoCache.set(stopId, data);
+      return data;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Routes passing through a stop (endpoint name has upstream spelling GetStopRouts).
+ */
+export async function getStopRoutes(
+  stopId: string,
+  types: TransportType[] = [0, 1, 2, 3, 4],
+  signal?: AbortSignal
+): Promise<ApiRouteSummary[]> {
+  return postNdjson<ApiRouteSummary>(
+    'GetStopRouts',
+    { StopId: String(stopId), Types: types },
+    signal
+  );
+}
+
+/**
+ * Live arrival predictions for a stop.
+ */
+export async function getScoreboard(
+  stopId: string,
+  types: TransportType[] = [0, 1, 2, 3, 4],
+  signal?: AbortSignal
+): Promise<ApiScoreboardItem[]> {
+  return postNdjson<ApiScoreboardItem>(
+    'GetScoreboard',
+    { StopId: String(stopId), Types: types },
+    signal
+  );
+}
+
+/**
+ * Full timetable for a specific stop + route.
+ */
+export async function getSchedule(
+  stopId: string,
+  routeId: string | number,
+  signal?: AbortSignal
+): Promise<ApiScheduleResponse> {
+  const numRoute = Number(routeId);
+  return postJson<ApiScheduleResponse>(
+    'GetSchedule',
+    {
+      StopId: String(stopId),
+      RouteId: Number.isFinite(numRoute) ? numRoute : routeId,
+    },
+    signal
+  );
+}
+
+/**
+ * Route geometry track for both directions (PointsA and PointsB).
+ */
+export async function getRouteTrack(
+  routeId: string | number,
+  signal?: AbortSignal
+): Promise<ApiRouteTrack> {
+  const key = String(routeId);
+  if (routeTrackCache.has(key)) return routeTrackCache.get(key)!;
+  const numId = Number(routeId);
+  const data = await postJson<ApiRouteTrack>(
+    'GetRouteTrack',
+    { RouteId: Number.isFinite(numId) ? numId : routeId },
+    signal
+  );
+  const normalized: ApiRouteTrack = {
+    PointsA: Array.isArray(data?.PointsA) ? data.PointsA : [],
+    PointsB: Array.isArray(data?.PointsB) ? data.PointsB : [],
+  };
+  routeTrackCache.set(key, normalized);
+  return normalized;
+}
+
+/**
+ * Ordered stop lists for both directions (StopsA and StopsB).
+ */
+export async function getRouteStops(
+  routeId: string | number,
+  signal?: AbortSignal
+): Promise<ApiRouteStops> {
+  const key = String(routeId);
+  if (routeStopsCache.has(key)) return routeStopsCache.get(key)!;
+  const numId = Number(routeId);
+  const data = await postJson<ApiRouteStops>(
+    'GetRouteStops',
+    { RouteId: Number.isFinite(numId) ? numId : routeId },
+    signal
+  );
+  const normalized: ApiRouteStops = {
+    Route: data.Route,
+    StopsA: Array.isArray(data?.StopsA) ? data.StopsA : [],
+    StopsB: Array.isArray(data?.StopsB) ? data.StopsB : [],
+  };
+  routeStopsCache.set(key, normalized);
+  return normalized;
+}
+
+export function getCachedRouteTrack(routeId: string): ApiRouteTrack | undefined {
+  return routeTrackCache.get(String(routeId));
+}
+
+export function getCachedRouteStops(routeId: string): ApiRouteStops | undefined {
+  return routeStopsCache.get(String(routeId));
+}
+
+/**
+ * Routes inside a bounding rectangle (NW Point1 -> SE Point2).
+ */
+export async function getRectangleRoutes(
+  nw: GeoPoint,
+  se: GeoPoint,
+  signal?: AbortSignal
+): Promise<ApiRouteSummary[]> {
+  return postNdjson<ApiRouteSummary>(
+    'GetRectangleRoutes',
+    { Point1: nw, Point2: se },
+    signal
+  );
+}
+
+/**
+ * Decode UTF-8 Base64 Pelias GeoJSON string returned in Search.Streets.
+ */
+function decodeBase64Utf8(b64: string): string {
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new TextDecoder('utf-8').decode(bytes);
+}
+
+/**
+ * Search stops and places filtered to the user's selected settlements.
+ */
+export async function searchStopsAndPlaces(
+  query: string,
+  settlements: Settlement[],
+  signal?: AbortSignal
+): Promise<SearchResult> {
+  const circle = getCombinedSearchCircle(settlements);
+  const data = await postJson<{
+    Streets?: string;
+    Stops?: ApiStop[];
+  }>(
+    'Search',
+    {
+      Text: query,
+      BoundaryCircle: circle,
+      AdditionalParams: 'layers=venue,address&lang=ru',
+    },
+    signal
+  );
+
+  const rawStops = Array.isArray(data?.Stops) ? data.Stops : [];
+  const filteredStops = rawStops.filter((s) =>
+    isPointInSettlements(s.Point.Latitude, s.Point.Longitude, settlements)
+  );
+
+  const addresses: SearchAddressHit[] = [];
+  if (typeof data?.Streets === 'string' && data.Streets.length > 0) {
+    try {
+      const geo = JSON.parse(decodeBase64Utf8(data.Streets));
+      if (Array.isArray(geo?.features)) {
+        for (const f of geo.features) {
+          const coords = f?.geometry?.coordinates;
+          if (!Array.isArray(coords) || coords.length < 2) continue;
+          const [lng, lat] = coords;
+          if (!isPointInSettlements(lat, lng, settlements)) continue;
+          addresses.push({
+            id: String(f?.properties?.id ?? `${lng},${lat}`),
+            name: String(f?.properties?.name ?? ''),
+            label: String(f?.properties?.label ?? f?.properties?.name ?? ''),
+            lat,
+            lng,
+          });
+        }
+      }
+    } catch {
+      // ignore malformed geocoder payload
+    }
+  }
+
+  return {
+    stops: filteredStops,
+    addresses: addresses.slice(0, 6),
+  };
+}
+
+/**
+ * Fetch route catalog for selected settlements via GetRectangleRoutes.
+ * Splits large settlements into sub-tiles so no routes are missed.
+ */
+export async function fetchSettlementsRouteCatalog(
+  settlements: Settlement[],
+  signal?: AbortSignal
+): Promise<CatalogRouteEntry[]> {
+  const map = new Map<string, CatalogRouteEntry>();
+
+  const queries: Array<{ nw: GeoPoint; se: GeoPoint }> = [];
+  for (const s of settlements) {
+    const [minLng, minLat, maxLng, maxLat] = s.bbox;
+    // Subdivide into 2x2 grid for dense areas like Minsk
+    const steps = s.id === 'minsk' || s.id === 'minsk-district' ? 2 : 1;
+    const dLat = (maxLat - minLat) / steps;
+    const dLng = (maxLng - minLng) / steps;
+    for (let i = 0; i < steps; i++) {
+      for (let j = 0; j < steps; j++) {
+        queries.push({
+          nw: { Latitude: maxLat - i * dLat, Longitude: minLng + j * dLng },
+          se: { Latitude: maxLat - (i + 1) * dLat, Longitude: minLng + (j + 1) * dLng },
+        });
+      }
+    }
+  }
+
+  // Run with bounded concurrency
+  const CONCURRENCY = 4;
+  let cursor = 0;
+  async function worker() {
+    while (cursor < queries.length) {
+      const q = queries[cursor++];
+      try {
+        const list = await getRectangleRoutes(q.nw, q.se, signal);
+        for (const r of list) {
+          if (!r?.RouteId || !r?.Number) continue;
+          if (!map.has(r.RouteId)) {
+            map.set(r.RouteId, {
+              routeId: String(r.RouteId),
+              type: (r.Type ?? 0) as TransportType,
+              number: String(r.Number),
+              startStopName: r.StartStopName || '',
+              finishStopName: r.FinishStopName || '',
+            });
+          }
+        }
+      } catch {
+        // ignore partial tile errors
+      }
+    }
+  }
+
+  await Promise.all(Array.from({ length: Math.min(CONCURRENCY, queries.length) }, worker));
+
+  return Array.from(map.values()).sort((a, b) => {
+    const na = parseInt(a.number, 10);
+    const nb = parseInt(b.number, 10);
+    if (!Number.isNaN(na) && !Number.isNaN(nb) && na !== nb) return na - nb;
+    return a.number.localeCompare(b.number, 'ru');
+  });
+}
+
+// --- Direction resolution helpers ---
+
+function segmentBearingDeg(a: GeoPoint, b: GeoPoint): number {
+  const lat1 = (a.Latitude * Math.PI) / 180;
+  const lat2 = (b.Latitude * Math.PI) / 180;
+  const dLng = ((b.Longitude - a.Longitude) * Math.PI) / 180;
+  const y = Math.sin(dLng) * Math.cos(lat2);
+  const x =
+    Math.cos(lat1) * Math.sin(lat2) -
+    Math.sin(lat1) * Math.cos(lat2) * Math.cos(dLng);
+  return ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
+}
+
+function angularDiff(a: number, b: number): number {
+  const d = Math.abs(((a - b + 540) % 360) - 180);
+  return d;
+}
+
+function trackMatchScore(
+  point: GeoPoint,
+  bearing: number,
+  useBearing: boolean,
+  track: ApiTrackPoint[]
+): number {
+  if (track.length < 2) return Infinity;
+  let best = Infinity;
+  // Step through track segments (downsample very dense tracks slightly for speed)
+  const step = track.length > 300 ? 2 : 1;
+  for (let i = 0; i < track.length - step; i += step) {
+    const p1 = track[i].Point;
+    const p2 = track[i + step].Point;
+    const midLat = (p1.Latitude + p2.Latitude) * 0.5;
+    const midLng = (p1.Longitude + p2.Longitude) * 0.5;
+    const dLat = (point.Latitude - midLat) * 111000;
+    const dLng = (point.Longitude - midLng) * 65500; // ~cos(53.9 deg) * 111000
+    const distMeters = Math.hypot(dLat, dLng);
+
+    let penalty = distMeters;
+    if (useBearing) {
+      const segAngle = segmentBearingDeg(p1, p2);
+      const diff = angularDiff(bearing, segAngle);
+      // Heavy penalty if moving opposite to track direction
+      penalty += diff * 1.4;
+    }
+    if (penalty < best) best = penalty;
+  }
+  return best;
+}
+
+/**
+ * Reliably resolves whether a vehicle is currently travelling on direction 'A' (PointsA/StopsA)
+ * or 'B' (PointsB/StopsB).
+ * Uses track geometry + bearing when available, falling back to upstream Direction flag.
+ */
+export function resolveVehicleDirection(
+  vehicle: ApiVehicle,
+  track?: ApiRouteTrack | null
+): RouteDirection {
+  const t = track ?? routeTrackCache.get(String(vehicle.RouteId));
+  if (t && t.PointsA.length > 1 && t.PointsB.length > 1) {
+    const hasHeading = vehicle.Speed > 0 || vehicle.Bearing > 0;
+    const scoreA = trackMatchScore(vehicle.Point, vehicle.Bearing, hasHeading, t.PointsA);
+    const scoreB = trackMatchScore(vehicle.Point, vehicle.Bearing, hasHeading, t.PointsB);
+    if (Math.abs(scoreA - scoreB) > 25) {
+      return scoreA <= scoreB ? 'A' : 'B';
+    }
+  }
+  // Fallback observed from transport-by.app payload:
+  // IsDirect=false corresponds to StopsA/PointsA, IsDirect=true to StopsB/PointsB.
+  return vehicle.Direction ? 'B' : 'A';
+}
+
+/**
+ * Given StopsA and StopsB, determines which direction ('A' | 'B') goes toward finishStopName or passes stopId.
+ */
+export function resolveDirectionFromRouteStops(
+  stopsData: ApiRouteStops,
+  hint?: { stopId?: string; finishStopName?: string; upstreamDirection?: boolean }
+): RouteDirection {
+  if (hint?.finishStopName) {
+    const target = hint.finishStopName.trim().toLowerCase();
+    const lastA = stopsData.StopsA[stopsData.StopsA.length - 1]?.StopName.trim().toLowerCase();
+    const lastB = stopsData.StopsB[stopsData.StopsB.length - 1]?.StopName.trim().toLowerCase();
+    if (lastA && lastA === target) return 'A';
+    if (lastB && lastB === target) return 'B';
+    if (lastA && lastA.includes(target)) return 'A';
+    if (lastB && lastB.includes(target)) return 'B';
+  }
+  if (hint?.stopId) {
+    const inA = stopsData.StopsA.some((s) => s.StopId === hint.stopId);
+    const inB = stopsData.StopsB.some((s) => s.StopId === hint.stopId);
+    if (inA && !inB) return 'A';
+    if (inB && !inA) return 'B';
+  }
+  return hint?.upstreamDirection ? 'B' : 'A';
+}

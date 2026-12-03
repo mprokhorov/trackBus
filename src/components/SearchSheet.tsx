@@ -1,0 +1,398 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  MapPin,
+  RefreshCw,
+  Search,
+  SlidersHorizontal,
+  Star,
+  X,
+} from 'lucide-react';
+import type {
+  ApiStop,
+  AppSettings,
+  CatalogRouteEntry,
+  FavoriteRoute,
+  FavoriteStop,
+  SearchAddressHit,
+  SelectedRouteState,
+  TransportType,
+} from '../types/transport';
+import {
+  ALL_TRANSPORT_TYPES,
+  TRANSPORT_META,
+  makeFavoriteRouteKey,
+} from '../types/transport';
+import {
+  fetchSettlementsRouteCatalog,
+  searchStopsAndPlaces,
+} from '../api/transportApi';
+import { getSelectedSettlements } from '../data/settlements';
+import { loadCachedCatalog, saveCachedCatalog } from '../utils/storage';
+
+interface SearchSheetProps {
+  settings: AppSettings;
+  favoriteStops: FavoriteStop[];
+  favoriteRoutes: FavoriteRoute[];
+  onSelectStop: (stop: ApiStop) => void;
+  onSelectRoute: (route: SelectedRouteState) => void;
+  onSelectPlace: (place: SearchAddressHit) => void;
+  onOpenSettings: () => void;
+  onClose: () => void;
+}
+
+export function SearchSheet({
+  settings,
+  favoriteStops,
+  favoriteRoutes,
+  onSelectStop,
+  onSelectRoute,
+  onSelectPlace,
+  onOpenSettings,
+  onClose,
+}: SearchSheetProps) {
+  const [query, setQuery] = useState('');
+  const [typeFilter, setTypeFilter] = useState<TransportType | 'all'>('all');
+  const [catalog, setCatalog] = useState<CatalogRouteEntry[]>([]);
+  const [loadingCatalog, setLoadingCatalog] = useState(false);
+
+  const [stops, setStops] = useState<ApiStop[]>([]);
+  const [addresses, setAddresses] = useState<SearchAddressHit[]>([]);
+  const [searching, setSearching] = useState(false);
+
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const settlements = useMemo(
+    () => getSelectedSettlements(settings.selectedSettlementIds),
+    [settings.selectedSettlementIds]
+  );
+
+  const favStopIds = useMemo(
+    () => new Set(favoriteStops.map((s) => s.stopId)),
+    [favoriteStops]
+  );
+  const favRouteKeys = useMemo(
+    () => new Set(favoriteRoutes.map((r) => r.key)),
+    [favoriteRoutes]
+  );
+
+  useEffect(() => {
+    inputRef.current?.focus();
+  }, []);
+
+  // Load or fetch route catalog for selected settlements
+  const loadCatalog = async (forceRefresh = false) => {
+    if (!forceRefresh) {
+      const cached = loadCachedCatalog(settings.selectedSettlementIds);
+      if (cached && cached.length > 0) {
+        setCatalog(cached);
+        return;
+      }
+    }
+    setLoadingCatalog(true);
+    try {
+      const list = await fetchSettlementsRouteCatalog(settlements);
+      setCatalog(list);
+      if (list.length > 0) {
+        saveCachedCatalog(settings.selectedSettlementIds, list);
+      }
+    } catch {
+      // keep existing catalog if any
+    } finally {
+      setLoadingCatalog(false);
+    }
+  };
+
+  useEffect(() => {
+    loadCatalog(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [settings.selectedSettlementIds.join(',')]);
+
+  // Debounced stop & place search
+  useEffect(() => {
+    const q = query.trim();
+    if (q.length < 2) {
+      setStops([]);
+      setAddresses([]);
+      setSearching(false);
+      return;
+    }
+
+    const ac = new AbortController();
+    setSearching(true);
+    const timer = window.setTimeout(async () => {
+      try {
+        const res = await searchStopsAndPlaces(q, settlements, ac.signal);
+        if (!ac.signal.aborted) {
+          setStops(res.stops);
+          setAddresses(res.addresses);
+        }
+      } catch {
+        if (!ac.signal.aborted) {
+          setStops([]);
+          setAddresses([]);
+        }
+      } finally {
+        if (!ac.signal.aborted) setSearching(false);
+      }
+    }, 260);
+
+    return () => {
+      window.clearTimeout(timer);
+      ac.abort();
+    };
+  }, [query, settlements]);
+
+  const matchingRoutes = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    const enabledSet = new Set(settings.enabledTypes);
+
+    return catalog
+      .filter((r) => {
+        if (typeFilter !== 'all' && r.type !== typeFilter) return false;
+        if (typeFilter === 'all' && !enabledSet.has(r.type)) return false;
+        if (!q) return true;
+        return (
+          r.number.toLowerCase().includes(q) ||
+          r.startStopName.toLowerCase().includes(q) ||
+          r.finishStopName.toLowerCase().includes(q)
+        );
+      })
+      .sort((a, b) => {
+        if (q) {
+          const aExact = a.number.toLowerCase() === q ? 0 : a.number.toLowerCase().startsWith(q) ? 1 : 2;
+          const bExact = b.number.toLowerCase() === q ? 0 : b.number.toLowerCase().startsWith(q) ? 1 : 2;
+          if (aExact !== bExact) return aExact - bExact;
+        }
+        return a.number.localeCompare(b.number, 'ru', { numeric: true });
+      })
+      .slice(0, 40);
+  }, [catalog, query, typeFilter, settings.enabledTypes]);
+
+  return (
+    <section className="sheet sheet-tall" aria-label="Поиск остановок и маршрутов">
+      <div className="sheet-handle" />
+
+      <div className="search-top-bar">
+        <div className="search-input-wrap">
+          <Search size={18} className="search-input-icon" />
+          <input
+            ref={inputRef}
+            type="search"
+            className="search-input"
+            placeholder="Номер маршрута (113с, 22) или остановка..."
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            autoComplete="off"
+          />
+          {query && (
+            <button
+              type="button"
+              className="search-clear-btn"
+              onClick={() => setQuery('')}
+              aria-label="Очистить"
+            >
+              <X size={16} />
+            </button>
+          )}
+        </div>
+        <button
+          type="button"
+          className="icon-action-btn"
+          onClick={onClose}
+          aria-label="Закрыть поиск"
+        >
+          <X size={20} />
+        </button>
+      </div>
+
+      {/* Active settlement scope pill */}
+      <div className="search-scope-bar">
+        <button
+          type="button"
+          className="scope-chip"
+          onClick={onOpenSettings}
+        >
+          <SlidersHorizontal size={13} />
+          <span>
+            Регионы: {settlements.map((s) => s.name).join(', ')}
+          </span>
+        </button>
+        <button
+          type="button"
+          className="text-action-btn"
+          onClick={() => loadCatalog(true)}
+          disabled={loadingCatalog}
+          title="Обновить каталог маршрутов выбранных регионов"
+        >
+          <RefreshCw size={13} className={loadingCatalog ? 'spin-icon' : ''} />
+          <span>{catalog.length} маршр.</span>
+        </button>
+      </div>
+
+      {/* Quick transport type filter chips */}
+      <div className="filter-chip-row">
+        <button
+          type="button"
+          className={`filter-chip ${typeFilter === 'all' ? 'is-active' : ''}`}
+          onClick={() => setTypeFilter('all')}
+        >
+          Все
+        </button>
+        {ALL_TRANSPORT_TYPES.map((t) => {
+          const m = TRANSPORT_META[t];
+          const active = typeFilter === t;
+          return (
+            <button
+              key={t}
+              type="button"
+              className={`filter-chip ${active ? 'is-active' : ''}`}
+              style={
+                active
+                  ? { backgroundColor: m.classicColor, borderColor: m.classicColor, color: '#fff' }
+                  : undefined
+              }
+              onClick={() => setTypeFilter(t)}
+            >
+              {m.shortLabel}
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="sheet-body">
+        {/* Matching Routes */}
+        <div className="search-section">
+          <div className="section-label">
+            Маршруты {loadingCatalog ? '(загрузка каталога...)' : `(${matchingRoutes.length})`}
+          </div>
+
+          {!loadingCatalog && matchingRoutes.length === 0 && (
+            <div className="empty-inline">Маршруты по запросу не найдены</div>
+          )}
+
+          {matchingRoutes.map((r) => {
+            const meta = TRANSPORT_META[r.type] ?? TRANSPORT_META[0];
+            const isFavA = favRouteKeys.has(makeFavoriteRouteKey(r.routeId, 'A'));
+            const isFavB = favRouteKeys.has(makeFavoriteRouteKey(r.routeId, 'B'));
+
+            return (
+              <div key={r.routeId} className="search-route-card">
+                <div className="search-route-head">
+                  <span
+                    className="route-pill"
+                    style={{ backgroundColor: meta.classicColor }}
+                  >
+                    {r.number}
+                  </span>
+                  <span className="search-route-type">{meta.label}</span>
+                </div>
+
+                <div className="search-route-dirs">
+                  <button
+                    type="button"
+                    className="dir-pick-btn"
+                    onClick={() =>
+                      onSelectRoute({
+                        routeId: r.routeId,
+                        direction: 'A',
+                        number: r.number,
+                        type: r.type,
+                        startStopName: r.startStopName,
+                        finishStopName: r.finishStopName,
+                      })
+                    }
+                  >
+                    <span className="dir-tag">A</span>
+                    <span className="dir-label">
+                      {r.startStopName} → {r.finishStopName}
+                    </span>
+                    {isFavA && <Star size={14} className="star-inline" fill="currentColor" />}
+                  </button>
+
+                  <button
+                    type="button"
+                    className="dir-pick-btn"
+                    onClick={() =>
+                      onSelectRoute({
+                        routeId: r.routeId,
+                        direction: 'B',
+                        number: r.number,
+                        type: r.type,
+                        startStopName: r.finishStopName,
+                        finishStopName: r.startStopName,
+                      })
+                    }
+                  >
+                    <span className="dir-tag">B</span>
+                    <span className="dir-label">
+                      {r.finishStopName} → {r.startStopName}
+                    </span>
+                    {isFavB && <Star size={14} className="star-inline" fill="currentColor" />}
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Matching Stops */}
+        {query.trim().length >= 2 && (
+          <div className="search-section">
+            <div className="section-label">
+              Остановки {searching ? '(поиск...)' : `(${stops.length})`}
+            </div>
+            {!searching && stops.length === 0 && (
+              <div className="empty-inline">
+                В выбранных населённых пунктах остановок не найдено
+              </div>
+            )}
+            {stops.map((st) => (
+              <button
+                key={st.StopId}
+                type="button"
+                className="search-stop-row"
+                onClick={() => onSelectStop(st)}
+              >
+                <span className="stop-dot-badge">
+                  {favStopIds.has(st.StopId) ? (
+                    <Star size={14} fill="currentColor" />
+                  ) : (
+                    <MapPin size={14} />
+                  )}
+                </span>
+                <div className="search-stop-text">
+                  <div className="search-stop-name">{st.StopName}</div>
+                  {st.Address && (
+                    <div className="search-stop-addr">{st.Address}</div>
+                  )}
+                </div>
+              </button>
+            ))}
+          </div>
+        )}
+
+        {/* Matching Addresses */}
+        {addresses.length > 0 && (
+          <div className="search-section">
+            <div className="section-label">Адреса и места</div>
+            {addresses.map((addr) => (
+              <button
+                key={addr.id}
+                type="button"
+                className="search-stop-row"
+                onClick={() => onSelectPlace(addr)}
+              >
+                <span className="stop-dot-badge is-place">
+                  <MapPin size={14} />
+                </span>
+                <div className="search-stop-text">
+                  <div className="search-stop-name">{addr.name}</div>
+                  <div className="search-stop-addr">{addr.label}</div>
+                </div>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}

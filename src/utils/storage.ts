@@ -1,0 +1,158 @@
+import type {
+  AppSettings,
+  CatalogRouteEntry,
+  FavoriteRoute,
+  FavoriteStop,
+} from '../types/transport';
+import { ALL_TRANSPORT_TYPES } from '../types/transport';
+import { DEFAULT_SETTLEMENT_IDS } from '../data/settlements';
+
+const KEYS = {
+  FAV_STOPS: 'tby_fav_stops_v1',
+  FAV_ROUTES: 'tby_fav_routes_v1',
+  SETTINGS: 'tby_settings_v1',
+  CATALOG: 'tby_route_catalog_v1',
+};
+
+export const DEFAULT_SETTINGS: AppSettings = {
+  vehicleIconMode: 'figures',
+  enabledTypes: [...ALL_TRANSPORT_TYPES],
+  mapBaseMode: 'scheme',
+  satelliteProvider: 'esri',
+  satelliteLabels: true,
+  selectedSettlementIds: [...DEFAULT_SETTLEMENT_IDS],
+  lod: {
+    favoriteRoutesZoom: 11.5,
+    regularStopsZoom: 13.8,
+    regularVehiclesZoom: 15.2,
+  },
+};
+
+function safeRead<T>(key: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return fallback;
+    return JSON.parse(raw) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+function safeWrite(key: string, value: unknown): void {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // ignore quota errors
+  }
+}
+
+export function loadFavoriteStops(): FavoriteStop[] {
+  const list = safeRead<FavoriteStop[]>(KEYS.FAV_STOPS, []);
+  return Array.isArray(list) ? list : [];
+}
+
+export function saveFavoriteStops(stops: FavoriteStop[]): void {
+  safeWrite(KEYS.FAV_STOPS, stops);
+}
+
+export function loadFavoriteRoutes(): FavoriteRoute[] {
+  const list = safeRead<FavoriteRoute[]>(KEYS.FAV_ROUTES, []);
+  return Array.isArray(list) ? list : [];
+}
+
+export function saveFavoriteRoutes(routes: FavoriteRoute[]): void {
+  safeWrite(KEYS.FAV_ROUTES, routes);
+}
+
+export function loadSettings(): AppSettings {
+  const raw = safeRead<Partial<AppSettings>>(KEYS.SETTINGS, {});
+  return {
+    ...DEFAULT_SETTINGS,
+    ...raw,
+    lod: {
+      ...DEFAULT_SETTINGS.lod,
+      ...(raw.lod ?? {}),
+    },
+    enabledTypes:
+      Array.isArray(raw.enabledTypes) && raw.enabledTypes.length > 0
+        ? raw.enabledTypes
+        : [...ALL_TRANSPORT_TYPES],
+    selectedSettlementIds:
+      Array.isArray(raw.selectedSettlementIds) && raw.selectedSettlementIds.length > 0
+        ? raw.selectedSettlementIds
+        : [...DEFAULT_SETTLEMENT_IDS],
+  };
+}
+
+export function saveSettings(settings: AppSettings): void {
+  safeWrite(KEYS.SETTINGS, settings);
+}
+
+interface CachedCatalog {
+  settlementKey: string;
+  updatedAt: number;
+  routes: CatalogRouteEntry[];
+}
+
+const CATALOG_TTL_MS = 12 * 60 * 60 * 1000; // 12 hours
+
+export function loadCachedCatalog(settlementIds: string[]): CatalogRouteEntry[] | null {
+  const key = [...settlementIds].sort().join(',');
+  const cached = safeRead<CachedCatalog | null>(KEYS.CATALOG, null);
+  if (!cached || cached.settlementKey !== key) return null;
+  if (Date.now() - cached.updatedAt > CATALOG_TTL_MS) return null;
+  return Array.isArray(cached.routes) ? cached.routes : null;
+}
+
+export function saveCachedCatalog(settlementIds: string[], routes: CatalogRouteEntry[]): void {
+  const key = [...settlementIds].sort().join(',');
+  safeWrite(KEYS.CATALOG, {
+    settlementKey: key,
+    updatedAt: Date.now(),
+    routes,
+  } satisfies CachedCatalog);
+}
+
+export interface BackupPayload {
+  version: 1;
+  exportedAt: string;
+  favoriteStops: FavoriteStop[];
+  favoriteRoutes: FavoriteRoute[];
+  settings: AppSettings;
+}
+
+export function createBackupJson(
+  favoriteStops: FavoriteStop[],
+  favoriteRoutes: FavoriteRoute[],
+  settings: AppSettings
+): string {
+  const payload: BackupPayload = {
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    favoriteStops,
+    favoriteRoutes,
+    settings,
+  };
+  return JSON.stringify(payload, null, 2);
+}
+
+export function parseBackupJson(raw: string): BackupPayload | null {
+  try {
+    const p = JSON.parse(raw);
+    if (!p || typeof p !== 'object') return null;
+    if (!Array.isArray(p.favoriteStops) || !Array.isArray(p.favoriteRoutes)) return null;
+    return {
+      version: 1,
+      exportedAt: typeof p.exportedAt === 'string' ? p.exportedAt : new Date().toISOString(),
+      favoriteStops: p.favoriteStops,
+      favoriteRoutes: p.favoriteRoutes,
+      settings: {
+        ...DEFAULT_SETTINGS,
+        ...(p.settings ?? {}),
+        lod: { ...DEFAULT_SETTINGS.lod, ...(p.settings?.lod ?? {}) },
+      },
+    };
+  } catch {
+    return null;
+  }
+}

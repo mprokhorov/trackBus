@@ -1,6 +1,11 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
 import * as maplibregl from 'maplibre-gl';
+import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import 'maplibre-gl/dist/maplibre-gl.css';
+
+// MapLibre GL v6 loads its GeoJSON/vector worker from a separate file;
+// tell it the exact Vite-bundled asset URL so stop pins & route tracks always render.
+maplibregl.setWorkerUrl(maplibreWorkerUrl);
 import {
   IconCompass,
   IconLayers,

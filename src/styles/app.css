@@ -117,6 +117,28 @@ body,
   -webkit-tap-highlight-color: transparent;
 }
 
+.sheet-body,
+.settlement-list {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+
+.sheet-body::-webkit-scrollbar,
+.settlement-list::-webkit-scrollbar {
+  width: 6px;
+}
+
+.sheet-body::-webkit-scrollbar-track,
+.settlement-list::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.sheet-body::-webkit-scrollbar-thumb,
+.settlement-list::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 999px;
+}
+
 button,
 input {
   font-family: inherit;

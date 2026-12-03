@@ -21,7 +21,6 @@ import type {
   AppSettings,
   FavoriteRoute,
   FavoriteStop,
-  LodStage,
   RouteDirection,
   SelectedRouteState,
 } from '../types/transport';
@@ -94,6 +93,8 @@ interface ManagedMarker {
   lastLng: number;
   lastLat: number;
   lastBearingStr: string;
+  tier: 'regular' | 'fav' | 'selected';
+  removeTimer: number | null;
 }
 
 type GeoFeature = {
@@ -116,11 +117,19 @@ const EMPTY_FC: GeoFeatureCollection = {
 
 const POLL_INTERVAL_MS = 5000;
 
-function computeLodStage(zoom: number, lod: AppSettings['lod']): LodStage {
-  if (zoom < lod.favoriteRoutesZoom) return 'fav-stops';
-  if (zoom < lod.regularStopsZoom) return 'fav-routes';
-  if (zoom < lod.regularVehiclesZoom) return 'all-stops';
-  return 'all-vehicles';
+// Smooth zoom fade bands so stops, routes, and vehicles dissolve gently during pinch-zoom
+const FAV_ROUTES_FADE_MIN = 10.85;
+const FAV_ROUTES_FADE_MAX = 11.55;
+const REG_STOPS_FADE_MIN = 12.9;
+const REG_STOPS_FADE_MAX = 13.55;
+const REG_STOPS_KEEP_MIN = 12.8;
+const REG_VEH_FADE_MIN = 14.15;
+const REG_VEH_FADE_MAX = 14.75;
+const REG_VEH_FETCH_MIN = 14.3;
+
+function smoothstep(edge0: number, edge1: number, x: number): number {
+  const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
+  return t * t * (3 - 2 * t);
 }
 
 /**
@@ -129,12 +138,23 @@ function computeLodStage(zoom: number, lod: AppSettings['lod']): LodStage {
  * - Natural street-level presence when zoomed in (z16.5 -> 0.88x, z17.5 -> 1.02x, z18.2+ -> 1.10x)
  * - Gently shrinks for far city overview (z11.5 -> 0.41x) without vanishing like strict 2^(z-z0) scaling.
  */
-function computeMarkerScales(zoom: number): { bodyScale: number; badgeBoost: number } {
+function computeMarkerScales(zoom: number): {
+  bodyScale: number;
+  badgeBoost: number;
+  regOpacity: number;
+  regFadeScale: number;
+  favOpacity: number;
+  favFadeScale: number;
+} {
   const t = Math.max(0, Math.min(1, (zoom - 11.2) / 6.8));
   const bodyScale = 0.40 + 0.70 * Math.pow(t, 1.65);
   const targetBadgeScale = 0.76 + 0.28 * t;
   const badgeBoost = Math.max(0.94, Math.min(1.5, targetBadgeScale / bodyScale));
-  return { bodyScale, badgeBoost };
+  const regOpacity = smoothstep(REG_VEH_FADE_MIN, REG_VEH_FADE_MAX, zoom);
+  const regFadeScale = 0.84 + 0.16 * regOpacity;
+  const favOpacity = smoothstep(FAV_ROUTES_FADE_MIN, FAV_ROUTES_FADE_MAX, zoom);
+  const favFadeScale = 0.86 + 0.14 * favOpacity;
+  return { bodyScale, badgeBoost, regOpacity, regFadeScale, favOpacity, favFadeScale };
 }
 
 export function TransportMap({
@@ -402,7 +422,7 @@ export function TransportMap({
         addSourceIfMissing('regular-stops-src');
         addSourceIfMissing('fav-stops-src');
 
-        // 1. Favorite routes track lines
+        // 1. Favorite routes track lines (smooth GPU opacity fade across zoom 10.85 -> 11.55)
         if (!map.getLayer('fav-routes-casing')) {
           map.addLayer({
             id: 'fav-routes-casing',
@@ -412,7 +432,15 @@ export function TransportMap({
             paint: {
               'line-color': isDarkSurface ? '#0F141D' : '#FFFFFF',
               'line-width': ['interpolate', ['linear'], ['zoom'], 11, 5.5, 16, 8.5],
-              'line-opacity': 0.78,
+              'line-opacity': [
+                'interpolate',
+                ['linear'],
+                ['zoom'],
+                FAV_ROUTES_FADE_MIN,
+                0,
+                FAV_ROUTES_FADE_MAX,
+                0.78,
+              ],
             },
           });
         }
@@ -425,7 +453,15 @@ export function TransportMap({
             paint: {
               'line-color': ['get', 'color'],
               'line-width': ['interpolate', ['linear'], ['zoom'], 11, 3, 16, 4.8],
-              'line-opacity': 0.92,
+              'line-opacity': [
+                'interpolate',
+                ['linear'],
+                ['zoom'],
+                FAV_ROUTES_FADE_MIN,
+                0,
+                FAV_ROUTES_FADE_MAX,
+                0.92,
+              ],
             },
           });
         }
@@ -458,7 +494,7 @@ export function TransportMap({
           });
         }
 
-        // 3. Regular stops (ground emerald, tram crimson, metro blue) with prominent readable names
+        // 3. Regular stops (ground emerald, tram crimson, metro blue) with smooth zoom fade-in/out
         if (!map.getLayer('regular-stops-circle')) {
           map.addLayer({
             id: 'regular-stops-circle',
@@ -466,13 +502,13 @@ export function TransportMap({
             source: 'regular-stops-src',
             layout: {
               'icon-image': ['get', 'icon'],
-              'icon-size': ['interpolate', ['linear'], ['zoom'], 13.4, 0.84, 16, 1.08],
+              'icon-size': ['interpolate', ['linear'], ['zoom'], 12.9, 0.72, 13.6, 0.86, 16, 1.08],
               'icon-allow-overlap': true,
               'icon-ignore-placement': true,
               'symbol-sort-key': ['get', 'sortKey'],
               'text-field': ['get', 'stopName'],
               'text-font': ['Noto Sans Bold'],
-              'text-size': ['interpolate', ['linear'], ['zoom'], 13.4, 11, 16, 13],
+              'text-size': ['interpolate', ['linear'], ['zoom'], 13.1, 10.5, 16, 13],
               'text-offset': [0, 1.38],
               'text-anchor': 'top',
               'text-max-width': 10.5,
@@ -480,6 +516,26 @@ export function TransportMap({
               'text-padding': 3,
             },
             paint: {
+              'icon-opacity': [
+                'interpolate',
+                ['linear'],
+                ['zoom'],
+                REG_STOPS_FADE_MIN,
+                0,
+                REG_STOPS_FADE_MAX,
+                1,
+              ],
+              'icon-opacity-transition': { duration: 240 },
+              'text-opacity': [
+                'interpolate',
+                ['linear'],
+                ['zoom'],
+                13.15,
+                0,
+                13.85,
+                1,
+              ],
+              'text-opacity-transition': { duration: 240 },
               'text-color': isDarkSurface
                 ? [
                     'match',
@@ -506,7 +562,7 @@ export function TransportMap({
           });
         }
 
-        // 4. Stops along selected route (dots + clear stop names)
+        // 4. Stops along selected route (dots + smoothly fading stop names)
         if (!map.getLayer('selected-route-stops-circle')) {
           map.addLayer({
             id: 'selected-route-stops-circle',
@@ -525,17 +581,25 @@ export function TransportMap({
             id: 'selected-route-stops-label',
             type: 'symbol',
             source: 'selected-route-stops-src',
-            minzoom: 12.2,
             layout: {
               'text-field': ['get', 'stopName'],
               'text-font': ['Noto Sans Bold'],
-              'text-size': ['interpolate', ['linear'], ['zoom'], 12.2, 10.5, 16, 12.5],
+              'text-size': ['interpolate', ['linear'], ['zoom'], 12, 10.5, 16, 12.5],
               'text-offset': [0, 1.15],
               'text-anchor': 'top',
               'text-max-width': 10,
               'text-padding': 3,
             },
             paint: {
+              'text-opacity': [
+                'interpolate',
+                ['linear'],
+                ['zoom'],
+                11.9,
+                0,
+                12.55,
+                1,
+              ],
               'text-color': isDarkSurface ? '#FFFFFF' : '#111827',
               'text-halo-color': haloColor,
               'text-halo-width': 2.3,
@@ -605,7 +669,6 @@ export function TransportMap({
 
     const currentZoom = map.getZoom();
     const s = settingsRef.current;
-    const stage = computeLodStage(currentZoom, s.lod);
 
     // Favorite stops (visible at ALL zoom levels)
     const favStopsSrc = map.getSource('fav-stops-src') as maplibregl.GeoJSONSource | undefined;
@@ -626,10 +689,10 @@ export function TransportMap({
       });
     }
 
-    // Favorite routes lines (visible at zoom >= lod.favoriteRoutesZoom)
+    // Favorite routes lines (kept until completely faded below FAV_ROUTES_FADE_MIN)
     const favRoutesSrc = map.getSource('fav-routes-src') as maplibregl.GeoJSONSource | undefined;
     if (favRoutesSrc) {
-      if (stage === 'fav-stops') {
+      if (currentZoom < FAV_ROUTES_FADE_MIN - 0.1) {
         favRoutesSrc.setData(EMPTY_FC);
       } else {
         const features: GeoFeature[] = [];
@@ -665,10 +728,10 @@ export function TransportMap({
       }
     }
 
-    // Regular stops (visible at zoom >= lod.regularStopsZoom), categorized into metro / tram / ground
+    // Regular stops (kept through the entire fade-out band so zoom-out dissolves smoothly to 0)
     const regStopsSrc = map.getSource('regular-stops-src') as maplibregl.GeoJSONSource | undefined;
     if (regStopsSrc) {
-      if (stage === 'all-stops' || stage === 'all-vehicles') {
+      if (currentZoom >= REG_STOPS_KEEP_MIN) {
         const favIds = new Set(favStopsRef.current.map((x) => x.stopId));
         const tramIds = tramStopIdsRef.current;
         regStopsSrc.setData({
@@ -937,13 +1000,30 @@ export function TransportMap({
           (selRoute !== null &&
             selRoute.routeId === rid &&
             selRoute.direction === resolvedDir);
+        const tier: ManagedMarker['tier'] = isSelected ? 'selected' : isFav ? 'fav' : 'regular';
+        const tierClass =
+          tier === 'selected'
+            ? 'is-selected-veh'
+            : tier === 'fav'
+            ? 'is-fav-only'
+            : 'is-regular';
 
         const sig = `${mode}|${vehicle.Type}|${vehicle.Number}|${isFav ? 1 : 0}|${isSelected ? 1 : 0}`;
         const existing = markersRef.current.get(id);
 
         if (existing) {
+          if (existing.removeTimer !== null) {
+            window.clearTimeout(existing.removeTimer);
+            existing.removeTimer = null;
+            existing.el.classList.remove('is-leaving');
+          }
           existing.vehicle = vehicle;
           existing.resolvedDir = resolvedDir;
+          if (existing.tier !== tier) {
+            existing.tier = tier;
+            existing.el.classList.remove('is-regular', 'is-fav-only', 'is-selected-veh');
+            existing.el.classList.add(tierClass);
+          }
 
           if (existing.renderSig !== sig) {
             existing.renderSig = sig;
@@ -961,7 +1041,7 @@ export function TransportMap({
           existing.el.style.zIndex = isSelected ? '30' : isFav ? '20' : '10';
         } else {
           const el = document.createElement('div');
-          el.className = 'vehicle-marker-shell';
+          el.className = `vehicle-marker-shell ${tierClass} is-entering`;
           el.style.zIndex = isSelected ? '30' : isFav ? '20' : '10';
           el.innerHTML = renderVehicleMarkerHtml({
             type: vehicle.Type,
@@ -984,21 +1064,34 @@ export function TransportMap({
             lastLng: initLng,
             lastLat: initLat,
             lastBearingStr: initBearing.toFixed(1),
+            tier,
+            removeTimer: null,
           };
 
           el.addEventListener('click', (ev) => {
+            if (entry.removeTimer !== null) return;
             ev.stopPropagation();
             onSelectVehicleRef.current(entry.vehicle, entry.resolvedDir);
           });
 
           markersRef.current.set(id, entry);
+          requestAnimationFrame(() => {
+            requestAnimationFrame(() => {
+              el.classList.remove('is-entering');
+            });
+          });
         }
       }
 
       for (const [id, entry] of markersRef.current.entries()) {
-        if (!nextIds.has(id)) {
-          entry.marker.remove();
-          markersRef.current.delete(id);
+        if (!nextIds.has(id) && entry.removeTimer === null) {
+          entry.el.classList.add('is-leaving');
+          entry.removeTimer = window.setTimeout(() => {
+            entry.marker.remove();
+            if (markersRef.current.get(id) === entry) {
+              markersRef.current.delete(id);
+            }
+          }, 240);
         }
       }
 
@@ -1011,15 +1104,20 @@ export function TransportMap({
     [prefetchTracksForVehicles, startAnimationLoop]
   );
 
-  // Fetch regular stops in viewport when zoomed in enough
+  // Fetch regular stops in viewport when entering the fade-in band; clear only once fully dissolved
   const refreshRegularStops = useCallback(async () => {
     const map = mapRef.current;
     if (!map) return;
 
     const s = settingsRef.current;
-    const stage = computeLodStage(map.getZoom(), s.lod);
-    if (stage !== 'all-stops' && stage !== 'all-vehicles') {
+    const zoom = map.getZoom();
+    if (zoom < REG_STOPS_KEEP_MIN) {
       regularStopsRef.current = [];
+      syncGeoJsonSources();
+      return;
+    }
+    if (zoom < 13.05) {
+      // Inside fade-out tail (12.8..13.05): keep existing stops dissolving smoothly without refetching
       syncGeoJsonSources();
       return;
     }
@@ -1062,20 +1160,23 @@ export function TransportMap({
     }
   }, [syncGeoJsonSources]);
 
-  // Poll live vehicles according to current LOD level + selected route
+  // Poll live vehicles with smooth zoom-fade hysteresis (never abruptly snaps out during zoom-out)
   const pollVehicles = useCallback(async () => {
     const map = mapRef.current;
     if (!map) return;
 
     const s = settingsRef.current;
     const currentZoom = map.getZoom();
-    const stage = computeLodStage(currentZoom, s.lod);
+    const showFavRoutes = currentZoom >= FAV_ROUTES_FADE_MIN - 0.1;
+    const fetchRegularVehicles = currentZoom >= REG_VEH_FETCH_MIN;
+    const keepFadingRegular =
+      currentZoom >= REG_VEH_FADE_MIN && currentZoom < REG_VEH_FETCH_MIN;
     const sel = selectedRouteRef.current;
     const favRoutes = favRoutesRef.current;
     const enabledSet = new Set(s.enabledTypes);
     const settlements = getSelectedSettlements(s.selectedSettlementIds);
 
-    if (stage === 'fav-stops' && !sel) {
+    if (!showFavRoutes && !sel) {
       updateVehicleMarkers([]);
       onActiveRouteVehiclesCountRef.current(0);
       setApiError(null);
@@ -1118,7 +1219,7 @@ export function TransportMap({
       onActiveRouteVehiclesCountRef.current(selectedCount);
 
       // 2. Favorite route vehicles
-      if (stage !== 'fav-stops' && favRoutes.length > 0) {
+      if (showFavRoutes && favRoutes.length > 0) {
         const routeIds = Array.from(
           new Set(
             favRoutes
@@ -1152,7 +1253,7 @@ export function TransportMap({
       }
 
       // 3. Regular vehicles in viewport
-      if (stage === 'all-vehicles') {
+      if (fetchRegularVehicles) {
         const bounds = map.getBounds();
         const overlaps = doesViewportOverlapSettlements(
           bounds.getWest(),
@@ -1191,6 +1292,23 @@ export function TransportMap({
             });
           }
         }
+      } else if (keepFadingRegular) {
+        // Keep existing regular markers alive while they smoothly dissolve across zoom 14.3 -> 14.15
+        for (const [id, existing] of markersRef.current.entries()) {
+          if (
+            existing.tier === 'regular' &&
+            existing.removeTimer === null &&
+            enabledSet.has(existing.vehicle.Type) &&
+            !merged.has(id)
+          ) {
+            merged.set(id, {
+              vehicle: existing.vehicle,
+              resolvedDir: existing.resolvedDir,
+              isFav: false,
+            });
+          }
+        }
+        setOutOfRegion(false);
       } else {
         setOutOfRegion(false);
       }
@@ -1281,12 +1399,27 @@ export function TransportMap({
 
       let lastBodyStr = '';
       let lastBoostStr = '';
+      let lastRegOpStr = '';
+      let lastRegScStr = '';
+      let lastFavOpStr = '';
+      let lastFavScStr = '';
       const syncZoomScale = () => {
         const el = stageRef.current;
         if (!el || !map) return;
-        const { bodyScale, badgeBoost } = computeMarkerScales(map.getZoom());
+        const {
+          bodyScale,
+          badgeBoost,
+          regOpacity,
+          regFadeScale,
+          favOpacity,
+          favFadeScale,
+        } = computeMarkerScales(map.getZoom());
         const bodyStr = bodyScale.toFixed(3);
         const boostStr = badgeBoost.toFixed(3);
+        const regOpStr = regOpacity.toFixed(3);
+        const regScStr = regFadeScale.toFixed(3);
+        const favOpStr = favOpacity.toFixed(3);
+        const favScStr = favFadeScale.toFixed(3);
         if (bodyStr !== lastBodyStr) {
           lastBodyStr = bodyStr;
           el.style.setProperty('--vm-scale', bodyStr);
@@ -1294,6 +1427,24 @@ export function TransportMap({
         if (boostStr !== lastBoostStr) {
           lastBoostStr = boostStr;
           el.style.setProperty('--vm-badge-boost', boostStr);
+        }
+        if (regOpStr !== lastRegOpStr) {
+          lastRegOpStr = regOpStr;
+          el.style.setProperty('--vm-reg-opacity', regOpStr);
+          el.classList.toggle('is-reg-hidden', regOpacity < 0.06);
+        }
+        if (regScStr !== lastRegScStr) {
+          lastRegScStr = regScStr;
+          el.style.setProperty('--vm-reg-fade-scale', regScStr);
+        }
+        if (favOpStr !== lastFavOpStr) {
+          lastFavOpStr = favOpStr;
+          el.style.setProperty('--vm-fav-opacity', favOpStr);
+          el.classList.toggle('is-fav-hidden', favOpacity < 0.06);
+        }
+        if (favScStr !== lastFavScStr) {
+          lastFavScStr = favScStr;
+          el.style.setProperty('--vm-fav-fade-scale', favScStr);
         }
       };
       syncZoomScale();
@@ -1340,7 +1491,12 @@ export function TransportMap({
 
       const queryNearbyStop = (point: maplibregl.Point, pad: number) => {
         if (!map) return null;
-        const activeLayers = STOP_LAYERS.filter((id) => Boolean(map?.getLayer(id)));
+        const zoom = map.getZoom();
+        const activeLayers = STOP_LAYERS.filter(
+          (id) =>
+            Boolean(map?.getLayer(id)) &&
+            (id !== 'regular-stops-circle' || zoom >= 13.05)
+        );
         if (activeLayers.length === 0) return null;
         const bbox: [maplibregl.PointLike, maplibregl.PointLike] = [
           [point.x - pad, point.y - pad],
@@ -1489,7 +1645,10 @@ export function TransportMap({
       if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
       pollAbortRef.current?.abort();
       stopsAbortRef.current?.abort();
-      for (const m of markersRef.current.values()) m.marker.remove();
+      for (const m of markersRef.current.values()) {
+        if (m.removeTimer !== null) window.clearTimeout(m.removeTimer);
+        m.marker.remove();
+      }
       markersRef.current.clear();
       userMarkerRef.current?.remove();
       map?.remove();

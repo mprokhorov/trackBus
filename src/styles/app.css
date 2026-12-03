@@ -523,6 +523,19 @@ input[type='range']::-webkit-slider-thumb {
   cursor: pointer;
   user-select: none;
   contain: layout style;
+  opacity: 1;
+  transition: opacity 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.vehicle-marker-shell.is-entering,
+.vehicle-marker-shell.is-leaving {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.map-stage.is-reg-hidden .vehicle-marker-shell.is-regular,
+.map-stage.is-fav-hidden .vehicle-marker-shell.is-fav-only {
+  pointer-events: none;
 }
 
 .vm-root {
@@ -533,7 +546,28 @@ input[type='range']::-webkit-slider-thumb {
   justify-content: center;
   transform: scale(var(--vm-scale, 0.72));
   transform-origin: center center;
-  will-change: transform;
+  will-change: transform, opacity;
+}
+
+.vehicle-marker-shell.is-regular .vm-root {
+  opacity: var(--vm-reg-opacity, 1);
+  transform: scale(calc(var(--vm-scale, 0.72) * var(--vm-reg-fade-scale, 1)));
+}
+
+.vehicle-marker-shell.is-fav-only .vm-root {
+  opacity: var(--vm-fav-opacity, 1);
+  transform: scale(calc(var(--vm-scale, 0.72) * var(--vm-fav-fade-scale, 1)));
+}
+
+.vehicle-marker-shell.is-selected-veh .vm-root {
+  opacity: 1;
+  transform: scale(var(--vm-scale, 0.72));
+}
+
+.vehicle-marker-shell.is-entering .vm-root,
+.vehicle-marker-shell.is-leaving .vm-root {
+  transform: scale(calc(var(--vm-scale, 0.72) * 0.78));
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .vm-rotator {

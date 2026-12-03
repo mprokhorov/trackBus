@@ -155,6 +155,7 @@ export interface LodThresholds {
 
 export interface AppSettings {
   vehicleIconMode: VehicleIconMode;
+  motionPrediction: boolean;
   enabledTypes: TransportType[];
   mapBaseMode: MapBaseMode;
   satelliteProvider: SatelliteProvider;

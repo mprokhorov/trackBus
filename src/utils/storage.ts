@@ -16,6 +16,7 @@ const KEYS = {
 
 export const DEFAULT_SETTINGS: AppSettings = {
   vehicleIconMode: 'figures',
+  motionPrediction: true,
   enabledTypes: [...ALL_TRANSPORT_TYPES],
   mapBaseMode: 'scheme',
   satelliteProvider: 'esri',

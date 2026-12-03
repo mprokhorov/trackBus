@@ -23,6 +23,7 @@ import type {
 } from '../types/transport';
 import { TRANSPORT_META, makeFavoriteRouteKey } from '../types/transport';
 import {
+  getCachedRouteTrack,
   getRectangleVehicles,
   getRouteStops,
   getRouteTrack,
@@ -37,6 +38,7 @@ import {
 } from '../data/settlements';
 import { getMapStyleForSettings } from '../utils/mapStyles';
 import { renderVehicleMarkerHtml } from '../utils/vehicleSvg';
+import { motionEngine } from '../utils/motionEngine';
 
 export interface MapCameraCommand {
   id: number;
@@ -62,16 +64,7 @@ interface TransportMapProps {
 interface ManagedMarker {
   marker: maplibregl.Marker;
   el: HTMLDivElement;
-  currentLng: number;
-  currentLat: number;
-  currentBearing: number;
-  startLng: number;
-  startLat: number;
-  startBearing: number;
-  targetLng: number;
-  targetLat: number;
-  targetBearing: number;
-  animStart: number;
+  rotatorEl: HTMLElement | null;
   renderSig: string;
   vehicle: ApiVehicle;
   resolvedDir: RouteDirection;
@@ -95,22 +88,13 @@ const EMPTY_FC: GeoFeatureCollection = {
   features: [],
 };
 
-const POLL_INTERVAL_MS = 6000;
-const ANIM_DURATION_MS = 950;
+const POLL_INTERVAL_MS = 5000;
 
 function computeLodStage(zoom: number, lod: AppSettings['lod']): LodStage {
   if (zoom < lod.favoriteRoutesZoom) return 'fav-stops';
   if (zoom < lod.regularStopsZoom) return 'fav-routes';
   if (zoom < lod.regularVehiclesZoom) return 'all-stops';
   return 'all-vehicles';
-}
-
-function shortestAngleDelta(from: number, to: number): number {
-  return ((to - from + 540) % 360) - 180;
-}
-
-function easeOutCubic(t: number): number {
-  return 1 - Math.pow(1 - t, 3);
 }
 
 export function TransportMap({
@@ -471,44 +455,90 @@ export function TransportMap({
     }
   }, []);
 
-  // Animation loop for smooth 60fps vehicle transitions
+  // Track in-flight background route-track fetches so regular buses snap to real roads
+  const prefetchingRoutesRef = useRef<Set<string>>(new Set());
+
+  const prefetchTracksForVehicles = useCallback(
+    (items: Array<{ vehicle: ApiVehicle; resolvedDir: RouteDirection; isFav: boolean }>) => {
+      if (!settingsRef.current.motionPrediction) return;
+      const missingIds: string[] = [];
+      for (const { vehicle } of items) {
+        const rid = String(vehicle.RouteId);
+        if (getCachedRouteTrack(rid) || prefetchingRoutesRef.current.has(rid)) continue;
+        if (!missingIds.includes(rid)) {
+          missingIds.push(rid);
+          if (missingIds.length >= 10) break;
+        }
+      }
+      if (missingIds.length === 0) return;
+
+      for (const rid of missingIds) prefetchingRoutesRef.current.add(rid);
+
+      const CONCURRENCY = 2;
+      let cursor = 0;
+      async function worker() {
+        while (cursor < missingIds.length) {
+          const rid = missingIds[cursor++];
+          try {
+            const track = await getRouteTrack(rid);
+            const now = performance.now();
+            // Re-ingest active markers on this route so they immediately snap to the road polyline
+            for (const entry of markersRef.current.values()) {
+              if (String(entry.vehicle.RouteId) === rid) {
+                const dir = resolveVehicleDirection(entry.vehicle, track);
+                entry.resolvedDir = dir;
+                motionEngine.ingestVehicle(entry.vehicle, dir, track, now);
+              }
+            }
+          } catch {
+            // ignore transient track fetch failures
+          } finally {
+            prefetchingRoutesRef.current.delete(rid);
+          }
+        }
+      }
+
+      void Promise.all(
+        Array.from({ length: Math.min(CONCURRENCY, missingIds.length) }, worker)
+      );
+    },
+    []
+  );
+
+  // Continuous 60fps conservative motion loop powered by motionEngine
   const startAnimationLoop = useCallback(() => {
     if (rafRef.current !== null) return;
     const tick = (now: number) => {
-      let anyActive = false;
-      for (const m of markersRef.current.values()) {
-        const elapsed = now - m.animStart;
-        if (elapsed < ANIM_DURATION_MS) {
-          anyActive = true;
-          const t = easeOutCubic(Math.min(1, elapsed / ANIM_DURATION_MS));
-          m.currentLng = m.startLng + (m.targetLng - m.startLng) * t;
-          m.currentLat = m.startLat + (m.targetLat - m.startLat) * t;
-          const dAngle = shortestAngleDelta(m.startBearing, m.targetBearing);
-          m.currentBearing = (m.startBearing + dAngle * t + 360) % 360;
-          m.marker.setLngLat([m.currentLng, m.currentLat]);
-          const rot = m.el.querySelector('.vm-rotator') as HTMLElement | null;
-          if (rot) rot.style.transform = `rotate(${m.currentBearing.toFixed(1)}deg)`;
-        } else if (
-          m.currentLng !== m.targetLng ||
-          m.currentLat !== m.targetLat ||
-          m.currentBearing !== m.targetBearing
-        ) {
-          m.currentLng = m.targetLng;
-          m.currentLat = m.targetLat;
-          m.currentBearing = m.targetBearing;
-          m.marker.setLngLat([m.currentLng, m.currentLat]);
-          const rot = m.el.querySelector('.vm-rotator') as HTMLElement | null;
-          if (rot) rot.style.transform = `rotate(${m.currentBearing.toFixed(1)}deg)`;
+      if (document.hidden || markersRef.current.size === 0) {
+        rafRef.current = null;
+        return;
+      }
+
+      const predEnabled = settingsRef.current.motionPrediction;
+      for (const [id, m] of markersRef.current.entries()) {
+        const pose = motionEngine.evaluatePosition(id, now, predEnabled);
+        if (!pose) continue;
+        m.marker.setLngLat([pose.lng, pose.lat]);
+        if (m.rotatorEl) {
+          m.rotatorEl.style.transform = `rotate(${pose.bearing.toFixed(1)}deg)`;
         }
       }
-      if (anyActive) {
-        rafRef.current = requestAnimationFrame(tick);
-      } else {
-        rafRef.current = null;
-      }
+
+      rafRef.current = requestAnimationFrame(tick);
     };
     rafRef.current = requestAnimationFrame(tick);
   }, []);
+
+  // Resume animation loop automatically when user switches back to tab
+  useEffect(() => {
+    const onVisibility = () => {
+      if (!document.hidden && markersRef.current.size > 0) {
+        startAnimationLoop();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => document.removeEventListener('visibilitychange', onVisibility);
+  }, [startAnimationLoop]);
 
   // Reconcile rendered vehicle markers with the latest fetched list
   const updateVehicleMarkers = useCallback(
@@ -517,6 +547,7 @@ export function TransportMap({
       if (!map) return;
 
       const mode = settingsRef.current.vehicleIconMode;
+      const predEnabled = settingsRef.current.motionPrediction;
       const selVehicleId = highlightedVehicleIdRef.current;
       const selRoute = selectedRouteRef.current;
       const nextIds = new Set<string>();
@@ -524,12 +555,24 @@ export function TransportMap({
 
       for (const { vehicle, resolvedDir, isFav } of items) {
         const id = String(vehicle.VehicleId);
+        const rid = String(vehicle.RouteId);
         nextIds.add(id);
+
+        const track =
+          (selRoute?.routeId === rid ? selectedTrackRef.current : null) ??
+          favTracksRef.current.get(rid) ??
+          getCachedRouteTrack(rid);
+
+        motionEngine.ingestVehicle(vehicle, resolvedDir, track, now);
+        const pose = motionEngine.evaluatePosition(id, now, predEnabled);
+        const initLng = pose ? pose.lng : vehicle.Point.Longitude;
+        const initLat = pose ? pose.lat : vehicle.Point.Latitude;
+        const initBearing = pose ? pose.bearing : vehicle.Bearing;
 
         const isSelected =
           selVehicleId === id ||
           (selRoute !== null &&
-            selRoute.routeId === String(vehicle.RouteId) &&
+            selRoute.routeId === rid &&
             selRoute.direction === resolvedDir);
 
         const sig = `${mode}|${vehicle.Type}|${vehicle.Number}|${isFav ? 1 : 0}|${isSelected ? 1 : 0}`;
@@ -538,27 +581,18 @@ export function TransportMap({
         if (existing) {
           existing.vehicle = vehicle;
           existing.resolvedDir = resolvedDir;
-          existing.startLng = existing.currentLng;
-          existing.startLat = existing.currentLat;
-          existing.startBearing = existing.currentBearing;
-          existing.targetLng = vehicle.Point.Longitude;
-          existing.targetLat = vehicle.Point.Latitude;
-          existing.targetBearing =
-            vehicle.Speed === 0 && vehicle.Bearing === 0
-              ? existing.currentBearing
-              : vehicle.Bearing;
-          existing.animStart = now;
 
           if (existing.renderSig !== sig) {
             existing.renderSig = sig;
             existing.el.innerHTML = renderVehicleMarkerHtml({
               type: vehicle.Type,
               number: vehicle.Number,
-              bearing: existing.currentBearing,
+              bearing: initBearing,
               mode,
               isFavorite: isFav,
               isSelected,
             });
+            existing.rotatorEl = existing.el.querySelector('.vm-rotator') as HTMLElement | null;
           }
           existing.el.style.zIndex = isSelected ? '30' : isFav ? '20' : '10';
         } else {
@@ -568,7 +602,7 @@ export function TransportMap({
           el.innerHTML = renderVehicleMarkerHtml({
             type: vehicle.Type,
             number: vehicle.Number,
-            bearing: vehicle.Bearing,
+            bearing: initBearing,
             mode,
             isFavorite: isFav,
             isSelected,
@@ -576,19 +610,10 @@ export function TransportMap({
 
           const entry: ManagedMarker = {
             marker: new maplibregl.Marker({ element: el, anchor: 'center' })
-              .setLngLat([vehicle.Point.Longitude, vehicle.Point.Latitude])
+              .setLngLat([initLng, initLat])
               .addTo(map),
             el,
-            currentLng: vehicle.Point.Longitude,
-            currentLat: vehicle.Point.Latitude,
-            currentBearing: vehicle.Bearing,
-            startLng: vehicle.Point.Longitude,
-            startLat: vehicle.Point.Latitude,
-            startBearing: vehicle.Bearing,
-            targetLng: vehicle.Point.Longitude,
-            targetLat: vehicle.Point.Latitude,
-            targetBearing: vehicle.Bearing,
-            animStart: now,
+            rotatorEl: el.querySelector('.vm-rotator') as HTMLElement | null,
             renderSig: sig,
             vehicle,
             resolvedDir,
@@ -611,9 +636,13 @@ export function TransportMap({
         }
       }
 
-      startAnimationLoop();
+      motionEngine.pruneStale(now);
+      prefetchTracksForVehicles(items);
+      if (markersRef.current.size > 0) {
+        startAnimationLoop();
+      }
     },
-    [startAnimationLoop]
+    [prefetchTracksForVehicles, startAnimationLoop]
   );
 
   // Fetch regular stops in viewport when zoomed in enough
@@ -775,7 +804,9 @@ export function TransportMap({
             }
             const id = String(v.VehicleId);
             if (merged.has(id)) continue; // keep already-resolved fav/selected entry
-            const track = favTracksRef.current.get(String(v.RouteId));
+            const track =
+              favTracksRef.current.get(String(v.RouteId)) ??
+              getCachedRouteTrack(String(v.RouteId));
             const dir = resolveVehicleDirection(v, track);
             const fKey = makeFavoriteRouteKey(String(v.RouteId), dir);
             merged.set(id, {
@@ -1033,6 +1064,7 @@ export function TransportMap({
   }, [
     favoriteStops,
     settings.vehicleIconMode,
+    settings.motionPrediction,
     settings.enabledTypes,
     settings.selectedSettlementIds,
     settings.lod,

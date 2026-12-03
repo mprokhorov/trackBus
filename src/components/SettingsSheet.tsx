@@ -188,6 +188,25 @@ export function SettingsSheet({
               </div>
             </button>
           </div>
+
+          <label className="switch-row" style={{ marginTop: 10 }}>
+            <div>
+              <div>Плавный прогноз движения ТС</div>
+              <div className="mode-card-desc">
+                Оценивает текущее положение по маршруту с запасом, не опережая остановки
+              </div>
+            </div>
+            <input
+              type="checkbox"
+              checked={settings.motionPrediction}
+              onChange={(e) =>
+                onChangeSettings({
+                  ...settings,
+                  motionPrediction: e.target.checked,
+                })
+              }
+            />
+          </label>
         </div>
 
         {/* 2. Transport Types Filter */}

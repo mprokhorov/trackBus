@@ -18,6 +18,7 @@ import type {
 import { TRANSPORT_META, makeFavoriteRouteKey } from '../types/transport';
 import { getRouteStops } from '../api/transportApi';
 import { getVehicleFigureSvg } from '../utils/vehicleSvg';
+import { motionEngine } from '../utils/motionEngine';
 
 interface RouteSheetProps {
   route: SelectedRouteState;
@@ -42,6 +43,13 @@ export function RouteSheet({
 }: RouteSheetProps) {
   const [routeStops, setRouteStops] = useState<ApiRouteStops | null>(null);
   const [loading, setLoading] = useState(true);
+  const [, setTick] = useState(0);
+
+  useEffect(() => {
+    if (!activeVehicle) return;
+    const timer = window.setInterval(() => setTick((t) => t + 1), 1000);
+    return () => window.clearInterval(timer);
+  }, [activeVehicle]);
 
   useEffect(() => {
     let cancelled = false;
@@ -87,6 +95,22 @@ export function RouteSheet({
   const isFavOtherDir = favoriteRoutes.some(
     (f) => f.key === makeFavoriteRouteKey(route.routeId, otherDir)
   );
+
+  // Read freshest live telemetry for the active vehicle from motionEngine
+  const liveRec = activeVehicle ? motionEngine.getRecord(String(activeVehicle.VehicleId)) : undefined;
+  const liveSpeedKmh = liveRec
+    ? Math.round(liveRec.rawSpeedKmh)
+    : activeVehicle
+    ? Math.round(Number(activeVehicle.Speed) || 0)
+    : 0;
+  const liveBearing = liveRec
+    ? Math.round(liveRec.displayBearing)
+    : activeVehicle
+    ? Math.round(Number(activeVehicle.Bearing) || 0)
+    : 0;
+  const gpsAgeSec = liveRec
+    ? Math.max(0, Math.round((performance.now() - liveRec.lastGpsChangeAt) / 1000))
+    : null;
 
   const handleFlip = () => {
     const nextStart = otherStopsList[0]?.StopName || finishStopName;
@@ -190,12 +214,17 @@ export function RouteSheet({
           <div className="vehicle-telemetry-chips">
             <span className="telemetry-chip mono-num">
               <IconSpeed size={13} />
-              {activeVehicle.Speed > 0 ? `${activeVehicle.Speed} м/с` : 'На остановке'}
+              {liveSpeedKmh > 1 ? `${liveSpeedKmh} км/ч` : 'Стоит'}
             </span>
             <span className="telemetry-chip mono-num">
               <IconCompass size={13} />
-              {Math.round(activeVehicle.Bearing)}°
+              {liveBearing}°
             </span>
+            {gpsAgeSec !== null && (
+              <span className="telemetry-chip mono-num" title="Время с последнего смещения по GPS">
+                GPS {gpsAgeSec < 60 ? `${gpsAgeSec}с` : '>1м'}
+              </span>
+            )}
             {(activeVehicle.Equipment & 1) !== 0 && (
               <span className="telemetry-chip">Низкопольный</span>
             )}

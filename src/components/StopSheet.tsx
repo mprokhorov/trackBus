@@ -20,12 +20,21 @@ import type {
 } from '../types/transport';
 import { TRANSPORT_META, makeFavoriteRouteKey } from '../types/transport';
 import {
+  getCachedRouteTrack,
   getRouteStops,
+  getRouteTrack,
   getSchedule,
   getScoreboard,
   getStopRoutes,
+  getVehiclePosition,
   resolveDirectionFromRouteStops,
+  resolveVehicleDirection,
 } from '../api/transportApi';
+import {
+  formatDistanceM,
+  motionEngine,
+  reconcileScoreboardItem,
+} from '../utils/motionEngine';
 
 interface StopSheetProps {
   stop: ApiStop;
@@ -72,6 +81,8 @@ export function StopSheet({
 }: StopSheetProps) {
   const [tab, setTab] = useState<StopTab>('scoreboard');
   const [scoreboard, setScoreboard] = useState<ApiScoreboardItem[]>([]);
+  const [boardFetchedAt, setBoardFetchedAt] = useState<number>(() => performance.now());
+  const [nowTs, setNowTs] = useState<number>(() => performance.now());
   const [routes, setRoutes] = useState<ApiRouteSummary[]>([]);
   const [loadingBoard, setLoadingBoard] = useState(true);
   const [loadingRoutes, setLoadingRoutes] = useState(true);
@@ -88,23 +99,82 @@ export function StopSheet({
     [favoriteRoutes]
   );
 
-  const loadScoreboard = useCallback(async () => {
-    setLoadingBoard(true);
-    try {
-      const items = await getScoreboard(stop.StopId, enabledTypes);
-      items.sort((a, b) => {
-        const ma = a.InfoM?.[0] ?? 9999;
-        const mb = b.InfoM?.[0] ?? 9999;
-        return ma - mb;
-      });
-      setScoreboard(items);
-      setError(null);
-    } catch {
-      setError('Не удалось загрузить табло прибытия');
-    } finally {
-      setLoadingBoard(false);
-    }
-  }, [stop.StopId, enabledTypes]);
+  // Enrich top live approaching vehicles with track geometry & live position for ETA reconciliation
+  const enrichApproachingVehicles = useCallback(
+    async (items: ApiScoreboardItem[], signal?: AbortSignal) => {
+      const liveRows = items
+        .filter((it) => !it.IsScheduled1 && it.IdVehicle1 && Number(it.IdVehicle1) > 0)
+        .slice(0, 6);
+      if (liveRows.length === 0) return;
+
+      const CONCURRENCY = 3;
+      let cursor = 0;
+      const now = performance.now();
+
+      async function worker() {
+        while (cursor < liveRows.length) {
+          if (signal?.aborted) return;
+          const row = liveRows[cursor++];
+          const rid = String(row.RouteId);
+          const vid = String(row.IdVehicle1);
+          try {
+            let track = getCachedRouteTrack(rid);
+            if (!track) {
+              track = await getRouteTrack(rid, signal);
+            }
+            if (signal?.aborted) return;
+
+            const existing = motionEngine.getRecord(vid);
+            if (!existing || now - existing.lastPollAt > 14_000) {
+              const veh = await getVehiclePosition(vid, signal);
+              if (veh && !signal?.aborted) {
+                const dir = resolveVehicleDirection(veh, track);
+                motionEngine.ingestVehicle(veh, dir, track, performance.now());
+              }
+            }
+          } catch {
+            // Best-effort enrichment; scoreboard still renders normally
+          }
+        }
+      }
+
+      await Promise.all(Array.from({ length: Math.min(CONCURRENCY, liveRows.length) }, worker));
+      if (!signal?.aborted) {
+        setNowTs(performance.now());
+      }
+    },
+    []
+  );
+
+  const loadScoreboard = useCallback(
+    async (signal?: AbortSignal) => {
+      setLoadingBoard(true);
+      try {
+        const items = await getScoreboard(stop.StopId, enabledTypes, signal);
+        if (signal?.aborted) return;
+        items.sort((a, b) => {
+          const sa = a.Info?.[0] ?? (a.InfoM?.[0] ?? 9999) * 60;
+          const sb = b.Info?.[0] ?? (b.InfoM?.[0] ?? 9999) * 60;
+          return sa - sb;
+        });
+        const fetchedAt = performance.now();
+        setScoreboard(items);
+        setBoardFetchedAt(fetchedAt);
+        setNowTs(fetchedAt);
+        setError(null);
+        // Share live scoreboard ETA hints with the map motion predictor
+        motionEngine.setScoreboardHints(stop, items, fetchedAt);
+        void enrichApproachingVehicles(items, signal);
+      } catch (err) {
+        if ((err as Error).name !== 'AbortError') {
+          setError('Не удалось загрузить табло прибытия');
+        }
+      } finally {
+        if (!signal?.aborted) setLoadingBoard(false);
+      }
+    },
+    [stop, enabledTypes, enrichApproachingVehicles]
+  );
 
   const loadRoutes = useCallback(async () => {
     setLoadingRoutes(true);
@@ -135,12 +205,18 @@ export function StopSheet({
   }, [stop.StopId]);
 
   useEffect(() => {
+    const ac = new AbortController();
     setSelectedScheduleRouteId(null);
     setScheduleItems([]);
-    loadScoreboard();
-    loadRoutes();
-    const timer = window.setInterval(loadScoreboard, 15000);
-    return () => window.clearInterval(timer);
+    void loadScoreboard(ac.signal);
+    void loadRoutes();
+    const pollTimer = window.setInterval(() => void loadScoreboard(ac.signal), 10_000);
+    const tickTimer = window.setInterval(() => setNowTs(performance.now()), 1000);
+    return () => {
+      ac.abort();
+      window.clearInterval(pollTimer);
+      window.clearInterval(tickTimer);
+    };
   }, [loadScoreboard, loadRoutes]);
 
   // Load schedule when schedule tab & route selected
@@ -337,7 +413,7 @@ export function StopSheet({
               <button
                 type="button"
                 className="text-action-btn"
-                onClick={loadScoreboard}
+                onClick={() => void loadScoreboard()}
                 disabled={loadingBoard}
               >
                 <IconRefresh size={13} className={loadingBoard ? 'spin-icon' : ''} />
@@ -370,14 +446,35 @@ export function StopSheet({
 
             {scoreboard.map((item) => {
               const meta = TRANSPORT_META[item.Type] ?? TRANSPORT_META[0];
-              const m1 = item.InfoM?.[0];
-              const m2 = item.InfoM?.[1];
-              const hasLive1 = !item.IsScheduled1;
-              const hasLive2 = !item.IsScheduled2;
               const veh1 =
                 item.IdVehicle1 && Number(item.IdVehicle1) > 0
                   ? item.IdVehicle1
                   : undefined;
+
+              const rec = reconcileScoreboardItem({
+                item,
+                stop,
+                fetchedAt: boardFetchedAt,
+                now: nowTs,
+                track: getCachedRouteTrack(String(item.RouteId)),
+              });
+
+              const metaParts: string[] = [meta.label];
+              if (rec.isLivePrimary && rec.distToStopM !== null) {
+                if (rec.stopsAway !== null && rec.stopsAway > 0) {
+                  metaParts.push(`${rec.stopsAway} ост.`);
+                }
+                metaParts.push(formatDistanceM(rec.distToStopM));
+              }
+              if (rec.isLivePrimary && rec.speedKmh !== null) {
+                metaParts.push(
+                  rec.isStationary
+                    ? 'стоит'
+                    : rec.speedKmh > 1
+                    ? `${rec.speedKmh} км/ч`
+                    : 'на ост.'
+                );
+              }
 
               return (
                 <button
@@ -403,19 +500,28 @@ export function StopSheet({
 
                   <div className="scoreboard-info">
                     <div className="scoreboard-dest">→ {item.EndStop}</div>
-                    <div className="scoreboard-meta">{meta.label}</div>
+                    <div className="scoreboard-meta">{metaParts.join(' · ')}</div>
                   </div>
 
                   <div className="scoreboard-times">
-                    {m1 !== undefined && (
-                      <span className={`eta-chip mono-num ${hasLive1 ? 'is-live' : 'is-sched'}`}>
-                        {hasLive1 && <span className="live-pulse" />}
-                        {m1 <= 0 ? 'Приб.' : `${m1} мин`}
+                    {rec.primaryMinutes !== null && (
+                      <span
+                        className={`eta-chip mono-num ${rec.isLivePrimary ? 'is-live' : 'is-sched'}`}
+                        title={
+                          rec.wasAdjustedUp
+                            ? 'Скорректировано с запасом по реальной дистанции ТС до остановки'
+                            : undefined
+                        }
+                      >
+                        {rec.isLivePrimary && <span className="live-pulse" />}
+                        {rec.isArriving
+                          ? 'Приб.'
+                          : `${rec.wasAdjustedUp ? '~' : ''}${rec.primaryMinutes} мин`}
                       </span>
                     )}
-                    {m2 !== undefined && (
-                      <span className={`eta-sub mono-num ${hasLive2 ? 'is-live-text' : ''}`}>
-                        след. {m2} мин
+                    {rec.secondaryMinutes !== null && (
+                      <span className={`eta-sub mono-num ${rec.isLiveSecondary ? 'is-live-text' : ''}`}>
+                        след. {rec.secondaryMinutes} мин
                       </span>
                     )}
                   </div>

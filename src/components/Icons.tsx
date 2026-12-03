@@ -366,12 +366,23 @@ export function IconMap({ size = 16, className, style }: IconProps) {
       aria-hidden="true"
     >
       <path
-        d="M2.5 5L7.5 3.2L12.5 5.2L17.5 3.5V15L12.5 16.8L7.5 14.8L2.5 16.5V5Z"
+        d="M7.5 3.4L12.5 5.2V16.6L7.5 14.8V3.4Z"
+        fill="currentColor"
+        fillOpacity="0.16"
+      />
+      <path
+        d="M2.5 5.1L7.5 3.4L12.5 5.2L17.5 3.5V14.9L12.5 16.6L7.5 14.8L2.5 16.5V5.1Z"
         stroke="currentColor"
         strokeWidth="1.75"
-        strokeLinejoin="miter"
+        strokeLinecap="round"
+        strokeLinejoin="round"
       />
-      <path d="M7.5 3.2V14.8M12.5 5.2V16.8" stroke="currentColor" strokeWidth="1.5" />
+      <path
+        d="M7.5 3.4V14.8M12.5 5.2V16.6"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+      />
     </svg>
   );
 }

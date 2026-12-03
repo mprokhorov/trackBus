@@ -144,7 +144,7 @@ export function SettingsSheet({
   });
 
   const themeOptions: Array<{ id: ThemeMode; label: string; icon: React.ReactNode }> = [
-    { id: 'system', label: 'Авто', icon: <IconMonitor size={14} /> },
+    { id: 'system', label: 'Системная', icon: <IconMonitor size={14} /> },
     { id: 'light', label: 'Светлая', icon: <IconSun size={14} /> },
     { id: 'dark', label: 'Тёмная', icon: <IconMoon size={14} /> },
   ];
@@ -200,134 +200,9 @@ export function SettingsSheet({
           </div>
         </div>
 
-        {/* 2. Vehicle Marker Style (Figures vs Classic) */}
+        {/* 2. Map Style, Summer Satellite & Clean Vector Labels */}
         <div className="settings-card">
-          <div className="settings-card-title">Отображение транспорта на карте</div>
-          <div className="mode-toggle-grid">
-            <button
-              type="button"
-              className={`mode-card ${settings.vehicleIconMode === 'figures' ? 'is-active' : ''}`}
-              onClick={() =>
-                onChangeSettings({ ...settings, vehicleIconMode: 'figures' })
-              }
-            >
-              <div className="mode-preview-row">
-                {([0, 1, 2, 3] as TransportType[]).map((t) => (
-                  <span
-                    key={t}
-                    className="mode-preview-figure"
-                    dangerouslySetInnerHTML={{ __html: getVehicleFigureSvg(t, 0.56) }}
-                  />
-                ))}
-              </div>
-              <div className="mode-card-label">Фигурки</div>
-              <div className="mode-card-desc">
-                Жёлтый МАЗ, троллейбус с рогами, трамвай, короткая маршрутка
-              </div>
-            </button>
-
-            <button
-              type="button"
-              className={`mode-card ${settings.vehicleIconMode === 'classic' ? 'is-active' : ''}`}
-              onClick={() =>
-                onChangeSettings({ ...settings, vehicleIconMode: 'classic' })
-              }
-            >
-              <div className="mode-preview-row">
-                {([0, 1, 2, 3] as TransportType[]).map((t) => (
-                  <span key={t} className="mode-preview-classic">
-                    <span
-                      className="mode-preview-classic-svg"
-                      dangerouslySetInnerHTML={{ __html: getClassicDropSvg(t) }}
-                    />
-                    <span
-                      className="mode-preview-glyph"
-                      dangerouslySetInnerHTML={{ __html: getVehicleMiniGlyph(t) }}
-                    />
-                  </span>
-                ))}
-              </div>
-              <div className="mode-card-label">Классические иконки</div>
-              <div className="mode-card-desc">
-                Цвет по виду ТС, стрелка направления и номер маршрута
-              </div>
-            </button>
-          </div>
-
-          <label className="switch-row" style={{ marginTop: 10 }}>
-            <div>
-              <div>Плавный прогноз движения ТС</div>
-              <div className="mode-card-desc">
-                Оценивает текущее положение по маршруту с запасом, не опережая остановки
-              </div>
-            </div>
-            <NativeSwitch
-              checked={settings.motionPrediction}
-              ariaLabel="Плавный прогноз движения ТС"
-              onChange={(checked) =>
-                onChangeSettings({
-                  ...settings,
-                  motionPrediction: checked,
-                })
-              }
-            />
-          </label>
-        </div>
-
-        {/* 3. Transport Types Filter */}
-        <div className="settings-card">
-          <div className="settings-card-title">Виды транспорта на карте</div>
-          <div className="type-toggle-list">
-            {ALL_TRANSPORT_TYPES.map((t) => {
-              const m = TRANSPORT_META[t];
-              const active = settings.enabledTypes.includes(t);
-              const isFigures = settings.vehicleIconMode === 'figures';
-              const dotBg = isFigures ? m.minskColor : m.classicColor;
-              const borderCol = isFigures
-                ? t === 0
-                  ? '#CA8A04'
-                  : t === 3
-                  ? '#D97706'
-                  : m.minskColor
-                : m.classicColor;
-              const activeBg = isFigures
-                ? t === 0
-                  ? 'rgba(245, 196, 0, 0.2)'
-                  : t === 3
-                  ? 'rgba(245, 158, 11, 0.16)'
-                  : `${m.minskColor}22`
-                : `${m.classicColor}20`;
-
-              return (
-                <button
-                  key={t}
-                  type="button"
-                  className={`type-pill-toggle ${active ? 'is-active' : ''}`}
-                  style={
-                    active
-                      ? { borderColor: borderCol, backgroundColor: activeBg }
-                      : undefined
-                  }
-                  onClick={() => toggleType(t)}
-                >
-                  <span
-                    className={`type-color-dot ${isFigures && t === 3 ? 'is-marshrutka' : ''}`}
-                    style={{
-                      backgroundColor: dotBg,
-                      borderColor: isFigures && t === 3 ? '#D97706' : borderCol,
-                    }}
-                  />
-                  <span>{m.label}</span>
-                  {active && <IconCheck size={13} />}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* 4. Map Style, Summer Satellite & Clean Vector Labels */}
-        <div className="settings-card">
-          <div className="settings-card-title">Подложка карты и подписи</div>
+          <div className="settings-card-title">Карта и подписи</div>
 
           <div
             className="segmented-two has-indicator"
@@ -339,7 +214,7 @@ export function SettingsSheet({
               className={`seg-btn ${settings.mapBaseMode === 'scheme' ? 'is-active' : ''}`}
               onClick={() => onChangeSettings({ ...settings, mapBaseMode: 'scheme' })}
             >
-              <IconMap size={15} />
+              <IconMap size={16} />
               <span>Схема</span>
             </button>
             <button
@@ -349,7 +224,7 @@ export function SettingsSheet({
                 onChangeSettings({ ...settings, mapBaseMode: 'satellite' })
               }
             >
-              <IconSatellite size={15} />
+              <IconSatellite size={16} />
               <span>Спутник</span>
             </button>
           </div>
@@ -430,6 +305,125 @@ export function SettingsSheet({
                 }
               />
             </label>
+          </div>
+        </div>
+
+        {/* 3. Vehicle Marker Style (Figures vs Classic) */}
+        <div className="settings-card">
+          <div className="settings-card-title">Отображение транспорта на карте</div>
+          <div className="mode-toggle-grid">
+            <button
+              type="button"
+              className={`mode-card ${settings.vehicleIconMode === 'figures' ? 'is-active' : ''}`}
+              onClick={() =>
+                onChangeSettings({ ...settings, vehicleIconMode: 'figures' })
+              }
+            >
+              <div className="mode-preview-row">
+                {([0, 1, 2, 3] as TransportType[]).map((t) => (
+                  <span
+                    key={t}
+                    className="mode-preview-figure"
+                    dangerouslySetInnerHTML={{ __html: getVehicleFigureSvg(t, 0.56) }}
+                  />
+                ))}
+              </div>
+              <div className="mode-card-label">Фигурки</div>
+            </button>
+
+            <button
+              type="button"
+              className={`mode-card ${settings.vehicleIconMode === 'classic' ? 'is-active' : ''}`}
+              onClick={() =>
+                onChangeSettings({ ...settings, vehicleIconMode: 'classic' })
+              }
+            >
+              <div className="mode-preview-row">
+                {([0, 1, 2, 3] as TransportType[]).map((t) => (
+                  <span key={t} className="mode-preview-classic">
+                    <span
+                      className="mode-preview-classic-svg"
+                      dangerouslySetInnerHTML={{ __html: getClassicDropSvg(t) }}
+                    />
+                    <span
+                      className="mode-preview-glyph"
+                      dangerouslySetInnerHTML={{ __html: getVehicleMiniGlyph(t) }}
+                    />
+                  </span>
+                ))}
+              </div>
+              <div className="mode-card-label">Классические иконки</div>
+            </button>
+          </div>
+
+          <label className="switch-row" style={{ marginTop: 10 }}>
+            <div>
+              <div>Плавный прогноз движения ТС</div>
+              <div className="mode-card-desc">
+                Оценивает текущее положение по маршруту с запасом, не опережая остановки
+              </div>
+            </div>
+            <NativeSwitch
+              checked={settings.motionPrediction}
+              ariaLabel="Плавный прогноз движения ТС"
+              onChange={(checked) =>
+                onChangeSettings({
+                  ...settings,
+                  motionPrediction: checked,
+                })
+              }
+            />
+          </label>
+        </div>
+
+        {/* 4. Transport Types Filter */}
+        <div className="settings-card">
+          <div className="settings-card-title">Виды транспорта на карте</div>
+          <div className="type-toggle-list">
+            {ALL_TRANSPORT_TYPES.map((t) => {
+              const m = TRANSPORT_META[t];
+              const active = settings.enabledTypes.includes(t);
+              const isFigures = settings.vehicleIconMode === 'figures';
+              const dotBg = isFigures ? m.minskColor : m.classicColor;
+              const borderCol = isFigures
+                ? t === 0
+                  ? '#CA8A04'
+                  : t === 3
+                  ? '#D97706'
+                  : m.minskColor
+                : m.classicColor;
+              const activeBg = isFigures
+                ? t === 0
+                  ? 'rgba(245, 196, 0, 0.2)'
+                  : t === 3
+                  ? 'rgba(245, 158, 11, 0.16)'
+                  : `${m.minskColor}22`
+                : `${m.classicColor}20`;
+
+              return (
+                <button
+                  key={t}
+                  type="button"
+                  className={`type-pill-toggle ${active ? 'is-active' : ''}`}
+                  style={
+                    active
+                      ? { borderColor: borderCol, backgroundColor: activeBg }
+                      : undefined
+                  }
+                  onClick={() => toggleType(t)}
+                >
+                  <span
+                    className={`type-color-dot ${isFigures && t === 3 ? 'is-marshrutka' : ''}`}
+                    style={{
+                      backgroundColor: dotBg,
+                      borderColor: isFigures && t === 3 ? '#D97706' : borderCol,
+                    }}
+                  />
+                  <span>{m.label}</span>
+                  {active && <IconCheck size={13} />}
+                </button>
+              );
+            })}
           </div>
         </div>
 

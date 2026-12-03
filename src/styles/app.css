@@ -2,48 +2,49 @@
   --font-sans: 'Golos Text', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
 
-  /* Light Liquid Glass palette */
+  /* Light Liquid Glass palette — crisp translucent frosted glass */
   --map-bg: #f2efe9;
   --surface: #f2f4f8;
-  --surface-card: rgba(255, 255, 255, 0.78);
-  --surface-solid: #ffffff;
-  --surface-muted: rgba(226, 232, 240, 0.56);
-  --surface-hover: rgba(215, 223, 235, 0.68);
+  --surface-card: rgba(255, 255, 255, 0.56);
+  --surface-solid: rgba(255, 255, 255, 0.88);
+  --surface-muted: rgba(226, 232, 240, 0.42);
+  --surface-hover: rgba(215, 223, 235, 0.6);
 
-  --glass-bg: rgba(252, 253, 255, 0.74);
-  --glass-sheet: rgba(246, 248, 252, 0.82);
-  --glass-border: rgba(255, 255, 255, 0.75);
-  --glass-outline: rgba(15, 23, 42, 0.11);
-  --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.85);
-  --glass-blur: blur(22px) saturate(185%);
+  --glass-bg: rgba(255, 255, 255, 0.46);
+  --glass-sheet: rgba(246, 249, 254, 0.62);
+  --glass-border: rgba(255, 255, 255, 0.84);
+  --glass-outline: rgba(255, 255, 255, 0.62);
+  --glass-specular: inset 0 1px 0.5px rgba(255, 255, 255, 0.95),
+    inset 0 -1px 0 rgba(15, 23, 42, 0.06);
+  --glass-blur: blur(28px) saturate(210%);
 
-  --border: rgba(15, 23, 42, 0.1);
-  --border-strong: rgba(15, 23, 42, 0.18);
+  --border: rgba(15, 23, 42, 0.11);
+  --border-strong: rgba(15, 23, 42, 0.2);
 
   --ink: #111827;
-  --ink-secondary: #475569;
-  --ink-muted: #64748b;
+  --ink-secondary: #334155;
+  --ink-muted: #52627a;
   --ink-inverse: #ffffff;
 
   --accent: #1d5fd6;
-  --accent-bg: rgba(29, 95, 214, 0.12);
+  --accent-bg: rgba(29, 95, 214, 0.14);
   --star: #d97706;
-  --star-bg: rgba(254, 243, 199, 0.85);
-  --star-border: rgba(217, 119, 6, 0.42);
+  --star-bg: rgba(254, 243, 199, 0.82);
+  --star-border: rgba(217, 119, 6, 0.44);
   --live: #15803d;
-  --live-bg: rgba(220, 252, 231, 0.88);
-  --live-border: rgba(22, 163, 74, 0.3);
+  --live-bg: rgba(220, 252, 231, 0.85);
+  --live-border: rgba(22, 163, 74, 0.34);
   --danger: #dc2626;
-  --danger-bg: rgba(254, 226, 226, 0.85);
-  --danger-border: rgba(220, 38, 38, 0.32);
+  --danger-bg: rgba(254, 226, 226, 0.82);
+  --danger-border: rgba(220, 38, 38, 0.34);
 
   --switch-off: rgba(148, 163, 184, 0.48);
   --switch-on: #22c55e;
   --skeleton-mid: rgba(203, 213, 225, 0.65);
 
-  --shadow-glass: 0 8px 28px rgba(15, 23, 42, 0.14), 0 1px 3px rgba(15, 23, 42, 0.08);
-  --shadow-sheet: 0 -8px 36px rgba(15, 23, 42, 0.16);
-  --shadow-card: 0 2px 10px rgba(15, 23, 42, 0.05);
+  --shadow-glass: 0 10px 30px rgba(15, 23, 42, 0.14), 0 1px 3px rgba(15, 23, 42, 0.09);
+  --shadow-sheet: 0 -10px 38px rgba(15, 23, 42, 0.16);
+  --shadow-card: 0 2px 10px rgba(15, 23, 42, 0.06);
 
   --radius-xs: 9px;
   --radius-sm: 13px;
@@ -55,44 +56,45 @@
 :root[data-theme='dark'] {
   --map-bg: #181c23;
   --surface: #11151d;
-  --surface-card: rgba(30, 37, 50, 0.72);
-  --surface-solid: #1c222e;
-  --surface-muted: rgba(46, 56, 74, 0.56);
-  --surface-hover: rgba(62, 74, 98, 0.66);
+  --surface-card: rgba(255, 255, 255, 0.085);
+  --surface-solid: rgba(42, 52, 72, 0.78);
+  --surface-muted: rgba(255, 255, 255, 0.06);
+  --surface-hover: rgba(255, 255, 255, 0.13);
 
-  --glass-bg: rgba(21, 26, 36, 0.74);
-  --glass-sheet: rgba(17, 21, 29, 0.84);
-  --glass-border: rgba(255, 255, 255, 0.14);
-  --glass-outline: rgba(255, 255, 255, 0.12);
-  --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.16);
-  --glass-blur: blur(24px) saturate(180%);
+  --glass-bg: rgba(22, 27, 38, 0.40);
+  --glass-sheet: rgba(16, 21, 31, 0.56);
+  --glass-border: rgba(255, 255, 255, 0.24);
+  --glass-outline: rgba(255, 255, 255, 0.21);
+  --glass-specular: inset 0 1px 0.5px rgba(255, 255, 255, 0.30),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.06);
+  --glass-blur: blur(28px) saturate(215%);
 
-  --border: rgba(255, 255, 255, 0.1);
-  --border-strong: rgba(255, 255, 255, 0.18);
+  --border: rgba(255, 255, 255, 0.12);
+  --border-strong: rgba(255, 255, 255, 0.22);
 
-  --ink: #f1f5f9;
-  --ink-secondary: #b6c2d3;
-  --ink-muted: #8494aa;
+  --ink: #f8fafc;
+  --ink-secondary: #cbd5e1;
+  --ink-muted: #94a3b8;
   --ink-inverse: #0f141d;
 
   --accent: #60a5fa;
-  --accent-bg: rgba(96, 165, 250, 0.16);
+  --accent-bg: rgba(96, 165, 250, 0.18);
   --star: #fbbf24;
-  --star-bg: rgba(245, 158, 11, 0.2);
-  --star-border: rgba(251, 191, 36, 0.45);
+  --star-bg: rgba(245, 158, 11, 0.22);
+  --star-border: rgba(251, 191, 36, 0.48);
   --live: #4ade80;
-  --live-bg: rgba(34, 197, 94, 0.18);
-  --live-border: rgba(74, 222, 128, 0.34);
+  --live-bg: rgba(34, 197, 94, 0.2);
+  --live-border: rgba(74, 222, 128, 0.36);
   --danger: #f87171;
-  --danger-bg: rgba(239, 68, 68, 0.2);
-  --danger-border: rgba(248, 113, 113, 0.38);
+  --danger-bg: rgba(239, 68, 68, 0.22);
+  --danger-border: rgba(248, 113, 113, 0.4);
 
-  --switch-off: rgba(100, 116, 139, 0.45);
+  --switch-off: rgba(148, 163, 184, 0.36);
   --switch-on: #34d399;
-  --skeleton-mid: rgba(71, 85, 105, 0.55);
+  --skeleton-mid: rgba(100, 116, 139, 0.48);
 
-  --shadow-glass: 0 10px 32px rgba(0, 0, 0, 0.45), 0 1px 3px rgba(0, 0, 0, 0.28);
-  --shadow-sheet: 0 -10px 42px rgba(0, 0, 0, 0.52);
+  --shadow-glass: 0 12px 34px rgba(0, 0, 0, 0.46), 0 1px 3px rgba(0, 0, 0, 0.28);
+  --shadow-sheet: 0 -12px 44px rgba(0, 0, 0, 0.54);
   --shadow-card: 0 2px 12px rgba(0, 0, 0, 0.22);
 }
 
@@ -105,6 +107,8 @@
 html,
 body,
 #root {
+  position: fixed;
+  inset: 0;
   margin: 0;
   padding: 0;
   width: 100%;
@@ -306,10 +310,10 @@ input[type='range']::-webkit-slider-thumb {
 /* ===== Main Shell & Map ===== */
 
 .app-shell {
-  position: relative;
+  position: fixed;
+  inset: 0;
   width: 100%;
-  height: 100vh;
-  height: 100dvh;
+  height: 100%;
   overflow: hidden;
   background: var(--map-bg);
 }
@@ -321,7 +325,11 @@ input[type='range']::-webkit-slider-thumb {
   background: var(--map-bg);
 }
 
+/* Stacking-context isolation traps all MapLibre DOM markers below UI overlays */
 .map-canvas {
+  position: relative;
+  z-index: 1;
+  isolation: isolate;
   width: 100%;
   height: 100%;
   opacity: 0;
@@ -332,18 +340,18 @@ input[type='range']::-webkit-slider-thumb {
   opacity: 1;
 }
 
-/* Top-left alert stack (only shown on network error or out-of-region) */
+/* Top alert stack (only shown on network error or out-of-region), clear of iOS status bar */
 .map-status-stack {
   position: absolute;
-  top: calc(14px + env(safe-area-inset-top, 0px));
+  top: calc(16px + env(safe-area-inset-top, 0px));
   left: 14px;
-  right: 78px;
+  right: 14px;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: 8px;
   pointer-events: none;
-  z-index: 5;
+  z-index: 20;
 }
 
 .map-warning-pill {
@@ -375,15 +383,15 @@ input[type='range']::-webkit-slider-thumb {
   cursor: pointer;
 }
 
-/* Right-side liquid-glass map controls */
+/* Bottom-right liquid-glass map controls (compass, zoom, geolocation) */
 .map-controls {
   position: absolute;
-  top: calc(14px + env(safe-area-inset-top, 0px));
+  bottom: calc(88px + env(safe-area-inset-bottom, 0px));
   right: 14px;
   display: flex;
   flex-direction: column;
   gap: 10px;
-  z-index: 6;
+  z-index: 25;
 }
 
 .map-zoom-group {
@@ -472,6 +480,7 @@ input[type='range']::-webkit-slider-thumb {
 .vehicle-marker-shell {
   cursor: pointer;
   user-select: none;
+  contain: layout style;
 }
 
 .vm-root {
@@ -569,7 +578,7 @@ input[type='range']::-webkit-slider-thumb {
   position: absolute;
   left: 14px;
   right: 14px;
-  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  bottom: calc(14px + env(safe-area-inset-bottom, 0px));
   max-width: 500px;
   margin: 0 auto;
   display: flex;
@@ -582,7 +591,7 @@ input[type='range']::-webkit-slider-thumb {
   -webkit-backdrop-filter: var(--glass-blur);
   border: 1px solid var(--glass-outline);
   box-shadow: var(--glass-specular), var(--shadow-glass);
-  z-index: 10;
+  z-index: 30;
   opacity: 1;
   transform: translateY(0) scale(1);
   transition:
@@ -602,19 +611,24 @@ input[type='range']::-webkit-slider-thumb {
   flex: 1;
   min-width: 0;
   height: 46px;
-  padding: 0 16px;
+  padding: 0 12px;
   border-radius: var(--radius-pill);
   border: 1px solid var(--border);
   background: var(--surface-card);
   color: var(--ink-secondary);
   display: flex;
   align-items: center;
-  gap: 10px;
-  font-size: 14px;
+  gap: 7px;
+  font-size: 12px;
   font-weight: 500;
+  letter-spacing: -0.01em;
   cursor: pointer;
   text-align: left;
   transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.dock-search-btn svg {
+  flex-shrink: 0;
 }
 
 .dock-search-btn:hover {
@@ -714,7 +728,7 @@ input[type='range']::-webkit-slider-thumb {
   box-shadow: var(--glass-specular), var(--shadow-sheet);
   border-top: 1px solid var(--glass-border);
   padding-bottom: env(safe-area-inset-bottom, 0px);
-  z-index: 20;
+  z-index: 40;
   animation: sheetSlideUp 0.24s cubic-bezier(0.22, 1, 0.36, 1);
   overflow: hidden;
   transition: background-color 0.22s ease, border-color 0.22s ease;
@@ -731,6 +745,11 @@ input[type='range']::-webkit-slider-thumb {
 }
 
 @media (min-width: 640px) {
+  .map-controls {
+    bottom: 20px;
+    right: 18px;
+  }
+
   .sheet {
     left: 16px;
     right: auto;
@@ -1652,14 +1671,26 @@ input[type='range']::-webkit-slider-thumb {
   position: relative;
 }
 
-.timeline-item:not(:last-child)::before {
+.timeline-item::before {
   content: '';
   position: absolute;
-  left: 11px;
-  top: 22px;
-  bottom: -6px;
+  left: 19px;
+  top: 0;
+  bottom: 0;
   width: 2px;
   background: var(--border-strong);
+}
+
+.timeline-item:first-child::before {
+  top: 50%;
+}
+
+.timeline-item:last-child::before {
+  bottom: 50%;
+}
+
+.timeline-item:only-child::before {
+  display: none;
 }
 
 .timeline-btn {
@@ -2167,13 +2198,13 @@ input[type='range']::-webkit-slider-thumb {
 .mode-card {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  gap: 6px;
+  align-items: center;
+  gap: 8px;
   padding: 10px;
   border-radius: var(--radius-md);
   border: 1.5px solid var(--border);
   background: var(--surface-muted);
-  text-align: left;
+  text-align: center;
   cursor: pointer;
   transition: border-color 0.15s ease, background-color 0.15s ease;
 }

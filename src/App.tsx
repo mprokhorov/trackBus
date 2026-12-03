@@ -238,13 +238,6 @@ export default function App() {
     [closeOverlay, focusPoint]
   );
 
-  const handleToggleMapBase = useCallback(() => {
-    setSettings((prev) => ({
-      ...prev,
-      mapBaseMode: prev.mapBaseMode === 'scheme' ? 'satellite' : 'scheme',
-    }));
-  }, []);
-
   const selectedRoute = overlay.kind === 'route' ? overlay.route : null;
   const totalFavs = favoriteStops.length + favoriteRoutes.length;
   const dockHidden = overlay.kind !== 'none' && !isClosing;
@@ -263,7 +256,6 @@ export default function App() {
         cameraCommand={cameraCommand}
         onSelectStop={handleSelectStopFromMap}
         onSelectVehicle={handleSelectVehicle}
-        onToggleMapBase={handleToggleMapBase}
         onActiveRouteVehiclesCount={setActiveRouteVehiclesCount}
       />
 
@@ -279,8 +271,8 @@ export default function App() {
           tabIndex={dockHidden ? -1 : 0}
           onClick={() => openOverlay({ kind: 'search' })}
         >
-          <IconSearch size={17} />
-          <span>Поиск маршрута или остановки...</span>
+          <IconSearch size={15} />
+          <span>Поиск маршрута или остановки</span>
         </button>
 
         <button

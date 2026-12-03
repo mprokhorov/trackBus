@@ -9,7 +9,6 @@ maplibregl.setWorkerUrl(maplibreWorkerUrl);
 
 import {
   IconCompass,
-  IconLayers,
   IconLocate,
   IconMinus,
   IconPlus,
@@ -80,7 +79,6 @@ interface TransportMapProps {
   cameraCommand: MapCameraCommand | null;
   onSelectStop: (stop: ApiStop) => void;
   onSelectVehicle: (vehicle: ApiVehicle, resolvedDir: RouteDirection) => void;
-  onToggleMapBase: () => void;
   onActiveRouteVehiclesCount: (count: number) => void;
 }
 
@@ -91,6 +89,9 @@ interface ManagedMarker {
   renderSig: string;
   vehicle: ApiVehicle;
   resolvedDir: RouteDirection;
+  lastLng: number;
+  lastLat: number;
+  lastBearingStr: string;
 }
 
 type GeoFeature = {
@@ -144,7 +145,6 @@ export function TransportMap({
   cameraCommand,
   onSelectStop,
   onSelectVehicle,
-  onToggleMapBase,
   onActiveRouteVehiclesCount,
 }: TransportMapProps) {
   const stageRef = useRef<HTMLDivElement | null>(null);
@@ -152,6 +152,8 @@ export function TransportMap({
   const mapRef = useRef<maplibregl.Map | null>(null);
   const styleReadyRef = useRef(false);
   const lastStyleKeyRef = useRef('');
+  const userInteractedRef = useRef(false);
+  const initialGeoDoneRef = useRef(false);
 
   const [mapReady, setMapReady] = useState(false);
   const [bearing, setBearing] = useState<number>(0);
@@ -846,7 +848,7 @@ export function TransportMap({
     []
   );
 
-  // Continuous 60fps conservative motion loop powered by motionEngine
+  // Continuous high-refresh (up to 120fps) conservative motion loop powered by motionEngine
   const startAnimationLoop = useCallback(() => {
     if (rafRef.current !== null) return;
     const tick = (now: number) => {
@@ -859,9 +861,20 @@ export function TransportMap({
       for (const [id, m] of markersRef.current.entries()) {
         const pose = motionEngine.evaluatePosition(id, now, predEnabled);
         if (!pose) continue;
-        m.marker.setLngLat([pose.lng, pose.lat]);
+        if (
+          Math.abs(pose.lng - m.lastLng) > 1e-7 ||
+          Math.abs(pose.lat - m.lastLat) > 1e-7
+        ) {
+          m.lastLng = pose.lng;
+          m.lastLat = pose.lat;
+          m.marker.setLngLat([pose.lng, pose.lat]);
+        }
         if (m.rotatorEl) {
-          m.rotatorEl.style.transform = `rotate(${pose.bearing.toFixed(1)}deg)`;
+          const brgStr = pose.bearing.toFixed(1);
+          if (brgStr !== m.lastBearingStr) {
+            m.lastBearingStr = brgStr;
+            m.rotatorEl.style.transform = `rotate(${brgStr}deg)`;
+          }
         }
       }
 
@@ -933,6 +946,7 @@ export function TransportMap({
               isSelected,
             });
             existing.rotatorEl = existing.el.querySelector('.vm-rotator') as HTMLElement | null;
+            existing.lastBearingStr = initBearing.toFixed(1);
           }
           existing.el.style.zIndex = isSelected ? '30' : isFav ? '20' : '10';
         } else {
@@ -957,6 +971,9 @@ export function TransportMap({
             renderSig: sig,
             vehicle,
             resolvedDir,
+            lastLng: initLng,
+            lastLat: initLat,
+            lastBearingStr: initBearing.toFixed(1),
           };
 
           el.addEventListener('click', (ev) => {
@@ -1235,15 +1252,32 @@ export function TransportMap({
 
     mapRef.current = map;
 
+    let lastBodyStr = '';
+    let lastBoostStr = '';
     const syncZoomScale = () => {
       const el = stageRef.current;
       if (!el) return;
       const { bodyScale, badgeBoost } = computeMarkerScales(map.getZoom());
-      el.style.setProperty('--vm-scale', bodyScale.toFixed(3));
-      el.style.setProperty('--vm-badge-boost', badgeBoost.toFixed(3));
+      const bodyStr = bodyScale.toFixed(3);
+      const boostStr = badgeBoost.toFixed(3);
+      if (bodyStr !== lastBodyStr) {
+        lastBodyStr = bodyStr;
+        el.style.setProperty('--vm-scale', bodyStr);
+      }
+      if (boostStr !== lastBoostStr) {
+        lastBoostStr = boostStr;
+        el.style.setProperty('--vm-badge-boost', boostStr);
+      }
     };
     syncZoomScale();
     map.on('zoom', syncZoomScale);
+
+    const markUserInteracted = (e: { originalEvent?: unknown }) => {
+      if (e.originalEvent) userInteractedRef.current = true;
+    };
+    map.on('dragstart', markUserInteracted);
+    map.on('zoomstart', markUserInteracted);
+    map.on('rotatestart', markUserInteracted);
 
     const handleStyleReady = () => {
       applyLabelVisibility(map);
@@ -1267,6 +1301,32 @@ export function TransportMap({
       handleStyleReady();
       refreshRegularStops();
       pollVehicles();
+
+      // Open at user's current geolocation by default (fallback remains primary settlement)
+      if (
+        !initialGeoDoneRef.current &&
+        typeof navigator !== 'undefined' &&
+        'geolocation' in navigator
+      ) {
+        initialGeoDoneRef.current = true;
+        navigator.geolocation.getCurrentPosition(
+          (pos) => {
+            const coords: [number, number] = [pos.coords.longitude, pos.coords.latitude];
+            setUserLocation(coords);
+            if (!userInteractedRef.current && mapRef.current) {
+              mapRef.current.flyTo({
+                center: coords,
+                zoom: 15.4,
+                duration: 700,
+              });
+            }
+          },
+          () => {
+            // Permission denied or unavailable — keep default settlement center
+          },
+          { enableHighAccuracy: true, timeout: 6500, maximumAge: 60_000 }
+        );
+      }
     });
 
     // Generous +-20px tap/click hit-box for effortless stop selection on mobile & desktop
@@ -1466,6 +1526,7 @@ export function TransportMap({
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !cameraCommand) return;
+    userInteractedRef.current = true;
 
     if (cameraCommand.kind === 'fitRoute') {
       const sel = selectedRouteRef.current;
@@ -1622,21 +1683,8 @@ export function TransportMap({
         </div>
       )}
 
-      {/* Right-side liquid-glass map controls */}
+      {/* Bottom-right liquid-glass map controls (compass, zoom, locate) */}
       <div className="map-controls">
-        <button
-          type="button"
-          className={`map-ctrl-btn ${settings.mapBaseMode === 'satellite' ? 'is-active' : ''}`}
-          onClick={onToggleMapBase}
-          title={settings.mapBaseMode === 'scheme' ? 'Включить спутник' : 'Включить схему'}
-          aria-label="Переключить схему и спутник"
-        >
-          <IconLayers size={19} />
-          <span className="map-ctrl-sub">
-            {settings.mapBaseMode === 'scheme' ? 'Спут.' : 'Схема'}
-          </span>
-        </button>
-
         {Math.abs(bearing) > 2 && (
           <button
             type="button"

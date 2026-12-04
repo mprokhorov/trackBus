@@ -327,13 +327,13 @@ export interface RoutePillStyle {
 
 /**
  * Returns consistent pill/badge colors across the entire UI:
- * - Metro (4): official Minsk Metro line colors (blue / red / green)
- * - Figures mode: Minsk livery (yellow MAZ bus, green trolleybus, cyan tram, white+amber minibus)
- * - Classic mode: classic map scheme (green bus, blue trolleybus, red tram, orange minibus)
+ * - Metro (4): official Minsk Metro line colors (or blue #1D5FD6 fallback)
+ * - Unified canonical palette for both Models and Icons modes:
+ *   yellow bus (#F5C400), pistachio trolleybus (#84CC16), turquoise tram (#00A8B5), white-gray minibus (#E5E7EB)
  */
 export function getRoutePillStyle(
   type: TransportType | number | string | undefined | null,
-  mode: 'figures' | 'classic' = 'figures',
+  _mode: 'figures' | 'classic' = 'figures',
   params?: {
     routeId?: string | number;
     number?: string | number;
@@ -354,48 +354,41 @@ export function getRoutePillStyle(
     };
   }
 
-  if (mode === 'figures') {
-    switch (t) {
-      case 0: // Yellow Minsk MAZ bus
-        return {
-          backgroundColor: '#F5C400',
-          color: '#1A1500',
-          borderColor: '#CA9A00',
-          cutoutColor: '#FEF08A',
-          lineColor: '#E5AE00',
-        };
-      case 1: // Green Minsk BKM trolleybus
-        return {
-          backgroundColor: '#43B02A',
-          color: '#FFFFFF',
-          cutoutColor: '#14532D',
-          lineColor: '#3FA626',
-        };
-      case 2: // Cyan Minsk BKM tram
-        return {
-          backgroundColor: '#00A8B5',
-          color: '#FFFFFF',
-          cutoutColor: '#134E4A',
-          lineColor: '#00A8B5',
-        };
-      case 3: // White marshrutka with amber stripe
-        return {
-          backgroundColor: '#FFFFFF',
-          color: '#111827',
-          borderColor: '#F59E0B',
-          cutoutColor: '#FDE68A',
-          lineColor: '#F59E0B',
-        };
-    }
+  switch (t) {
+    case 0: // Saturated Yellow Bus
+      return {
+        backgroundColor: '#F5C400',
+        color: '#1A1500',
+        borderColor: '#C99700',
+        cutoutColor: '#FEF08A',
+        lineColor: '#E5AE00',
+      };
+    case 1: // Pistachio / Lime Trolleybus
+      return {
+        backgroundColor: '#84CC16',
+        color: '#142600',
+        borderColor: '#5C940D',
+        cutoutColor: '#D9F99D',
+        lineColor: '#74B816',
+      };
+    case 2: // Turquoise Tram
+      return {
+        backgroundColor: '#00A8B5',
+        color: '#FFFFFF',
+        borderColor: '#008691',
+        cutoutColor: '#134E4A',
+        lineColor: '#00A8B5',
+      };
+    case 3: // White-Gray Marshrutka
+    default:
+      return {
+        backgroundColor: '#E5E7EB',
+        color: '#1F2937',
+        borderColor: '#94A3B8',
+        cutoutColor: '#F8FAFC',
+        lineColor: '#94A3B8',
+      };
   }
-
-  const classic = (TRANSPORT_META[t] ?? TRANSPORT_META[0]).classicColor;
-  return {
-    backgroundColor: classic,
-    color: '#FFFFFF',
-    cutoutColor: '#171715',
-    lineColor: classic,
-  };
 }
 
 /**

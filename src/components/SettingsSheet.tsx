@@ -16,6 +16,7 @@ import type {
   TransportType,
 } from '../types/transport';
 import { ALL_TRANSPORT_TYPES, TRANSPORT_META } from '../types/transport';
+import { getRoutePillStyle } from '../data/minskMetro';
 import { BELARUS_SETTLEMENTS } from '../data/settlements';
 import {
   getClassicDropSvg,
@@ -264,18 +265,27 @@ export function SettingsSheet({
               }
             >
               <div className="mode-preview-row">
-                {([0, 1, 2, 3] as TransportType[]).map((t) => (
-                  <span key={t} className="mode-preview-classic">
-                    <span
-                      className="mode-preview-classic-svg"
-                      dangerouslySetInnerHTML={{ __html: getClassicDropSvg(t) }}
-                    />
-                    <span
-                      className="mode-preview-glyph"
-                      dangerouslySetInnerHTML={{ __html: getVehicleMiniGlyph(t) }}
-                    />
-                  </span>
-                ))}
+                {([0, 1, 2, 3] as TransportType[]).map((t) => {
+                  const p = getRoutePillStyle(t, settings.vehicleIconMode);
+                  return (
+                    <span key={t} className="mode-preview-classic">
+                      <span
+                        className="mode-preview-classic-svg"
+                        dangerouslySetInnerHTML={{ __html: getClassicDropSvg(t) }}
+                      />
+                      <span
+                        className="mode-preview-glyph"
+                        style={
+                          {
+                            color: p.color,
+                            '--pill-cutout': p.cutoutColor,
+                          } as CSSProperties
+                        }
+                        dangerouslySetInnerHTML={{ __html: getVehicleMiniGlyph(t) }}
+                      />
+                    </span>
+                  );
+                })}
               </div>
               <div className="mode-card-label">Иконки</div>
             </button>
@@ -354,23 +364,25 @@ export function SettingsSheet({
           <div className="type-toggle-list">
             {ALL_TRANSPORT_TYPES.map((t) => {
               const m = TRANSPORT_META[t];
+              const p = getRoutePillStyle(t, settings.vehicleIconMode);
               const active = settings.enabledTypes.includes(t);
-              const isFigures = settings.vehicleIconMode === 'figures';
-              const dotBg = isFigures ? m.minskColor : m.classicColor;
-              const borderCol = isFigures
-                ? t === 0
-                  ? '#CA8A04'
+              const dotBg = p.backgroundColor;
+              const borderCol =
+                t === 0
+                  ? '#C99700'
+                  : t === 1
+                  ? '#65A30D'
                   : t === 3
-                  ? '#D97706'
-                  : m.minskColor
-                : m.classicColor;
-              const activeBg = isFigures
-                ? t === 0
+                  ? '#94A3B8'
+                  : p.backgroundColor;
+              const activeBg =
+                t === 0
                   ? 'rgba(245, 196, 0, 0.2)'
+                  : t === 1
+                  ? 'rgba(132, 204, 22, 0.2)'
                   : t === 3
-                  ? 'rgba(245, 158, 11, 0.16)'
-                  : `${m.minskColor}22`
-                : `${m.classicColor}20`;
+                  ? 'rgba(148, 163, 184, 0.2)'
+                  : `${p.backgroundColor}24`;
 
               return (
                 <button
@@ -385,10 +397,10 @@ export function SettingsSheet({
                   onClick={() => toggleType(t)}
                 >
                   <span
-                    className={`type-color-dot ${isFigures && t === 3 ? 'is-marshrutka' : ''}`}
+                    className={`type-color-dot ${t === 3 ? 'is-marshrutka' : ''}`}
                     style={{
                       backgroundColor: dotBg,
-                      borderColor: isFigures && t === 3 ? '#D97706' : borderCol,
+                      borderColor: t === 3 ? '#94A3B8' : borderCol,
                     }}
                   />
                   <span>{m.label}</span>

@@ -384,7 +384,7 @@ export function TransportMap({
     }
 
     if (!map.hasImage('tram-stop-pin')) {
-      const img = makeSquareBadge(52, '#D92D20', (ctx, c) => {
+      const img = makeSquareBadge(52, '#00A8B5', (ctx, c) => {
         // Overhead pantograph bar
         ctx.strokeStyle = '#FFFFFF';
         ctx.lineWidth = 2;
@@ -402,7 +402,7 @@ export function TransportMap({
         ctx.fill();
 
         // Windshield & central headlamp
-        ctx.fillStyle = '#D92D20';
+        ctx.fillStyle = '#00A8B5';
         ctx.fillRect(c - 5.0, c - 4.7, 10, 5.0);
         ctx.fillRect(c - 1.5, c + 2.0, 3.0, 2.3);
 
@@ -746,7 +746,7 @@ export function TransportMap({
                     'metro',
                     '#FCA5A5',
                     'tram',
-                    '#FCA5A5',
+                    '#67E8F9',
                     '#FFFFFF',
                   ]
                 : [
@@ -755,7 +755,7 @@ export function TransportMap({
                     'metro',
                     '#B91C1C',
                     'tram',
-                    '#B91C1C',
+                    '#0E7490',
                     '#0C4A2C',
                   ],
               'text-halo-color': haloColor,
@@ -982,7 +982,7 @@ export function TransportMap({
           s.vehicleIconMode
         );
         const arrowIcon =
-          fav.type === 0 && s.vehicleIconMode === 'figures'
+          fav.type === 0 || fav.type === 1 || fav.type === 3
             ? 'route-arrow-dark'
             : 'route-arrow-light';
         features.push({
@@ -1022,7 +1022,7 @@ export function TransportMap({
         )
       : TRANSPORT_META[0].minskColor;
     const selArrowIcon =
-      sel && sel.type === 0 && s.vehicleIconMode === 'figures'
+      sel && (sel.type === 0 || sel.type === 1 || sel.type === 3)
         ? 'route-arrow-dark'
         : 'route-arrow-light';
 

@@ -207,39 +207,44 @@ export const TRANSPORT_META: Record<
     classicColor: string;
     minskColor: string;
     minskAccent: string;
+    inkOnColor: string;
   }
 > = {
   0: {
     label: 'Автобус',
     pluralLabel: 'Автобусы',
     shortLabel: 'Автобусы',
-    classicColor: '#00B248',
+    classicColor: '#F5C400',
     minskColor: '#F5C400',
-    minskAccent: '#9A6700',
+    minskAccent: '#C99700',
+    inkOnColor: '#1A1500',
   },
   1: {
     label: 'Троллейбус',
     pluralLabel: 'Троллейбусы',
     shortLabel: 'Троллейбусы',
-    classicColor: '#1E88E5',
-    minskColor: '#52C41A',
-    minskAccent: '#1F6B1A',
+    classicColor: '#84CC16',
+    minskColor: '#84CC16',
+    minskAccent: '#5C940D',
+    inkOnColor: '#142600',
   },
   2: {
     label: 'Трамвай',
     pluralLabel: 'Трамваи',
     shortLabel: 'Трамваи',
-    classicColor: '#E53935',
+    classicColor: '#00A8B5',
     minskColor: '#00A8B5',
-    minskAccent: '#D92D20',
+    minskAccent: '#008691',
+    inkOnColor: '#FFFFFF',
   },
   3: {
     label: 'Маршрутка',
     pluralLabel: 'Маршрутки',
     shortLabel: 'Маршрутки',
-    classicColor: '#FB8C00',
-    minskColor: '#FFFFFF',
-    minskAccent: '#F59E0B',
+    classicColor: '#E5E7EB',
+    minskColor: '#E5E7EB',
+    minskAccent: '#94A3B8',
+    inkOnColor: '#1F2937',
   },
   4: {
     label: 'Метро',
@@ -247,7 +252,8 @@ export const TRANSPORT_META: Record<
     shortLabel: 'Метро',
     classicColor: '#1D5FD6',
     minskColor: '#1D5FD6',
-    minskAccent: '#1E3A8A',
+    minskAccent: '#1E40AF',
+    inkOnColor: '#FFFFFF',
   },
 };
 

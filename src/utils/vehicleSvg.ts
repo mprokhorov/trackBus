@@ -51,7 +51,7 @@ export function getVehicleFigureSvg(
     }
 
     case 1: {
-      // Minsk Lime-Green BKM-321 Trolleybus (12.3 m x 2.50 m -> body 49 x 19.6 + twin poles)
+      // Pistachio / Lime BKM-321 Trolleybus (12.3 m x 2.50 m -> body 49 x 19.6 + twin poles)
       const w = Math.round(24 * scale);
       const h = Math.round(62 * scale);
       return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 24 62">
@@ -59,9 +59,9 @@ export function getVehicleFigureSvg(
         <rect x="0.4" y="6" width="2.4" height="4" rx="1" fill="#1E293B"/>
         <rect x="21.2" y="6" width="2.4" height="4" rx="1" fill="#1E293B"/>
         <!-- Main body (49 x 19.6) -->
-        <rect x="2.2" y="2" width="19.6" height="49" rx="5.5" fill="#47C138" stroke="#14532D" stroke-width="1.5"/>
-        <!-- Lighter lime roof panel -->
-        <rect x="4.5" y="12" width="15" height="34" rx="2.5" fill="#86EFAC"/>
+        <rect x="2.2" y="2" width="19.6" height="49" rx="5.5" fill="#84CC16" stroke="#3F6212" stroke-width="1.5"/>
+        <!-- Lighter pistachio roof panel -->
+        <rect x="4.5" y="12" width="15" height="34" rx="2.5" fill="#BEF264"/>
         <!-- Front windshield -->
         <path d="M4.5 10.8 C4.5 5.8, 6.4 4, 12 4 C17.6 4, 19.5 5.8, 19.5 10.8 Z" fill="#0F172A"/>
         <path d="M6.8 7.2 Q12 5.4 17.2 7.2" fill="none" stroke="#94A3B8" stroke-width="1" stroke-linecap="round" opacity="0.7"/>
@@ -71,7 +71,7 @@ export function getVehicleFigureSvg(
         <!-- Traction electronics box on roof -->
         <rect x="6.5" y="14.5" width="11" height="9.5" rx="2" fill="#F1F5F9" stroke="#475569" stroke-width="0.9"/>
         <!-- Pole turret base -->
-        <rect x="7.2" y="27.5" width="9.6" height="6.5" rx="1.8" fill="#166534"/>
+        <rect x="7.2" y="27.5" width="9.6" height="6.5" rx="1.8" fill="#4D7C0F"/>
         <circle cx="9.8" cy="30.8" r="1.5" fill="#E2E8F0"/>
         <circle cx="14.2" cy="30.8" r="1.5" fill="#E2E8F0"/>
         <!-- Rear lights -->
@@ -83,30 +83,30 @@ export function getVehicleFigureSvg(
         <line x1="9.8" y1="31.5" x2="6.2" y2="59.2" stroke="#CBD5E1" stroke-width="0.75" stroke-linecap="round"/>
         <line x1="14.2" y1="31.5" x2="17.8" y2="59.2" stroke="#CBD5E1" stroke-width="0.75" stroke-linecap="round"/>
         <!-- Collector shoes at tips -->
-        <rect x="4.4" y="58" width="3.6" height="2.2" rx="0.9" fill="#F59E0B" stroke="#0F172A" stroke-width="0.7"/>
-        <rect x="16" y="58" width="3.6" height="2.2" rx="0.9" fill="#F59E0B" stroke="#0F172A" stroke-width="0.7"/>
+        <rect x="4.4" y="58" width="3.6" height="2.2" rx="0.9" fill="#65A30D" stroke="#0F172A" stroke-width="0.7"/>
+        <rect x="16" y="58" width="3.6" height="2.2" rx="0.9" fill="#65A30D" stroke="#0F172A" stroke-width="0.7"/>
       </svg>`;
     }
 
     case 2: {
-      // Minsk BKM-62103 / T811 Tram (16.0 m x 2.50 m -> body 64 x 19)
+      // Pure Turquoise BKM-62103 / T811 Tram (16.0 m x 2.50 m -> body 64 x 19)
       const w = Math.round(22 * scale);
       const h = Math.round(68 * scale);
       return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 22 68">
         <!-- Rear section -->
-        <rect x="1.6" y="36" width="18.8" height="30" rx="5" fill="#06B6D4" stroke="#155E75" stroke-width="1.4"/>
+        <rect x="1.6" y="36" width="18.8" height="30" rx="5" fill="#00A8B5" stroke="#0E7490" stroke-width="1.4"/>
         <!-- Central bellows -->
         <rect x="3" y="31.8" width="16" height="5.6" rx="1" fill="#334155"/>
         <line x1="3" y1="33.6" x2="19" y2="33.6" stroke="#64748B" stroke-width="0.9"/>
         <line x1="3" y1="35.6" x2="19" y2="35.6" stroke="#64748B" stroke-width="0.9"/>
         <!-- Front section -->
-        <rect x="1.6" y="2" width="18.8" height="30.6" rx="5" fill="#06B6D4" stroke="#155E75" stroke-width="1.4"/>
-        <!-- Red Minsk tram accent stripe along sides -->
-        <rect x="2.6" y="10" width="1.7" height="20" rx="0.7" fill="#EF4444"/>
-        <rect x="17.7" y="10" width="1.7" height="20" rx="0.7" fill="#EF4444"/>
-        <rect x="2.6" y="38.5" width="1.7" height="20" rx="0.7" fill="#EF4444"/>
-        <rect x="17.7" y="38.5" width="1.7" height="20" rx="0.7" fill="#EF4444"/>
-        <!-- White roof decks -->
+        <rect x="1.6" y="2" width="18.8" height="30.6" rx="5" fill="#00A8B5" stroke="#0E7490" stroke-width="1.4"/>
+        <!-- Turquoise accent side trim -->
+        <rect x="2.6" y="10" width="1.7" height="20" rx="0.7" fill="#67E8F9"/>
+        <rect x="17.7" y="10" width="1.7" height="20" rx="0.7" fill="#67E8F9"/>
+        <rect x="2.6" y="38.5" width="1.7" height="20" rx="0.7" fill="#67E8F9"/>
+        <rect x="17.7" y="38.5" width="1.7" height="20" rx="0.7" fill="#67E8F9"/>
+        <!-- Light turquoise roof decks -->
         <rect x="5.2" y="10.5" width="11.6" height="19.5" rx="2" fill="#ECFEFF"/>
         <rect x="5.2" y="39" width="11.6" height="19" rx="2" fill="#ECFEFF"/>
         <!-- Tapered front windshield -->
@@ -118,7 +118,7 @@ export function getVehicleFigureSvg(
         <circle cx="15.8" cy="3.2" r="1.3" fill="#FEF9C3"/>
         <!-- Diamond Pantograph on roof -->
         <polygon points="11,13 15.8,19.5 11,26 6.2,19.5" fill="none" stroke="#1E293B" stroke-width="1.5" stroke-linejoin="round"/>
-        <line x1="5" y1="19.5" x2="17" y2="19.5" stroke="#EF4444" stroke-width="1.9" stroke-linecap="round"/>
+        <line x1="5" y1="19.5" x2="17" y2="19.5" stroke="#0E7490" stroke-width="1.9" stroke-linecap="round"/>
         <circle cx="11" cy="19.5" r="1.4" fill="#0F172A"/>
         <!-- Rear roof equipment -->
         <rect x="7" y="44" width="8" height="9" rx="1.4" fill="#CBD5E1" stroke="#64748B" stroke-width="0.8"/>
@@ -126,24 +126,24 @@ export function getVehicleFigureSvg(
     }
 
     case 3: {
-      // Compact white Minibus Mercedes Sprinter (7.0 m x 2.0 m -> body 28 x 15.6)
+      // Compact White-Gray Minibus Mercedes Sprinter (7.0 m x 2.0 m -> body 28 x 15.6)
       const w = Math.round(20 * scale);
       const h = Math.round(32 * scale);
       return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 20 32">
         <!-- Side mirrors -->
         <rect x="0.4" y="6.8" width="2" height="3" rx="0.8" fill="#1E293B"/>
         <rect x="17.6" y="6.8" width="2" height="3" rx="0.8" fill="#1E293B"/>
-        <!-- Compact van body (28 x 15.6) -->
-        <path d="M2.2 8.5 C2.2 3.8, 5 2, 10 2 C15 2, 17.8 3.8, 17.8 8.5 L17.8 27 C17.8 29, 16.2 30, 14.2 30 L5.8 30 C3.8 30, 2.2 29, 2.2 27 Z" fill="#FFFFFF" stroke="#475569" stroke-width="1.4"/>
-        <!-- Characteristic yellow-amber marshrutka side stripes -->
-        <rect x="3" y="10.5" width="1.7" height="16.5" rx="0.8" fill="#F59E0B"/>
-        <rect x="15.3" y="10.5" width="1.7" height="16.5" rx="0.8" fill="#F59E0B"/>
+        <!-- Compact white-gray van body (28 x 15.6) -->
+        <path d="M2.2 8.5 C2.2 3.8, 5 2, 10 2 C15 2, 17.8 3.8, 17.8 8.5 L17.8 27 C17.8 29, 16.2 30, 14.2 30 L5.8 30 C3.8 30, 2.2 29, 2.2 27 Z" fill="#F8FAFC" stroke="#64748B" stroke-width="1.4"/>
+        <!-- Clean silver-gray side trim -->
+        <rect x="3" y="10.5" width="1.7" height="16.5" rx="0.8" fill="#94A3B8"/>
+        <rect x="15.3" y="10.5" width="1.7" height="16.5" rx="0.8" fill="#94A3B8"/>
         <!-- Short hood & windshield -->
         <path d="M4.6 10.5 C4.6 6.8, 6.4 5.6, 10 5.6 C13.6 5.6, 15.4 6.8, 15.4 10.5 Z" fill="#1E293B"/>
-        <!-- Yellow route roof beacon -->
-        <rect x="6.5" y="12.5" width="7" height="3.2" rx="1.2" fill="#F59E0B" stroke="#B45309" stroke-width="0.7"/>
+        <!-- Subtle silver-gray roof unit -->
+        <rect x="6.5" y="12.5" width="7" height="3.2" rx="1.2" fill="#CBD5E1" stroke="#64748B" stroke-width="0.7"/>
         <!-- Roof hatch -->
-        <rect x="6.8" y="18.2" width="6.4" height="6" rx="1.2" fill="#F1F5F9" stroke="#CBD5E1" stroke-width="0.8"/>
+        <rect x="6.8" y="18.2" width="6.4" height="6" rx="1.2" fill="#E2E8F0" stroke="#94A3B8" stroke-width="0.8"/>
         <!-- Headlights & taillights -->
         <ellipse cx="6" cy="3.6" rx="1.5" ry="0.9" fill="#FEF08A"/>
         <ellipse cx="14" cy="3.6" rx="1.5" ry="0.9" fill="#FEF08A"/>
@@ -153,7 +153,7 @@ export function getVehicleFigureSvg(
     }
 
     default: {
-      // Metro emblem in the active line's official color
+      // Blue Metro emblem
       const size = Math.round(28 * scale);
       return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 26 26">
         <circle cx="13" cy="13" r="11" fill="${metroColor}" stroke="#FFFFFF" stroke-width="2"/>
@@ -214,16 +214,18 @@ export function getVehicleMiniGlyph(type: TransportType): string {
 
 /**
  * Symmetric circular classic marker (circle centered at 20,20) with north-pointing direction nose.
- * Because the circle sits at the exact center of the 40x40 SVG, rotating by Bearing keeps the
- * inner upright vehicle icon perfectly centered at all 360 degrees.
+ * Uses the single canonical transport color palette.
  */
 export function getClassicDropSvg(type: TransportType): string {
-  const color = TRANSPORT_META[normalizeTransportType(type)].classicColor;
+  const t = normalizeTransportType(type);
+  const meta = TRANSPORT_META[t];
+  const color = meta.minskColor;
+  const stroke = t === 3 ? '#64748B' : '#FFFFFF';
   return `<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 40 40">
     <!-- North direction pointer -->
-    <path d="M20 1.5 L26.5 11.5 L13.5 11.5 Z" fill="${color}" stroke="#FFFFFF" stroke-width="2.2" stroke-linejoin="round"/>
+    <path d="M20 1.5 L26.5 11.5 L13.5 11.5 Z" fill="${color}" stroke="${stroke}" stroke-width="2.2" stroke-linejoin="round"/>
     <!-- Centered body circle -->
-    <circle cx="20" cy="20" r="12.5" fill="${color}" stroke="#FFFFFF" stroke-width="2.2"/>
+    <circle cx="20" cy="20" r="12.5" fill="${color}" stroke="${stroke}" stroke-width="2.2"/>
     <!-- Mask inner border seam where pointer meets circle -->
     <path d="M15.2 10.2 L20 3.2 L24.8 10.2 Z" fill="${color}"/>
   </svg>`;
@@ -231,7 +233,7 @@ export function getClassicDropSvg(type: TransportType): string {
 
 /**
  * Builds the inner DOM HTML for a MapLibre vehicle marker element.
- * Separates the rotated body from the upright route number badge so labels are always readable.
+ * Uses the unified canonical palette across both Models and Icons modes.
  */
 export function renderVehicleMarkerHtml(params: {
   type: TransportType;
@@ -244,6 +246,17 @@ export function renderVehicleMarkerHtml(params: {
   const { number, bearing, mode, isFavorite, isSelected } = params;
   const type = normalizeTransportType(params.type);
   const meta = TRANSPORT_META[type];
+  const cutout =
+    type === 0
+      ? '#FEF08A'
+      : type === 1
+      ? '#D9F99D'
+      : type === 2
+      ? '#134E4A'
+      : type === 3
+      ? '#F8FAFC'
+      : '#0F172A';
+  const badgeBorder = type === 3 ? '#64748B' : '#FFFFFF';
   const starHtml = isFavorite
     ? `<svg class="vm-star" width="9" height="9" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M10 2L12.4 7L17.8 7.7L13.9 11.5L14.8 16.9L10 14.3L5.2 16.9L6.1 11.5L2.2 7.7L7.6 7L10 2Z"/></svg>`
     : '';
@@ -254,23 +267,23 @@ export function renderVehicleMarkerHtml(params: {
         <div class="vm-rotator" style="transform: rotate(${bearing}deg)">
           ${getClassicDropSvg(type)}
         </div>
-        <div class="vm-classic-core">
+        <div class="vm-classic-core" style="color: ${meta.inkOnColor}; --pill-cutout: ${cutout}">
           <span class="vm-glyph">${getVehicleMiniGlyph(type)}</span>
         </div>
-        <div class="vm-badge" style="--badge-bg: ${meta.classicColor}">
+        <div class="vm-badge" style="--badge-bg: ${meta.minskColor}; --badge-ink: ${meta.inkOnColor}; --badge-border: ${badgeBorder}">
           ${starHtml}<span>${escapeHtml(number)}</span>
         </div>
       </div>
     `;
   }
 
-  // Minsk realistic top-down figure mode
+  // Realistic top-down model mode
   return `
     <div class="vm-root vm-figure ${isFavorite ? 'is-fav' : ''} ${isSelected ? 'is-selected' : ''}">
       <div class="vm-rotator" style="transform: rotate(${bearing}deg)">
         ${getVehicleFigureSvg(type, isSelected ? 1.06 : 0.92)}
       </div>
-      <div class="vm-badge vm-badge-figure" style="--badge-bg: ${meta.classicColor}">
+      <div class="vm-badge vm-badge-figure" style="--badge-bg: ${meta.minskColor}; --badge-ink: ${meta.inkOnColor}; --badge-border: ${badgeBorder}">
         ${starHtml}<span>${escapeHtml(number)}</span>
       </div>
     </div>

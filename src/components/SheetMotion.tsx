@@ -63,6 +63,8 @@ export function AnimatedSheetBody({
   loadingRef.current = loading;
   const preserveHeightRef = useRef(preserveHeight);
   preserveHeightRef.current = preserveHeight;
+  const expandedRef = useRef(expanded);
+  expandedRef.current = expanded;
 
   const [heightPx, setHeightPx] = useState<number | null>(null);
   const [animate, setAnimate] = useState(false);
@@ -81,16 +83,28 @@ export function AnimatedSheetBody({
       return null;
     }
 
-    let maxBodyH = Math.round(window.innerHeight * 0.46);
+    const vh = window.visualViewport?.height || window.innerHeight;
+    const isDesktop = window.innerWidth >= 640;
+    const isTallSheet = Boolean(sheetEl?.classList.contains('sheet-tall'));
+    const isExp = expandedRef.current;
+
+    // Compute exact target detent height directly (never read a mid-transition CSS max-height!)
+    const sheetMaxH = isTallSheet
+      ? isDesktop
+        ? vh - 32
+        : vh * 0.84
+      : isExp
+      ? isDesktop
+        ? vh - 68
+        : vh * 0.84
+      : isDesktop
+      ? Math.min(480, vh - 88)
+      : vh * 0.46;
+
+    let maxBodyH = Math.round(sheetMaxH);
 
     if (sheetEl) {
       const sheetStyle = getComputedStyle(sheetEl);
-      const parsedMax = parseFloat(sheetStyle.maxHeight);
-      const sheetMaxH =
-        Number.isFinite(parsedMax) && parsedMax > 0
-          ? parsedMax
-          : window.innerHeight * 0.46;
-
       const padTop = parseFloat(sheetStyle.paddingTop) || 0;
       const padBottom = parseFloat(sheetStyle.paddingBottom) || 0;
       const borderTop = parseFloat(sheetStyle.borderTopWidth) || 0;
@@ -549,8 +563,12 @@ export function useSheetDragClose(
 
       // Tap gesture (minimal vertical travel)
       if (Math.abs(dy) < 8) {
+        const canExpandTall = Boolean(sheetEl && !sheetEl.classList.contains('sheet-tall'));
         if (st.startedCollapsed) {
           setIsCollapsed(false);
+          springTo(0, 0);
+        } else if (st.startedOnHandle && canExpandTall) {
+          setIsExpanded((v) => !v);
           springTo(0, 0);
         } else if (st.startedOnHandle && st.peekMax > 32) {
           setIsCollapsed(true);
@@ -563,20 +581,20 @@ export function useSheetDragClose(
 
       if (!st.startedCollapsed) {
         const canExpandTall = Boolean(sheetEl && !sheetEl.classList.contains('sheet-tall'));
-        // Swipe UP from compact default -> expand sheet to taller detent (78dvh)
+        // Swipe UP from compact default -> expand sheet to taller detent (84dvh)
         if (
           canExpandTall &&
           !isExpandedRef.current &&
-          (dy < -32 || (velocityPxPerSec < -320 && dy < -14))
+          (dy < -20 || (velocityPxPerSec < -200 && dy < -10))
         ) {
           setIsExpanded(true);
-          springTo(0, velocityPxPerSec * 0.35);
+          springTo(0, velocityPxPerSec * 0.25);
           return;
         }
         // Swipe DOWN from expanded detent -> return smoothly to compact default (46dvh)
         if (
           isExpandedRef.current &&
-          (dy > 32 || (velocityPxPerSec > 320 && dy > 14))
+          (dy > 26 || (velocityPxPerSec > 260 && dy > 12))
         ) {
           if (dy > st.peekMax + 70 || (velocityPxPerSec > 1750 && dy > 110)) {
             onClose();
@@ -606,10 +624,14 @@ export function useSheetDragClose(
           springTo(0, velocityPxPerSec);
         }
       } else {
-        // From peek (collapsed): swipe up -> expand, swipe down -> dismiss
-        if (dy < -28 || (velocityPxPerSec < -300 && dy < -12)) {
+        // From peek (collapsed): swipe up -> restore (or expand on strong flick), swipe down -> dismiss
+        const canExpandTall = Boolean(sheetEl && !sheetEl.classList.contains('sheet-tall'));
+        if (dy < -24 || (velocityPxPerSec < -260 && dy < -12)) {
           setIsCollapsed(false);
-          springTo(0, velocityPxPerSec);
+          if (canExpandTall && (dy < -135 || velocityPxPerSec < -1150)) {
+            setIsExpanded(true);
+          }
+          springTo(0, velocityPxPerSec * 0.45);
         } else if (dy > 42 || (velocityPxPerSec > 340 && dy > 16)) {
           onClose();
         } else {

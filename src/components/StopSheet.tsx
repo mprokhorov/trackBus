@@ -70,6 +70,15 @@ function MetroDiagonalStrip({
 }) {
   if (stations.length === 0) return null;
   const isTerminusOnly = stations.length === 1;
+  const maxLen = stations.reduce((m, s) => Math.max(m, s.length), 6);
+  const lastLen = stations[stations.length - 1]?.length ?? 8;
+  // Tight trigonometry for 10px labels tilted -50deg: sin(50°)=0.766, cos(50°)=0.643
+  const padTop = isTerminusOnly
+    ? 28
+    : Math.round(Math.min(102, Math.max(44, maxLen * 5.35 * 0.766 + 18)));
+  const padRight = isTerminusOnly
+    ? 12
+    : Math.round(Math.min(76, Math.max(30, lastLen * 5.35 * 0.643 + 10)));
 
   return (
     <div
@@ -79,7 +88,13 @@ function MetroDiagonalStrip({
     >
       <div
         className={`metro-diagonal-strip ${isTerminusOnly ? 'is-single' : ''}`}
-        style={{ '--metro-color': color } as CSSProperties}
+        style={
+          {
+            '--metro-color': color,
+            paddingTop: `${padTop}px`,
+            paddingRight: `${padRight}px`,
+          } as CSSProperties
+        }
       >
         {stations.map((name, idx) => {
           const isCurrent = idx === 0;
@@ -101,7 +116,7 @@ function MetroDiagonalStrip({
           );
         })}
         {isTerminusOnly && (
-          <span className="metro-terminus-note">Конечная станция направления</span>
+          <span className="metro-terminus-note">Конечная станция</span>
         )}
       </div>
     </div>
@@ -757,19 +772,6 @@ export function StopSheet({
       >
         {tab === 'scoreboard' && (
           <div key="tab-scoreboard" className={`scoreboard-list tab-pane tab-pane-${tabDir}`}>
-            <div className="list-toolbar">
-              <span className="legend-inline">
-                <span className="legend-item">
-                  <span className="legend-dot is-live" />
-                  GPS
-                </span>
-                <span className="legend-item">
-                  <span className="legend-dot is-sched" />
-                  Расписание
-                </span>
-              </span>
-            </div>
-
             {error && <div className="empty-box">{error}</div>}
 
             {loadingBoard && scoreboard.length === 0 && (
@@ -841,11 +843,9 @@ export function StopSheet({
                 track: getCachedRouteTrack(String(item.RouteId)),
               });
 
-              // Expanded tall diagonal platform diagram for Minsk Metro train directions
+              // Compact diagonal platform diagram on top for Minsk Metro directions
               if (metroLine) {
                 const remainingStations = getRemainingMetroStations(metroLine, stop.StopName);
-                const terminusName =
-                  remainingStations[remainingStations.length - 1] || finishStopName;
                 return (
                   <div
                     key={`${item.RouteId}-${item.EndStop}`}
@@ -857,6 +857,10 @@ export function StopSheet({
                       } as CSSProperties
                     }
                   >
+                    <MetroDiagonalStrip
+                      stations={remainingStations}
+                      color={metroLine.color}
+                    />
                     <button
                       type="button"
                       className="metro-direction-head"
@@ -879,16 +883,6 @@ export function StopSheet({
                       >
                         М
                       </span>
-                      <div className="metro-direction-meta">
-                        <div className="metro-line-kicker" style={{ color: metroLine.color }}>
-                          {metroLine.lineName}
-                        </div>
-                        <div className="metro-direction-dest">
-                          {remainingStations.length <= 1
-                            ? 'Конечная станция'
-                            : `В сторону «${terminusName}»`}
-                        </div>
-                      </div>
                       <div className="scoreboard-times">
                         {rec.primaryMinutes !== null && (
                           <span
@@ -905,10 +899,6 @@ export function StopSheet({
                         )}
                       </div>
                     </button>
-                    <MetroDiagonalStrip
-                      stations={remainingStations}
-                      color={metroLine.color}
-                    />
                   </div>
                 );
               }
@@ -1025,8 +1015,6 @@ export function StopSheet({
 
               if (metroLine) {
                 const remainingStations = getRemainingMetroStations(metroLine, stop.StopName);
-                const terminusName =
-                  remainingStations[remainingStations.length - 1] || r.FinishStopName;
                 return (
                   <div
                     key={`${r.RouteId}-${r.FinishStopName}`}
@@ -1038,6 +1026,10 @@ export function StopSheet({
                       } as CSSProperties
                     }
                   >
+                    <MetroDiagonalStrip
+                      stations={remainingStations}
+                      color={metroLine.color}
+                    />
                     <div className="metro-direction-head-row">
                       <button
                         type="button"
@@ -1058,16 +1050,6 @@ export function StopSheet({
                         >
                           М
                         </span>
-                        <div className="metro-direction-meta">
-                          <div className="metro-line-kicker" style={{ color: metroLine.color }}>
-                            {metroLine.lineName}
-                          </div>
-                          <div className="metro-direction-dest">
-                            {remainingStations.length <= 1
-                              ? 'Конечная станция'
-                              : `В сторону «${terminusName}»`}
-                          </div>
-                        </div>
                       </button>
                       <button
                         type="button"
@@ -1079,10 +1061,6 @@ export function StopSheet({
                         <IconStar size={16} filled={isAnyDirFav} />
                       </button>
                     </div>
-                    <MetroDiagonalStrip
-                      stations={remainingStations}
-                      color={metroLine.color}
-                    />
                   </div>
                 );
               }

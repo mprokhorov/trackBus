@@ -528,6 +528,46 @@ export function TransportMap({
       });
       if (img) map.addImage('fav-stop-pin', img, { pixelRatio: 2 });
     }
+
+    // Crisp rounded forward chevrons (pointing +X / East along LineString vertex direction)
+    const registerRouteArrow = (
+      id: string,
+      strokeColor: string,
+      haloStroke: string
+    ) => {
+      if (map.hasImage(id)) return;
+      const size = 28;
+      const canvas = document.createElement('canvas');
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+
+      const drawChevron = () => {
+        ctx.beginPath();
+        ctx.moveTo(10.0, 7.6);
+        ctx.lineTo(17.6, 14.0);
+        ctx.lineTo(10.0, 20.4);
+      };
+
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+
+      ctx.strokeStyle = haloStroke;
+      ctx.lineWidth = 6.2;
+      drawChevron();
+      ctx.stroke();
+
+      ctx.strokeStyle = strokeColor;
+      ctx.lineWidth = 3.6;
+      drawChevron();
+      ctx.stroke();
+
+      map.addImage(id, ctx.getImageData(0, 0, size, size), { pixelRatio: 2 });
+    };
+
+    registerRouteArrow('route-arrow-light', '#FFFFFF', 'rgba(15, 23, 42, 0.24)');
+    registerRouteArrow('route-arrow-dark', 'rgba(26, 21, 0, 0.84)', 'rgba(255, 255, 255, 0.32)');
   }, []);
 
   const ensureCustomLayers = useCallback(
@@ -598,6 +638,28 @@ export function TransportMap({
             },
           });
         }
+        if (!map.getLayer('fav-routes-arrows')) {
+          map.addLayer({
+            id: 'fav-routes-arrows',
+            type: 'symbol',
+            source: 'fav-routes-src',
+            layout: {
+              'symbol-placement': 'line',
+              'symbol-spacing': 96,
+              'icon-image': ['coalesce', ['get', 'arrowIcon'], 'route-arrow-light'],
+              'icon-size': ['interpolate', ['linear'], ['zoom'], 11, 0.34, 16, 0.5],
+              'icon-rotation-alignment': 'map',
+              'icon-pitch-alignment': 'map',
+              'icon-keep-upright': false,
+              'icon-allow-overlap': true,
+              'icon-ignore-placement': true,
+            },
+            paint: {
+              'icon-opacity': curZoom >= FAV_ROUTES_ZOOM ? 0.84 : 0,
+              'icon-opacity-transition': { duration: THRESHOLD_FADE_MS },
+            },
+          });
+        }
 
         // 2. Selected route highlighted track
         if (!map.getLayer('selected-route-casing')) {
@@ -625,6 +687,28 @@ export function TransportMap({
               'line-width': ['interpolate', ['linear'], ['zoom'], 10, 4.2, 16, 6.8],
               'line-opacity': 1,
               'line-opacity-transition': { duration: THRESHOLD_FADE_MS },
+            },
+          });
+        }
+        if (!map.getLayer('selected-route-arrows')) {
+          map.addLayer({
+            id: 'selected-route-arrows',
+            type: 'symbol',
+            source: 'selected-route-src',
+            layout: {
+              'symbol-placement': 'line',
+              'symbol-spacing': 76,
+              'icon-image': ['coalesce', ['get', 'arrowIcon'], 'route-arrow-light'],
+              'icon-size': ['interpolate', ['linear'], ['zoom'], 10, 0.42, 16, 0.66],
+              'icon-rotation-alignment': 'map',
+              'icon-pitch-alignment': 'map',
+              'icon-keep-upright': false,
+              'icon-allow-overlap': true,
+              'icon-ignore-placement': true,
+            },
+            paint: {
+              'icon-opacity': 0.94,
+              'icon-opacity-transition': { duration: THRESHOLD_FADE_MS },
             },
           });
         }
@@ -887,6 +971,20 @@ export function TransportMap({
         if (!track) continue;
         const pts = fav.direction === 'A' ? track.PointsA : track.PointsB;
         if (pts.length < 2) continue;
+        const lineColor = getRouteDisplayColor(
+          fav.type,
+          {
+            routeId: fav.routeId,
+            number: fav.number,
+            startStopName: fav.startStopName,
+            finishStopName: fav.finishStopName,
+          },
+          s.vehicleIconMode
+        );
+        const arrowIcon =
+          fav.type === 0 && s.vehicleIconMode === 'figures'
+            ? 'route-arrow-dark'
+            : 'route-arrow-light';
         features.push({
           type: 'Feature',
           geometry: {
@@ -896,16 +994,8 @@ export function TransportMap({
           properties: {
             routeId: fav.routeId,
             direction: fav.direction,
-            color: getRouteDisplayColor(
-              fav.type,
-              {
-                routeId: fav.routeId,
-                number: fav.number,
-                startStopName: fav.startStopName,
-                finishStopName: fav.finishStopName,
-              },
-              s.vehicleIconMode
-            ),
+            color: lineColor,
+            arrowIcon,
           },
         });
       }
@@ -931,6 +1021,10 @@ export function TransportMap({
           s.vehicleIconMode
         )
       : TRANSPORT_META[0].minskColor;
+    const selArrowIcon =
+      sel && sel.type === 0 && s.vehicleIconMode === 'figures'
+        ? 'route-arrow-dark'
+        : 'route-arrow-light';
 
     if (selRouteSrc) {
       if (sel && selectedTrackRef.current) {
@@ -950,6 +1044,7 @@ export function TransportMap({
                 },
                 properties: {
                   color: selColor,
+                  arrowIcon: selArrowIcon,
                 },
               },
             ],
@@ -1684,6 +1779,9 @@ export function TransportMap({
           }
           if (map.getLayer('fav-routes-line')) {
             map.setPaintProperty('fav-routes-line', 'line-opacity', showFavRoutes ? 0.92 : 0);
+          }
+          if (map.getLayer('fav-routes-arrows')) {
+            map.setPaintProperty('fav-routes-arrows', 'icon-opacity', showFavRoutes ? 0.84 : 0);
           }
           if (prev === false && showFavRoutes && favRoutesRef.current.length > 0) {
             pollVehicles();

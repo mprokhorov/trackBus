@@ -699,15 +699,15 @@ export function StopSheet({
               const metaParts: string[] = [];
               if (rec.isLivePrimary && rec.distToStopM !== null) {
                 metaParts.push(formatDistanceM(rec.distToStopM));
-              }
-              if (rec.isLivePrimary && rec.speedKmh !== null) {
-                metaParts.push(
-                  rec.isStationary
-                    ? 'стоит'
-                    : rec.speedKmh > 1
-                    ? `${rec.speedKmh} км/ч`
-                    : 'на ост.'
-                );
+                if (rec.speedKmh !== null) {
+                  metaParts.push(
+                    rec.isStationary
+                      ? 'стоит'
+                      : rec.speedKmh > 1
+                      ? `${rec.speedKmh} км/ч`
+                      : 'на ост.'
+                  );
+                }
               }
 
               return (

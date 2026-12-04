@@ -1017,14 +1017,21 @@ export function reconcileScoreboardItem(params: {
   const isLivePrimary = !item.IsScheduled1;
   const isLiveSecondary = !item.IsScheduled2;
 
-  const rawSec1 = item.Info?.[0];
-  const rawSec2 = item.Info?.[1];
-  const rawMin1 = item.InfoM?.[0];
-  const rawMin2 = item.InfoM?.[1];
+  const rawSec1 =
+    item.Info?.[0] !== undefined && item.Info[0] >= 0 ? item.Info[0] : undefined;
+  const rawSec2 =
+    item.Info?.[1] !== undefined && item.Info[1] > 0 ? item.Info[1] : undefined;
+  const rawMin1 =
+    item.InfoM?.[0] !== undefined && item.InfoM[0] >= 0 ? item.InfoM[0] : undefined;
+  const rawMin2 =
+    item.InfoM?.[1] !== undefined && item.InfoM[1] > 0 ? item.InfoM[1] : undefined;
 
   const rawVid1 = item.IdVehicle1 ? String(item.IdVehicle1).trim() : '';
   const vid1 =
     rawVid1.length > 0 && rawVid1 !== '0' && !rawVid1.startsWith('-') ? rawVid1 : null;
+  const rawVid2 = item.IdVehicle2 ? String(item.IdVehicle2).trim() : '';
+  const vid2 =
+    rawVid2.length > 0 && rawVid2 !== '0' && !rawVid2.startsWith('-') ? rawVid2 : null;
   const rec = vid1 ? motionEngine.getRecord(vid1) : undefined;
   const vehicle = liveVehicle ?? rec?.rawVehicle ?? null;
 
@@ -1152,11 +1159,21 @@ export function reconcileScoreboardItem(params: {
     }
   }
 
-  // Secondary ETA countdown
-  let secondaryMinutes: number | null = rawMin2 !== undefined ? rawMin2 : null;
+  // Secondary ETA countdown:
+  // Upstream pads missing 2nd departures with Info[1] = 0/-1 and IsScheduled2 = false (protobuf defaults).
+  // Never display an empty/sentinel slot or a "next" departure earlier than the primary departure.
+  let secondaryMinutes: number | null = null;
   if (rawSec2 !== undefined) {
-    const sec2 = Math.max(0, rawSec2 - elapsedSec);
-    secondaryMinutes = sec2 < 60 ? 0 : secToMinutes(rawSec2, sec2, rawMin2);
+    const isChronologicallyValid = rawSec1 === undefined || rawSec2 >= rawSec1;
+    if (isChronologicallyValid) {
+      const sec2 = Math.max(0, rawSec2 - elapsedSec);
+      secondaryMinutes = sec2 < 60 ? 0 : secToMinutes(rawSec2, sec2, rawMin2);
+    }
+  } else if (rawMin2 !== undefined) {
+    const isChronologicallyValid = primaryMinutes === null || rawMin2 >= primaryMinutes;
+    if (isChronologicallyValid) {
+      secondaryMinutes = Math.max(0, rawMin2 - Math.floor(elapsedSec / 60));
+    }
   }
 
   return {
@@ -1164,7 +1181,7 @@ export function reconcileScoreboardItem(params: {
     isArriving,
     isLivePrimary,
     secondaryMinutes,
-    isLiveSecondary,
+    isLiveSecondary: isLiveSecondary && (vid2 !== null || item.Type === 4),
     distToStopM,
     stopsAway,
     speedKmh,

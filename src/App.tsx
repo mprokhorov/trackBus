@@ -10,6 +10,7 @@ import type {
   RouteDirection,
   SearchAddressHit,
   SelectedRouteState,
+  TransportType,
 } from './types/transport';
 import {
   loadFavoriteRoutes,
@@ -20,12 +21,20 @@ import {
   saveSettings,
 } from './utils/storage';
 import type { ResolvedTheme } from './utils/mapStyles';
-import { TransportMap, type MapCameraCommand } from './components/TransportMap';
-import { StopSheet } from './components/StopSheet';
+import {
+  TransportMap,
+  type MapCameraCommand,
+  type MapCameraSnapshot,
+} from './components/TransportMap';
+import { StopSheet, type StopTab } from './components/StopSheet';
 import { RouteSheet } from './components/RouteSheet';
 import { SearchSheet } from './components/SearchSheet';
 import { FavoritesSheet } from './components/FavoritesSheet';
 import { SettingsSheet } from './components/SettingsSheet';
+import {
+  resetSharedSheetBodyHeight,
+  type SheetNavMode,
+} from './components/SheetMotion';
 
 type ActiveOverlay =
   | { kind: 'none' }
@@ -34,6 +43,29 @@ type ActiveOverlay =
   | { kind: 'settings' }
   | { kind: 'stop'; stop: ApiStop }
   | { kind: 'route'; route: SelectedRouteState; vehicle: ApiVehicle | null };
+
+interface HistoryEntry {
+  overlay: Exclude<ActiveOverlay, { kind: 'none' }>;
+  highlightedVehicleId: string | null;
+  camera: MapCameraSnapshot | null;
+}
+
+const MAX_HISTORY_DEPTH = 12;
+
+function isSameOverlay(a: ActiveOverlay, b: ActiveOverlay): boolean {
+  if (a.kind !== b.kind) return false;
+  if (a.kind === 'stop' && b.kind === 'stop') {
+    return a.stop.StopId === b.stop.StopId;
+  }
+  if (a.kind === 'route' && b.kind === 'route') {
+    return (
+      a.route.routeId === b.route.routeId &&
+      a.route.direction === b.route.direction &&
+      (a.vehicle?.VehicleId ?? null) === (b.vehicle?.VehicleId ?? null)
+    );
+  }
+  return true;
+}
 
 function getSystemDark(): boolean {
   return (
@@ -54,36 +86,120 @@ export default function App() {
   );
 
   const [overlay, setOverlay] = useState<ActiveOverlay>({ kind: 'none' });
+  const overlayRef = useRef<ActiveOverlay>(overlay);
+  overlayRef.current = overlay;
+
+  const [navMode, setNavMode] = useState<SheetNavMode>('open');
+  const [canGoBack, setCanGoBack] = useState(false);
+  const historyRef = useRef<HistoryEntry[]>([]);
+  const searchDraftRef = useRef<{ query: string; typeFilter: TransportType }>({
+    query: '',
+    typeFilter: 0,
+  });
+  const stopTabByIdRef = useRef<Map<string, StopTab>>(new Map());
+
   const [sheetExpandSeq, setSheetExpandSeq] = useState(0);
   const [isClosing, setIsClosing] = useState(false);
   const closeTimerRef = useRef<number | null>(null);
   const [highlightedVehicleId, setHighlightedVehicleId] = useState<string | null>(
     null
   );
+  const highlightedVehicleIdRef = useRef<string | null>(highlightedVehicleId);
+  highlightedVehicleIdRef.current = highlightedVehicleId;
+
   const [activeRouteVehiclesCount, setActiveRouteVehiclesCount] = useState(0);
   const [cameraCommand, setCameraCommand] = useState<MapCameraCommand | null>(null);
   const cameraSeqRef = useRef(0);
+  const cameraSnapshotRef = useRef<(() => MapCameraSnapshot | null) | null>(null);
 
-  const openOverlay = useCallback((next: ActiveOverlay) => {
-    if (closeTimerRef.current !== null) {
-      window.clearTimeout(closeTimerRef.current);
-      closeTimerRef.current = null;
-    }
-    setIsClosing(false);
-    setSheetExpandSeq((s) => s + 1);
-    setOverlay(next);
+  const restoreCamera = useCallback((snapshot: MapCameraSnapshot) => {
+    cameraSeqRef.current += 1;
+    setCameraCommand({
+      id: cameraSeqRef.current,
+      kind: 'restore',
+      snapshot,
+    });
   }, []);
+
+  const openOverlay = useCallback(
+    (
+      next: Exclude<ActiveOverlay, { kind: 'none' }>,
+      opts?: { replace?: boolean; nextHighlight?: string | null }
+    ) => {
+      if (closeTimerRef.current !== null) {
+        window.clearTimeout(closeTimerRef.current);
+        closeTimerRef.current = null;
+      }
+      setIsClosing(false);
+      setSheetExpandSeq((s) => s + 1);
+
+      const cur = overlayRef.current;
+      if (cur.kind === 'none') {
+        historyRef.current = [];
+        setCanGoBack(false);
+        setNavMode('open');
+      } else if (opts?.replace || isSameOverlay(cur, next)) {
+        setNavMode('push');
+      } else {
+        const snapshot = cameraSnapshotRef.current?.() ?? null;
+        historyRef.current.push({
+          overlay: cur,
+          highlightedVehicleId: highlightedVehicleIdRef.current,
+          camera: snapshot,
+        });
+        if (historyRef.current.length > MAX_HISTORY_DEPTH) {
+          historyRef.current.shift();
+        }
+        setCanGoBack(true);
+        setNavMode('push');
+      }
+
+      if (opts?.nextHighlight !== undefined) {
+        setHighlightedVehicleId(opts.nextHighlight);
+      }
+      setOverlay(next);
+    },
+    []
+  );
 
   const closeOverlay = useCallback((clearHighlight = false) => {
     if (closeTimerRef.current !== null) return;
     setIsClosing(true);
     closeTimerRef.current = window.setTimeout(() => {
       closeTimerRef.current = null;
+      historyRef.current = [];
+      setCanGoBack(false);
+      searchDraftRef.current = { query: '', typeFilter: 0 };
+      stopTabByIdRef.current.clear();
+      resetSharedSheetBodyHeight();
       if (clearHighlight) setHighlightedVehicleId(null);
       setOverlay({ kind: 'none' });
       setIsClosing(false);
     }, 260);
   }, []);
+
+  const goBackOverlay = useCallback(() => {
+    const prev = historyRef.current.pop();
+    if (!prev) {
+      closeOverlay(overlayRef.current.kind === 'route');
+      return;
+    }
+
+    if (closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+    setIsClosing(false);
+    setCanGoBack(historyRef.current.length > 0);
+    setNavMode('pop');
+    setSheetExpandSeq((s) => s + 1);
+    setHighlightedVehicleId(prev.highlightedVehicleId);
+    setOverlay(prev.overlay);
+
+    if (prev.camera) {
+      restoreCamera(prev.camera);
+    }
+  }, [closeOverlay, restoreCamera]);
 
   useEffect(() => {
     return () => {
@@ -96,11 +212,14 @@ export default function App() {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         closeOverlay(overlay.kind === 'route');
+      } else if (e.altKey && e.key === 'ArrowLeft' && historyRef.current.length > 0) {
+        e.preventDefault();
+        goBackOverlay();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [overlay.kind, closeOverlay]);
+  }, [overlay.kind, closeOverlay, goBackOverlay]);
 
   // Follow device dark/light theme automatically when themeMode === 'system'
   useEffect(() => {
@@ -205,8 +324,7 @@ export default function App() {
   // Clicking a stop on the map: pan gently without changing zoom (never unzoom!)
   const handleSelectStopFromMap = useCallback(
     (stop: ApiStop) => {
-      setHighlightedVehicleId(null);
-      openOverlay({ kind: 'stop', stop });
+      openOverlay({ kind: 'stop', stop }, { nextHighlight: null });
       focusPoint(stop.Point.Longitude, stop.Point.Latitude);
     },
     [focusPoint, openOverlay]
@@ -215,8 +333,7 @@ export default function App() {
   // Selecting a stop from Search / Favorites / Route timeline: zoom IN if zoomed far out, NEVER unzoom
   const handleSelectStopFromList = useCallback(
     (stop: ApiStop) => {
-      setHighlightedVehicleId(null);
-      openOverlay({ kind: 'stop', stop });
+      openOverlay({ kind: 'stop', stop }, { nextHighlight: null });
       focusPoint(stop.Point.Longitude, stop.Point.Latitude, { minZoom: 15.4 });
     },
     [focusPoint, openOverlay]
@@ -224,25 +341,29 @@ export default function App() {
 
   const handleOpenRoute = useCallback(
     (route: SelectedRouteState, focusVehicleId?: string) => {
-      setHighlightedVehicleId(focusVehicleId ?? null);
-      openOverlay({ kind: 'route', route, vehicle: null });
+      openOverlay(
+        { kind: 'route', route, vehicle: null },
+        { nextHighlight: focusVehicleId ?? null }
+      );
     },
     [openOverlay]
   );
 
   const handleSelectVehicle = useCallback(
     (vehicle: ApiVehicle, resolvedDir: RouteDirection) => {
-      setHighlightedVehicleId(String(vehicle.VehicleId));
-      openOverlay({
-        kind: 'route',
-        route: {
-          routeId: String(vehicle.RouteId),
-          direction: resolvedDir,
-          number: String(vehicle.Number),
-          type: vehicle.Type,
+      openOverlay(
+        {
+          kind: 'route',
+          route: {
+            routeId: String(vehicle.RouteId),
+            direction: resolvedDir,
+            number: String(vehicle.Number),
+            type: vehicle.Type,
+          },
+          vehicle,
         },
-        vehicle,
-      });
+        { nextHighlight: String(vehicle.VehicleId) }
+      );
     },
     [openOverlay]
   );
@@ -289,6 +410,7 @@ export default function App() {
           selectedRoute={selectedRoute}
           highlightedVehicleId={highlightedVehicleId}
           cameraCommand={cameraCommand}
+          cameraSnapshotRef={cameraSnapshotRef}
           onSelectStop={handleSelectStopFromMap}
           onSelectVehicle={handleSelectVehicle}
           onActiveRouteVehiclesCount={setActiveRouteVehiclesCount}
@@ -343,6 +465,11 @@ export default function App() {
             favoriteRoutes={favoriteRoutes}
             closing={isClosing}
             expandSignal={sheetExpandSeq}
+            navMode={navMode}
+            canGoBack={canGoBack}
+            initialTab={stopTabByIdRef.current.get(overlay.stop.StopId) ?? 'scoreboard'}
+            onTabChange={(t) => stopTabByIdRef.current.set(overlay.stop.StopId, t)}
+            onBack={goBackOverlay}
             onToggleFavoriteStop={handleToggleFavoriteStop}
             onToggleFavoriteRoute={handleToggleFavoriteRoute}
             onOpenRoute={handleOpenRoute}
@@ -352,7 +479,7 @@ export default function App() {
 
         {overlay.kind === 'route' && (
           <RouteSheet
-            key={overlay.route.routeId}
+            key="route-sheet"
             route={overlay.route}
             activeVehicle={overlay.vehicle}
             liveVehiclesCount={activeRouteVehiclesCount}
@@ -360,8 +487,14 @@ export default function App() {
             favoriteRoutes={favoriteRoutes}
             closing={isClosing}
             expandSignal={sheetExpandSeq}
+            navMode={navMode}
+            canGoBack={canGoBack}
+            onBack={goBackOverlay}
             onSwitchDirection={(nextRoute) =>
-              openOverlay({ kind: 'route', route: nextRoute, vehicle: null })
+              openOverlay(
+                { kind: 'route', route: nextRoute, vehicle: null },
+                { replace: true, nextHighlight: null }
+              )
             }
             onToggleFavoriteRoute={handleToggleFavoriteRoute}
             onSelectStopFromRoute={handleSelectStopFromList}
@@ -377,6 +510,14 @@ export default function App() {
             favoriteRoutes={favoriteRoutes}
             closing={isClosing}
             expandSignal={sheetExpandSeq}
+            navMode={navMode}
+            canGoBack={canGoBack}
+            initialQuery={searchDraftRef.current.query}
+            initialTypeFilter={searchDraftRef.current.typeFilter}
+            onDraftChange={(q, tf) => {
+              searchDraftRef.current = { query: q, typeFilter: tf };
+            }}
+            onBack={goBackOverlay}
             onSelectStop={handleSelectStopFromList}
             onSelectRoute={(r) => handleOpenRoute(r)}
             onSelectPlace={handleSelectPlace}
@@ -392,6 +533,9 @@ export default function App() {
             vehicleIconMode={settings.vehicleIconMode}
             closing={isClosing}
             expandSignal={sheetExpandSeq}
+            navMode={navMode}
+            canGoBack={canGoBack}
+            onBack={goBackOverlay}
             onSelectStop={handleSelectStopFromList}
             onSelectRoute={(r) => handleOpenRoute(r)}
             onRemoveStop={(stopId) =>
@@ -411,6 +555,9 @@ export default function App() {
             favoriteRoutes={favoriteRoutes}
             closing={isClosing}
             expandSignal={sheetExpandSeq}
+            navMode={navMode}
+            canGoBack={canGoBack}
+            onBack={goBackOverlay}
             onChangeSettings={setSettings}
             onImportBackup={(stops, routes, importedSettings) => {
               setFavoriteStops(stops);

@@ -212,6 +212,42 @@ export async function getStopInfo(
   }
 }
 
+const stopRoutesCache = new Map<string, ApiRouteSummary[]>();
+const scheduleCache = new Map<string, ApiScheduleResponse>();
+const scoreboardRecentCache = new Map<
+  string,
+  { items: ApiScoreboardItem[]; fetchedAt: number }
+>();
+const SCOREBOARD_RECENT_TTL_MS = 15_000;
+
+function makeStopKey(stopId: string, types: TransportType[]): string {
+  return `${stopId}|${types.slice().sort().join(',')}`;
+}
+
+export function getCachedStopRoutes(
+  stopId: string,
+  types: TransportType[] = [0, 1, 2, 3, 4]
+): ApiRouteSummary[] | undefined {
+  return stopRoutesCache.get(makeStopKey(String(stopId), types));
+}
+
+export function getCachedSchedule(
+  stopId: string,
+  routeId: string | number
+): ApiScheduleResponse | undefined {
+  return scheduleCache.get(`${stopId}|${routeId}`);
+}
+
+export function getRecentScoreboard(
+  stopId: string,
+  types: TransportType[] = [0, 1, 2, 3, 4]
+): { items: ApiScoreboardItem[]; fetchedAt: number } | undefined {
+  const entry = scoreboardRecentCache.get(makeStopKey(String(stopId), types));
+  if (!entry) return undefined;
+  if (Date.now() - entry.fetchedAt > SCOREBOARD_RECENT_TTL_MS) return undefined;
+  return entry;
+}
+
 /**
  * Routes passing through a stop (endpoint name has upstream spelling GetStopRouts).
  */
@@ -220,38 +256,53 @@ export async function getStopRoutes(
   types: TransportType[] = [0, 1, 2, 3, 4],
   signal?: AbortSignal
 ): Promise<ApiRouteSummary[]> {
-  return postNdjson<ApiRouteSummary>(
+  const cacheKey = makeStopKey(String(stopId), types);
+  const cached = stopRoutesCache.get(cacheKey);
+  if (cached) return cached;
+
+  const list = await postNdjson<ApiRouteSummary>(
     'GetStopRouts',
     { StopId: String(stopId), Types: types },
     signal
   );
+  stopRoutesCache.set(cacheKey, list);
+  return list;
 }
 
 /**
- * Live arrival predictions for a stop.
+ * Live arrival predictions for a stop (always network-fresh; updates short SWR snapshot for Back navigation).
  */
 export async function getScoreboard(
   stopId: string,
   types: TransportType[] = [0, 1, 2, 3, 4],
   signal?: AbortSignal
 ): Promise<ApiScoreboardItem[]> {
-  return postNdjson<ApiScoreboardItem>(
+  const items = await postNdjson<ApiScoreboardItem>(
     'GetScoreboard',
     { StopId: String(stopId), Types: types },
     signal
   );
+  scoreboardRecentCache.set(makeStopKey(String(stopId), types), {
+    items,
+    fetchedAt: Date.now(),
+  });
+  return items;
 }
 
 /**
- * Full timetable for a specific stop + route.
+ * Full timetable for a specific stop + route (cached per session).
  */
 export async function getSchedule(
   stopId: string,
   routeId: string | number,
   signal?: AbortSignal
 ): Promise<ApiScheduleResponse> {
+  const cacheKey = `${stopId}|${routeId}`;
+  const cached = scheduleCache.get(cacheKey);
+  if (cached) return cached;
+
   const numRoute = Number(routeId);
-  return postJson<ApiScheduleResponse>(
+  const data = await postJson<ApiScheduleResponse>(
     'GetSchedule',
     {
       StopId: String(stopId),
@@ -259,6 +310,8 @@ export async function getSchedule(
     },
     signal
   );
+  scheduleCache.set(cacheKey, data);
+  return data;
 }
 
 /**

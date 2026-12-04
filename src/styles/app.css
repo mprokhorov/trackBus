@@ -955,6 +955,28 @@ input[type='range']::-webkit-slider-thumb {
   }
 }
 
+@keyframes sheetNavPush {
+  from {
+    opacity: 0;
+    transform: translate3d(20px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes sheetNavPop {
+  from {
+    opacity: 0;
+    transform: translate3d(-20px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
 .sheet {
   position: absolute;
   left: 0;
@@ -978,6 +1000,25 @@ input[type='range']::-webkit-slider-thumb {
   will-change: transform;
   contain: layout style;
   transition: background-color 0.24s var(--ease-fluid), border-color 0.24s var(--ease-fluid);
+}
+
+/* When navigating inside an already-open sheet (push/pop), keep the glass frame anchored
+   and smoothly glide only the inner header & content horizontally like iOS NavigationStack */
+.sheet.is-nav-push,
+.sheet.is-nav-pop {
+  animation: none;
+}
+
+.sheet.is-nav-push .sheet-header,
+.sheet.is-nav-push .search-top-bar,
+.sheet.is-nav-push .sheet-body-inner {
+  animation: sheetNavPush 0.36s var(--ease-spring-smooth);
+}
+
+.sheet.is-nav-pop .sheet-header,
+.sheet.is-nav-pop .search-top-bar,
+.sheet.is-nav-pop .sheet-body-inner {
+  animation: sheetNavPop 0.36s var(--ease-spring-smooth);
 }
 
 /* Refractive Liquid Glass luminous rim along top curved edge */
@@ -1084,8 +1125,17 @@ input[type='range']::-webkit-slider-thumb {
 .sheet-header {
   display: flex;
   align-items: flex-start;
-  gap: 12px;
+  gap: 11px;
   padding: 6px 16px 14px;
+}
+
+.sheet-back-btn {
+  color: var(--ink);
+  animation: badgePop 0.36s var(--ease-spring-snappy);
+}
+
+.sheet-back-btn svg {
+  transform: translateX(-0.5px);
 }
 
 .sheet-title-block {
@@ -3628,6 +3678,13 @@ input[type='range']::-webkit-slider-thumb {
 @media (prefers-reduced-motion: reduce) {
   .sheet,
   .sheet.is-closing,
+  .sheet.is-nav-push .sheet-header,
+  .sheet.is-nav-push .search-top-bar,
+  .sheet.is-nav-push .sheet-body-inner,
+  .sheet.is-nav-pop .sheet-header,
+  .sheet.is-nav-pop .search-top-bar,
+  .sheet.is-nav-pop .sheet-body-inner,
+  .sheet-back-btn,
   .sheet-body.is-height-animated,
   .seg-indicator,
   .tab-pane-right,

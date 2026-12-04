@@ -9,6 +9,16 @@ import {
   type ReactNode,
 } from 'react';
 
+export type SheetNavMode = 'open' | 'push' | 'pop';
+
+// Tracks the settled body height while an overlay stack is open so navigating between
+// sheets (e.g. Route -> Stop -> Back) holds height seamlessly without collapsing to skeletons.
+let sharedOpenBodyHeight: number | null = null;
+
+export function resetSharedSheetBodyHeight(): void {
+  sharedOpenBodyHeight = null;
+}
+
 interface AnimatedSheetBodyProps {
   children: ReactNode;
   className?: string;
@@ -16,30 +26,46 @@ interface AnimatedSheetBodyProps {
   minHeight?: number;
   /** Changing this key resets scrollTop smoothly to 0 (e.g. tab switch) */
   resetScrollKey?: string | number;
+  /**
+   * When true, holds the current sheet body height (never shrinks to a shorter skeleton).
+   * Once loading completes, settles smoothly ONCE only if the final content height differs.
+   */
+  loading?: boolean;
+  /**
+   * When true (navigating between already-open sheets via push/pop), inherits the previous
+   * sheet's settled body height on mount so the sheet frame never bounces during transitions.
+   */
+  preserveHeight?: boolean;
 }
 
 /**
  * Smoothly animates the height of a bottom sheet's scrollable body whenever its
  * content changes (switching tabs, skeletons -> data, day switch, search filtering),
- * coalescing ResizeObserver bursts into a single animation frame and pausing during
- * sheet drags/dismissal to keep 120Hz frame pacing rock-solid.
+ * holding height steady during async loads so the sheet never shrinks and rebounds.
  */
 export function AnimatedSheetBody({
   children,
   className = '',
   minHeight = 140,
   resetScrollKey,
+  loading = false,
+  preserveHeight = false,
 }: AnimatedSheetBodyProps) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const innerRef = useRef<HTMLDivElement | null>(null);
   const measureRafRef = useRef<number | null>(null);
+  const loadingRef = useRef(loading);
+  loadingRef.current = loading;
+  const preserveHeightRef = useRef(preserveHeight);
+  preserveHeightRef.current = preserveHeight;
+
   const [heightPx, setHeightPx] = useState<number | null>(null);
   const [animate, setAnimate] = useState(false);
 
-  const measureNow = useCallback(() => {
+  const computeBounds = useCallback(() => {
     const scrollEl = scrollRef.current;
     const innerEl = innerRef.current;
-    if (!scrollEl || !innerEl) return;
+    if (!scrollEl || !innerEl) return null;
 
     const sheetEl = scrollEl.closest('.sheet') as HTMLElement | null;
     if (
@@ -47,7 +73,7 @@ export function AnimatedSheetBody({
       (sheetEl.classList.contains('is-closing') ||
         sheetEl.classList.contains('is-dragging'))
     ) {
-      return;
+      return null;
     }
 
     let maxBodyH = Math.round(window.innerHeight * 0.6);
@@ -83,9 +109,30 @@ export function AnimatedSheetBody({
     }
 
     const contentH = Math.ceil(innerEl.scrollHeight);
-    const clamped = Math.min(maxBodyH, Math.max(Math.min(minHeight, maxBodyH), contentH));
-    setHeightPx((prev) => (prev === clamped ? prev : clamped));
+    const floorH = Math.min(minHeight, maxBodyH);
+    const clamped = Math.min(maxBodyH, Math.max(floorH, contentH));
+    return { maxBodyH, floorH, clamped };
   }, [minHeight]);
+
+  const measureNow = useCallback(() => {
+    const bounds = computeBounds();
+    if (!bounds) return;
+    const { clamped } = bounds;
+
+    setHeightPx((prev) => {
+      // Never shrink while new data is loading — avoid shrink-then-rebound bounce!
+      if (loadingRef.current && prev !== null && clamped < prev) {
+        return prev;
+      }
+      if (!loadingRef.current) {
+        sharedOpenBodyHeight = clamped;
+      }
+      if (prev !== null && Math.abs(prev - clamped) <= 1) {
+        return prev;
+      }
+      return clamped;
+    });
+  }, [computeBounds]);
 
   const scheduleMeasure = useCallback(() => {
     if (measureRafRef.current !== null) return;
@@ -95,13 +142,47 @@ export function AnimatedSheetBody({
     });
   }, [measureNow]);
 
-  // Measure immediately on mount (before first paint) without height transition,
-  // then enable smooth spring height transitions on the next animation frame.
+  // Measure before first paint: if navigating from an already-open sheet, seed height
+  // from sharedOpenBodyHeight so the sheet shell stays rock-steady instead of jumping.
   useLayoutEffect(() => {
-    measureNow();
-    const raf = requestAnimationFrame(() => setAnimate(true));
-    return () => cancelAnimationFrame(raf);
-  }, [measureNow]);
+    const bounds = computeBounds();
+    if (bounds) {
+      const { maxBodyH, floorH, clamped } = bounds;
+      const inherited =
+        preserveHeightRef.current && sharedOpenBodyHeight !== null
+          ? Math.min(maxBodyH, Math.max(floorH, sharedOpenBodyHeight))
+          : null;
+
+      if (inherited !== null) {
+        setHeightPx(inherited);
+      } else {
+        setHeightPx(clamped);
+        if (!loadingRef.current) {
+          sharedOpenBodyHeight = clamped;
+        }
+      }
+    }
+
+    let raf2 = 0;
+    const raf1 = requestAnimationFrame(() => {
+      setAnimate(true);
+      // If inherited height differs from already-ready (cached) content, glide smoothly once
+      if (!loadingRef.current) {
+        raf2 = requestAnimationFrame(() => measureNow());
+      }
+    });
+    return () => {
+      cancelAnimationFrame(raf1);
+      if (raf2) cancelAnimationFrame(raf2);
+    };
+  }, [computeBounds, measureNow]);
+
+  // When loading finishes, measure once and settle only if final height genuinely changed
+  useEffect(() => {
+    if (!loading) {
+      scheduleMeasure();
+    }
+  }, [loading, scheduleMeasure]);
 
   useEffect(() => {
     const innerEl = innerRef.current;

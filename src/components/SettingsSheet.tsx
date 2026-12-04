@@ -1,5 +1,6 @@
 import { useRef, useState, type CSSProperties } from 'react';
 import {
+  IconBack,
   IconCheck,
   IconClose,
   IconDownload,
@@ -10,7 +11,7 @@ import {
   IconSun,
   IconUpload,
 } from './Icons';
-import { AnimatedSheetBody, useSheetDragClose } from './SheetMotion';
+import { AnimatedSheetBody, useSheetDragClose, type SheetNavMode } from './SheetMotion';
 import type {
   AppSettings,
   FavoriteRoute,
@@ -33,6 +34,9 @@ interface SettingsSheetProps {
   favoriteRoutes: FavoriteRoute[];
   closing?: boolean;
   expandSignal?: number;
+  navMode?: SheetNavMode;
+  canGoBack?: boolean;
+  onBack?: () => void;
   onChangeSettings: (next: AppSettings) => void;
   onImportBackup: (
     stops: FavoriteStop[],
@@ -74,6 +78,9 @@ export function SettingsSheet({
   favoriteRoutes,
   closing = false,
   expandSignal,
+  navMode = 'open',
+  canGoBack = false,
+  onBack,
   onChangeSettings,
   onImportBackup,
   onJumpToSettlement,
@@ -157,11 +164,13 @@ export function SettingsSheet({
   const themeIndex = Math.max(0, themeOptions.findIndex((o) => o.id === settings.themeMode));
   const mapBaseIndex = settings.mapBaseMode === 'satellite' ? 1 : 0;
   const satProviderIndex = settings.satelliteProvider === 'google' ? 1 : 0;
+  const navClass =
+    navMode === 'push' ? 'is-nav-push' : navMode === 'pop' ? 'is-nav-pop' : '';
 
   return (
     <section
       ref={sheetRef}
-      className={`sheet sheet-tall ${closing ? 'is-closing' : ''} ${
+      className={`sheet sheet-tall ${navClass} ${closing ? 'is-closing' : ''} ${
         isCollapsed ? 'is-collapsed' : ''
       }`}
       style={sheetStyle}
@@ -171,6 +180,17 @@ export function SettingsSheet({
         <div className="sheet-handle" />
 
         <header className="sheet-header">
+          {canGoBack && onBack && (
+            <button
+              type="button"
+              className="icon-action-btn sheet-back-btn"
+              onClick={onBack}
+              aria-label="Назад"
+              title="Назад"
+            >
+              <IconBack size={18} />
+            </button>
+          )}
           <div className="sheet-title-block">
             <h2 className="sheet-title">Настройки</h2>
           </div>
@@ -185,7 +205,11 @@ export function SettingsSheet({
         </header>
       </div>
 
-      <AnimatedSheetBody className="settings-body" minHeight={300}>
+      <AnimatedSheetBody
+        className="settings-body"
+        minHeight={300}
+        preserveHeight={navMode !== 'open'}
+      >
         {/* 1. Theme */}
         <div className="settings-card">
           <div className="settings-card-title">Тема оформления</div>

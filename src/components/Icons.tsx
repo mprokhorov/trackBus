@@ -87,6 +87,28 @@ export function IconClose({ size = 18, className, style }: IconProps) {
   );
 }
 
+export function IconBack({ size = 18, className, style }: IconProps) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 20 20"
+      fill="none"
+      className={className}
+      style={style}
+      aria-hidden="true"
+    >
+      <path
+        d="M12.25 4.75L7 10L12.25 15.25"
+        stroke="currentColor"
+        strokeWidth="2.15"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
 export function IconPlus({ size = 18, className, style }: IconProps) {
   return (
     <svg

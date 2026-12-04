@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useCallback } from 'react';
+import { useEffect, useRef, useState, useCallback, type MutableRefObject } from 'react';
 import * as maplibregl from 'maplibre-gl';
 import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import 'maplibre-gl/dist/maplibre-gl.css';
@@ -56,6 +56,12 @@ import {
 import { renderVehicleMarkerHtml } from '../utils/vehicleSvg';
 import { motionEngine } from '../utils/motionEngine';
 
+export interface MapCameraSnapshot {
+  center: [number, number];
+  zoom: number;
+  bearing: number;
+}
+
 export type MapCameraCommand =
   | {
       id: number;
@@ -68,6 +74,11 @@ export type MapCameraCommand =
   | {
       id: number;
       kind: 'fitRoute';
+    }
+  | {
+      id: number;
+      kind: 'restore';
+      snapshot: MapCameraSnapshot;
     };
 
 interface TransportMapProps {
@@ -78,6 +89,7 @@ interface TransportMapProps {
   selectedRoute: SelectedRouteState | null;
   highlightedVehicleId: string | null;
   cameraCommand: MapCameraCommand | null;
+  cameraSnapshotRef?: MutableRefObject<(() => MapCameraSnapshot | null) | null>;
   onSelectStop: (stop: ApiStop) => void;
   onSelectVehicle: (vehicle: ApiVehicle, resolvedDir: RouteDirection) => void;
   onActiveRouteVehiclesCount: (count: number) => void;
@@ -156,6 +168,7 @@ export function TransportMap({
   selectedRoute,
   highlightedVehicleId,
   cameraCommand,
+  cameraSnapshotRef,
   onSelectStop,
   onSelectVehicle,
   onActiveRouteVehiclesCount,
@@ -168,6 +181,23 @@ export function TransportMap({
   const lastStyleKeyRef = useRef('');
   const userInteractedRef = useRef(false);
   const initialGeoDoneRef = useRef(false);
+
+  useEffect(() => {
+    if (!cameraSnapshotRef) return;
+    cameraSnapshotRef.current = () => {
+      const m = mapRef.current;
+      if (!m) return null;
+      const c = m.getCenter();
+      return {
+        center: [c.lng, c.lat],
+        zoom: m.getZoom(),
+        bearing: m.getBearing(),
+      };
+    };
+    return () => {
+      cameraSnapshotRef.current = null;
+    };
+  }, [cameraSnapshotRef]);
 
   const [mapReady, setMapReady] = useState(false);
   const [showCompass, setShowCompass] = useState(false);
@@ -1893,6 +1923,30 @@ export function TransportMap({
     const map = mapRef.current;
     if (!map || !cameraCommand) return;
     userInteractedRef.current = true;
+
+    if (cameraCommand.kind === 'restore') {
+      const { snapshot } = cameraCommand;
+      const curCenter = map.getCenter();
+      const curZoom = map.getZoom();
+      const curBearing = map.getBearing();
+      const unchanged =
+        Math.abs(curCenter.lng - snapshot.center[0]) < 1e-5 &&
+        Math.abs(curCenter.lat - snapshot.center[1]) < 1e-5 &&
+        Math.abs(curZoom - snapshot.zoom) < 0.03 &&
+        Math.abs(curBearing - snapshot.bearing) < 0.5;
+      if (!unchanged) {
+        map.easeTo({
+          center: snapshot.center,
+          zoom: snapshot.zoom,
+          bearing: snapshot.bearing,
+          padding: { top: 0, right: 0, bottom: 0, left: 0 },
+          duration: 560,
+          easing: easeOutQuart,
+          essential: true,
+        });
+      }
+      return;
+    }
 
     if (cameraCommand.kind === 'fitRoute') {
       const sel = selectedRouteRef.current;

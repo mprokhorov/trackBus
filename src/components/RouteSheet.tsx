@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import {
+  IconBack,
   IconClose,
   IconCompass,
   IconFitRoute,
@@ -9,7 +10,7 @@ import {
   IconSwap,
 } from './Icons';
 import { RouteEndpoints } from './RouteEndpoints';
-import { AnimatedSheetBody, useSheetDragClose } from './SheetMotion';
+import { AnimatedSheetBody, useSheetDragClose, type SheetNavMode } from './SheetMotion';
 import type {
   ApiRouteStops,
   ApiRouteTrack,
@@ -22,6 +23,7 @@ import type {
 } from '../types/transport';
 import { formatStopAddress, makeFavoriteRouteKey } from '../types/transport';
 import {
+  getCachedRouteStops,
   getCachedRouteTrack,
   getRouteStops,
   getRouteTrack,
@@ -40,6 +42,9 @@ interface RouteSheetProps {
   favoriteRoutes: FavoriteRoute[];
   closing?: boolean;
   expandSignal?: number;
+  navMode?: SheetNavMode;
+  canGoBack?: boolean;
+  onBack?: () => void;
   onSwitchDirection: (next: SelectedRouteState) => void;
   onToggleFavoriteRoute: (fav: FavoriteRoute) => void;
   onSelectStopFromRoute: (stop: ApiStop) => void;
@@ -55,20 +60,27 @@ export function RouteSheet({
   favoriteRoutes,
   closing = false,
   expandSignal,
+  navMode = 'open',
+  canGoBack = false,
+  onBack,
   onSwitchDirection,
   onToggleFavoriteRoute,
   onSelectStopFromRoute,
   onShowFullRoute,
   onClose,
 }: RouteSheetProps) {
-  const [routeStops, setRouteStops] = useState<ApiRouteStops | null>(null);
+  const initialStopsCached = getCachedRouteStops(route.routeId) ?? null;
+  const [routeStops, setRouteStops] = useState<ApiRouteStops | null>(() => initialStopsCached);
+  const [loadedStopsRouteId, setLoadedStopsRouteId] = useState<string | null>(() =>
+    initialStopsCached ? route.routeId : null
+  );
   const [routeTrack, setRouteTrack] = useState<ApiRouteTrack | null>(() =>
     getCachedRouteTrack(route.routeId) ?? null
   );
   const [routeVehicles, setRouteVehicles] = useState<
     Array<{ vehicle: ApiVehicle; direction: RouteDirection }>
   >([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => !initialStopsCached);
   const [flipCount, setFlipCount] = useState(0);
   const [tick, setTick] = useState(0);
 
@@ -86,15 +98,29 @@ export function RouteSheet({
   }, [activeVehicle, route.type]);
 
   useEffect(() => {
+    const cached = getCachedRouteStops(route.routeId);
+    if (cached) {
+      setRouteStops(cached);
+      setLoadedStopsRouteId(route.routeId);
+      setLoading(false);
+      return;
+    }
+
     let cancelled = false;
     setLoading(true);
     setRouteStops(null);
     getRouteStops(route.routeId)
       .then((data) => {
-        if (!cancelled) setRouteStops(data);
+        if (!cancelled) {
+          setRouteStops(data);
+          setLoadedStopsRouteId(route.routeId);
+        }
       })
       .catch(() => {
-        if (!cancelled) setRouteStops(null);
+        if (!cancelled) {
+          setRouteStops(null);
+          setLoadedStopsRouteId(route.routeId);
+        }
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -287,10 +313,14 @@ export function RouteSheet({
     });
   };
 
+  const isStopsLoading = loading || loadedStopsRouteId !== route.routeId;
+  const navClass =
+    navMode === 'push' ? 'is-nav-push' : navMode === 'pop' ? 'is-nav-pop' : '';
+
   return (
     <section
       ref={sheetRef}
-      className={`sheet ${closing ? 'is-closing' : ''} ${
+      className={`sheet ${navClass} ${closing ? 'is-closing' : ''} ${
         isCollapsed ? 'is-collapsed' : ''
       }`}
       style={sheetStyle}
@@ -300,6 +330,17 @@ export function RouteSheet({
         <div className="sheet-handle" />
 
         <header className="sheet-header">
+          {canGoBack && onBack && (
+            <button
+              type="button"
+              className="icon-action-btn sheet-back-btn"
+              onClick={onBack}
+              aria-label="Назад"
+              title="Назад"
+            >
+              <IconBack size={18} />
+            </button>
+          )}
           <div className="route-sheet-badge-wrap">
             {metroLine ? (
               <span
@@ -437,8 +478,13 @@ export function RouteSheet({
         </div>
       )}
 
-      <AnimatedSheetBody minHeight={180} resetScrollKey={`${route.routeId}-${effectiveDir}`}>
-        {loading && (
+      <AnimatedSheetBody
+        minHeight={180}
+        resetScrollKey={`${route.routeId}-${effectiveDir}`}
+        loading={isStopsLoading}
+        preserveHeight={navMode !== 'open'}
+      >
+        {isStopsLoading && (
           <div className="skeleton-timeline panel-fade" aria-label="Загрузка списка остановок">
             {Array.from({ length: 6 }).map((_, idx) => (
               <div key={idx} className="skeleton-timeline-row">
@@ -452,11 +498,11 @@ export function RouteSheet({
           </div>
         )}
 
-        {!loading && stopsList.length === 0 && (
+        {!isStopsLoading && stopsList.length === 0 && (
           <div className="empty-box panel-fade">Список остановок для этого направления недоступен</div>
         )}
 
-        {!loading && stopsList.length > 0 && (
+        {!isStopsLoading && stopsList.length > 0 && (
           <ol key={`stops-${route.routeId}-${effectiveDir}`} className="route-stops-timeline panel-fade">
             {stopsList.map((st, idx) => {
               const isFirst = idx === 0;

@@ -1,5 +1,6 @@
 import type { CSSProperties } from 'react';
 import {
+  IconBack,
   IconClose,
   IconMinskMetro,
   IconPin,
@@ -8,7 +9,7 @@ import {
   IconTrash,
 } from './Icons';
 import { RouteEndpoints } from './RouteEndpoints';
-import { AnimatedSheetBody, useSheetDragClose } from './SheetMotion';
+import { AnimatedSheetBody, useSheetDragClose, type SheetNavMode } from './SheetMotion';
 import type {
   ApiStop,
   FavoriteRoute,
@@ -26,6 +27,9 @@ interface FavoritesSheetProps {
   vehicleIconMode: VehicleIconMode;
   closing?: boolean;
   expandSignal?: number;
+  navMode?: SheetNavMode;
+  canGoBack?: boolean;
+  onBack?: () => void;
   onSelectStop: (stop: ApiStop) => void;
   onSelectRoute: (route: SelectedRouteState) => void;
   onRemoveStop: (stopId: string) => void;
@@ -39,6 +43,9 @@ export function FavoritesSheet({
   vehicleIconMode,
   closing = false,
   expandSignal,
+  navMode = 'open',
+  canGoBack = false,
+  onBack,
   onSelectStop,
   onSelectRoute,
   onRemoveStop,
@@ -51,11 +58,13 @@ export function FavoritesSheet({
     expandSignal,
     closing
   );
+  const navClass =
+    navMode === 'push' ? 'is-nav-push' : navMode === 'pop' ? 'is-nav-pop' : '';
 
   return (
     <section
       ref={sheetRef}
-      className={`sheet sheet-tall ${closing ? 'is-closing' : ''} ${
+      className={`sheet sheet-tall ${navClass} ${closing ? 'is-closing' : ''} ${
         isCollapsed ? 'is-collapsed' : ''
       }`}
       style={sheetStyle}
@@ -65,6 +74,17 @@ export function FavoritesSheet({
         <div className="sheet-handle" />
 
         <header className="sheet-header">
+          {canGoBack && onBack && (
+            <button
+              type="button"
+              className="icon-action-btn sheet-back-btn"
+              onClick={onBack}
+              aria-label="Назад"
+              title="Назад"
+            >
+              <IconBack size={18} />
+            </button>
+          )}
           <div className="sheet-title-block">
             <h2 className="sheet-title">Избранное</h2>
             <p className="sheet-subtitle">
@@ -82,7 +102,7 @@ export function FavoritesSheet({
         </header>
       </div>
 
-      <AnimatedSheetBody minHeight={180}>
+      <AnimatedSheetBody minHeight={180} preserveHeight={navMode !== 'open'}>
         {isEmpty && (
           <div className="empty-state-card panel-fade">
             <IconStar size={28} className="empty-star-icon" />

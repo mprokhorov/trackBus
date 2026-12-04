@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import {
+  IconBack,
   IconClose,
   IconMinskMetro,
   IconPin,
@@ -8,7 +9,7 @@ import {
   IconStar,
 } from './Icons';
 import { RouteEndpoints } from './RouteEndpoints';
-import { AnimatedSheetBody, useSheetDragClose } from './SheetMotion';
+import { AnimatedSheetBody, useSheetDragClose, type SheetNavMode } from './SheetMotion';
 import type {
   ApiStop,
   AppSettings,
@@ -40,6 +41,12 @@ interface SearchSheetProps {
   favoriteRoutes: FavoriteRoute[];
   closing?: boolean;
   expandSignal?: number;
+  navMode?: SheetNavMode;
+  canGoBack?: boolean;
+  initialQuery?: string;
+  initialTypeFilter?: TransportType;
+  onDraftChange?: (query: string, typeFilter: TransportType) => void;
+  onBack?: () => void;
   onSelectStop: (stop: ApiStop) => void;
   onSelectRoute: (route: SelectedRouteState) => void;
   onSelectPlace: (place: SearchAddressHit) => void;
@@ -53,17 +60,27 @@ export function SearchSheet({
   favoriteRoutes,
   closing = false,
   expandSignal,
+  navMode = 'open',
+  canGoBack = false,
+  initialQuery = '',
+  initialTypeFilter = 0,
+  onDraftChange,
+  onBack,
   onSelectStop,
   onSelectRoute,
   onSelectPlace,
   onOpenSettings,
   onClose,
 }: SearchSheetProps) {
-  const [query, setQuery] = useState('');
-  const [typeFilter, setTypeFilter] = useState<TransportType>(0);
+  const [query, setQuery] = useState(initialQuery);
+  const [typeFilter, setTypeFilter] = useState<TransportType>(initialTypeFilter);
   const [filterDir, setFilterDir] = useState<'left' | 'right'>('right');
-  const [catalog, setCatalog] = useState<CatalogRouteEntry[]>([]);
-  const [loadingCatalog, setLoadingCatalog] = useState(false);
+  const [catalog, setCatalog] = useState<CatalogRouteEntry[]>(
+    () => loadCachedCatalog(settings.selectedSettlementIds) ?? []
+  );
+  const [loadingCatalog, setLoadingCatalog] = useState(
+    () => !(loadCachedCatalog(settings.selectedSettlementIds)?.length)
+  );
 
   const [stops, setStops] = useState<ApiStop[]>([]);
   const [addresses, setAddresses] = useState<SearchAddressHit[]>([]);
@@ -76,6 +93,11 @@ export function SearchSheet({
     closing
   );
 
+  const handleQueryChange = (nextQ: string) => {
+    setQuery(nextQ);
+    onDraftChange?.(nextQ, typeFilter);
+  };
+
   const handleSelectTypeFilter = (next: TransportType) => {
     if (next === typeFilter) return;
     setFilterDir(
@@ -84,6 +106,7 @@ export function SearchSheet({
         : 'left'
     );
     setTypeFilter(next);
+    onDraftChange?.(query, next);
   };
   const settlements = useMemo(
     () => getSelectedSettlements(settings.selectedSettlementIds),
@@ -107,11 +130,12 @@ export function SearchSheet({
   );
 
   useEffect(() => {
+    if (navMode !== 'open') return;
     const raf = requestAnimationFrame(() => {
       inputRef.current?.focus({ preventScroll: true });
     });
     return () => cancelAnimationFrame(raf);
-  }, []);
+  }, [navMode]);
 
   // Load or fetch route catalog for selected settlements automatically in background
   useEffect(() => {
@@ -222,11 +246,16 @@ export function SearchSheet({
   }, [catalog, query, typeFilter]);
 
   const totalMatches = matchingMetroLines.length + matchingSurfaceRoutes.length;
+  const isSearchLoading =
+    (typeFilter !== 4 && loadingCatalog && catalog.length === 0) ||
+    (query.trim().length >= 2 && searching && stops.length === 0);
+  const navClass =
+    navMode === 'push' ? 'is-nav-push' : navMode === 'pop' ? 'is-nav-pop' : '';
 
   return (
     <section
       ref={sheetRef}
-      className={`sheet sheet-tall ${closing ? 'is-closing' : ''} ${
+      className={`sheet sheet-tall ${navClass} ${closing ? 'is-closing' : ''} ${
         isCollapsed ? 'is-collapsed' : ''
       }`}
       style={sheetStyle}
@@ -236,6 +265,17 @@ export function SearchSheet({
         <div className="sheet-handle" />
 
         <div className="search-top-bar">
+          {canGoBack && onBack && (
+            <button
+              type="button"
+              className="icon-action-btn sheet-back-btn"
+              onClick={onBack}
+              aria-label="Назад"
+              title="Назад"
+            >
+              <IconBack size={18} />
+            </button>
+          )}
           <div className="search-input-wrap">
             <IconSearch size={16} className="search-input-icon" />
             <input
@@ -245,14 +285,14 @@ export function SearchSheet({
               placeholder="Номер маршрута (113с, 22), ветка метро или остановка..."
               value={query}
               onFocus={expand}
-              onChange={(e) => setQuery(e.target.value)}
+              onChange={(e) => handleQueryChange(e.target.value)}
               autoComplete="off"
             />
             {query && (
               <button
                 type="button"
                 className="search-clear-btn"
-                onClick={() => setQuery('')}
+                onClick={() => handleQueryChange('')}
                 aria-label="Очистить"
               >
                 <IconClose size={15} />
@@ -312,7 +352,12 @@ export function SearchSheet({
         })}
       </div>
 
-      <AnimatedSheetBody minHeight={240} resetScrollKey={typeFilter}>
+      <AnimatedSheetBody
+        minHeight={240}
+        resetScrollKey={typeFilter}
+        loading={isSearchLoading}
+        preserveHeight={navMode !== 'open'}
+      >
         {/* Minsk Metro Lines (3 named lines with official colors) */}
         {typeFilter === 4 && (
           <div

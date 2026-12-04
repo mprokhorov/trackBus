@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, useCallback, useMemo, type CSSProperties } from 'react';
 import {
+  IconBack,
   IconClock,
   IconClose,
   IconDirection,
@@ -10,7 +11,7 @@ import {
   IconStar,
 } from './Icons';
 import { RouteEndpoints } from './RouteEndpoints';
-import { AnimatedSheetBody, useSheetDragClose } from './SheetMotion';
+import { AnimatedSheetBody, useSheetDragClose, type SheetNavMode } from './SheetMotion';
 import type {
   ApiRouteSummary,
   ApiScheduleItem,
@@ -25,6 +26,9 @@ import type {
 import { formatStopAddress, makeFavoriteRouteKey } from '../types/transport';
 import {
   getCachedRouteTrack,
+  getCachedSchedule,
+  getCachedStopRoutes,
+  getRecentScoreboard,
   getRouteStops,
   getRouteTrack,
   getSchedule,
@@ -98,6 +102,8 @@ function MetroDiagonalStrip({
   );
 }
 
+export type StopTab = 'scoreboard' | 'schedule' | 'routes';
+
 interface StopSheetProps {
   stop: ApiStop;
   enabledTypes: TransportType[];
@@ -106,17 +112,37 @@ interface StopSheetProps {
   favoriteRoutes: FavoriteRoute[];
   closing?: boolean;
   expandSignal?: number;
+  navMode?: SheetNavMode;
+  canGoBack?: boolean;
+  initialTab?: StopTab;
+  onTabChange?: (tab: StopTab) => void;
+  onBack?: () => void;
   onToggleFavoriteStop: (stop: ApiStop) => void;
   onToggleFavoriteRoute: (route: FavoriteRoute) => void;
   onOpenRoute: (route: SelectedRouteState, focusVehicleId?: string) => void;
   onClose: () => void;
 }
 
-type StopTab = 'scoreboard' | 'schedule' | 'routes';
 type DayGroup = 'weekday' | 'sat' | 'sun';
 
 const TAB_ORDER: StopTab[] = ['scoreboard', 'schedule', 'routes'];
 const DAY_ORDER: DayGroup[] = ['weekday', 'sat', 'sun'];
+
+function normalizeStopRoutes(list: ApiRouteSummary[]): ApiRouteSummary[] {
+  const seen = new Set<string>();
+  const unique: ApiRouteSummary[] = [];
+  for (const r of list) {
+    const k = `${r.RouteId}|${r.FinishStopName}`;
+    if (seen.has(k)) continue;
+    seen.add(k);
+    unique.push(r);
+  }
+  unique.sort((a, b) => {
+    if (a.Type !== b.Type) return a.Type - b.Type;
+    return a.Number.localeCompare(b.Number, 'ru', { numeric: true });
+  });
+  return unique;
+}
 
 function getTodayDayGroup(): DayGroup {
   const d = new Date().getDay();
@@ -145,25 +171,55 @@ export function StopSheet({
   favoriteRoutes,
   closing = false,
   expandSignal,
+  navMode = 'open',
+  canGoBack = false,
+  initialTab = 'scoreboard',
+  onTabChange,
+  onBack,
   onToggleFavoriteStop,
   onToggleFavoriteRoute,
   onOpenRoute,
   onClose,
 }: StopSheetProps) {
-  const [tab, setTab] = useState<StopTab>('scoreboard');
+  const initialBoardSnap = useMemo(
+    () => getRecentScoreboard(stop.StopId, enabledTypes),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [stop.StopId]
+  );
+  const initialRoutesCached = useMemo(() => {
+    const raw = getCachedStopRoutes(stop.StopId, [0, 1, 2, 3, 4]);
+    return raw ? normalizeStopRoutes(raw) : null;
+  }, [stop.StopId]);
+
+  const [tab, setTab] = useState<StopTab>(initialTab);
   const [tabDir, setTabDir] = useState<'left' | 'right'>('right');
-  const [scoreboard, setScoreboard] = useState<ApiScoreboardItem[]>([]);
-  const [boardFetchedAt, setBoardFetchedAt] = useState<number>(() => Date.now());
+  const [scoreboard, setScoreboard] = useState<ApiScoreboardItem[]>(
+    () => initialBoardSnap?.items ?? []
+  );
+  const [boardFetchedAt, setBoardFetchedAt] = useState<number>(
+    () => initialBoardSnap?.fetchedAt ?? Date.now()
+  );
   const [nowTs, setNowTs] = useState<number>(() => Date.now());
-  const [routes, setRoutes] = useState<ApiRouteSummary[]>([]);
-  const [loadingBoard, setLoadingBoard] = useState(true);
-  const [loadingRoutes, setLoadingRoutes] = useState(true);
+  const [routes, setRoutes] = useState<ApiRouteSummary[]>(() => initialRoutesCached ?? []);
+  const [loadingBoard, setLoadingBoard] = useState(() => !initialBoardSnap);
+  const [loadingRoutes, setLoadingRoutes] = useState(() => !initialRoutesCached);
   const [error, setError] = useState<string | null>(null);
   const boardReqSeqRef = useRef(0);
 
-  // Schedule state
-  const [selectedScheduleRouteId, setSelectedScheduleRouteId] = useState<string | null>(null);
-  const [scheduleItems, setScheduleItems] = useState<ApiScheduleItem[]>([]);
+  // Schedule state (seeded synchronously from session cache when available)
+  const initialSchedRouteId = initialRoutesCached?.[0]?.RouteId ?? null;
+  const initialSchedCached = initialSchedRouteId
+    ? getCachedSchedule(stop.StopId, initialSchedRouteId)
+    : undefined;
+  const [selectedScheduleRouteId, setSelectedScheduleRouteId] = useState<string | null>(
+    initialSchedRouteId
+  );
+  const [scheduleItems, setScheduleItems] = useState<ApiScheduleItem[]>(
+    () => (Array.isArray(initialSchedCached?.Items) ? initialSchedCached.Items : [])
+  );
+  const [loadedScheduleKey, setLoadedScheduleKey] = useState<string | null>(
+    () => (initialSchedCached && initialSchedRouteId ? `${stop.StopId}|${initialSchedRouteId}` : null)
+  );
   const [loadingSchedule, setLoadingSchedule] = useState(false);
   const [dayGroup, setDayGroup] = useState<DayGroup>(getTodayDayGroup);
 
@@ -177,6 +233,17 @@ export function StopSheet({
     if (next === tab) return;
     setTabDir(TAB_ORDER.indexOf(next) > TAB_ORDER.indexOf(tab) ? 'right' : 'left');
     setTab(next);
+    onTabChange?.(next);
+  };
+
+  const selectScheduleRoute = (routeId: string) => {
+    setSelectedScheduleRouteId(routeId);
+    const cached = getCachedSchedule(stop.StopId, routeId);
+    if (cached) {
+      setScheduleItems(Array.isArray(cached.Items) ? cached.Items : []);
+      setLoadedScheduleKey(`${stop.StopId}|${routeId}`);
+      setLoadingSchedule(false);
+    }
   };
 
   const favRouteKeys = useMemo(
@@ -269,22 +336,21 @@ export function StopSheet({
   );
 
   const loadRoutes = useCallback(async () => {
+    const cached = getCachedStopRoutes(stop.StopId, [0, 1, 2, 3, 4]);
+    if (cached) {
+      const unique = normalizeStopRoutes(cached);
+      setRoutes(unique);
+      if (unique.length > 0) {
+        setSelectedScheduleRouteId((prev) => prev ?? unique[0].RouteId);
+      }
+      setLoadingRoutes(false);
+      return;
+    }
+
     setLoadingRoutes(true);
     try {
       const list = await getStopRoutes(stop.StopId, [0, 1, 2, 3, 4]);
-      // Deduplicate by RouteId + FinishStopName
-      const seen = new Set<string>();
-      const unique: ApiRouteSummary[] = [];
-      for (const r of list) {
-        const k = `${r.RouteId}|${r.FinishStopName}`;
-        if (seen.has(k)) continue;
-        seen.add(k);
-        unique.push(r);
-      }
-      unique.sort((a, b) => {
-        if (a.Type !== b.Type) return a.Type - b.Type;
-        return a.Number.localeCompare(b.Number, 'ru', { numeric: true });
-      });
+      const unique = normalizeStopRoutes(list);
       setRoutes(unique);
       if (unique.length > 0) {
         setSelectedScheduleRouteId((prev) => prev ?? unique[0].RouteId);
@@ -298,9 +364,8 @@ export function StopSheet({
 
   useEffect(() => {
     const ac = new AbortController();
-    setSelectedScheduleRouteId(null);
-    setScheduleItems([]);
-    void loadScoreboard(ac.signal, false);
+    const hasRecent = Boolean(getRecentScoreboard(stop.StopId, enabledTypes));
+    void loadScoreboard(ac.signal, hasRecent);
     void loadRoutes();
 
     const pollTimer = window.setInterval(() => {
@@ -326,19 +391,34 @@ export function StopSheet({
       window.removeEventListener('focus', onWake);
       window.removeEventListener('pageshow', onWake);
     };
-  }, [loadScoreboard, loadRoutes]);
+  }, [loadScoreboard, loadRoutes, stop.StopId, enabledTypes]);
 
-  // Load schedule when schedule tab & route selected
+  // Load schedule when schedule tab & route selected (instant when cached, height-locked while loading)
   useEffect(() => {
     if (tab !== 'schedule' || !selectedScheduleRouteId) return;
+    const reqKey = `${stop.StopId}|${selectedScheduleRouteId}`;
+    const cached = getCachedSchedule(stop.StopId, selectedScheduleRouteId);
+    if (cached) {
+      setScheduleItems(Array.isArray(cached.Items) ? cached.Items : []);
+      setLoadedScheduleKey(reqKey);
+      setLoadingSchedule(false);
+      return;
+    }
+
     let cancelled = false;
     setLoadingSchedule(true);
     getSchedule(stop.StopId, selectedScheduleRouteId)
       .then((res) => {
-        if (!cancelled) setScheduleItems(Array.isArray(res?.Items) ? res.Items : []);
+        if (!cancelled) {
+          setScheduleItems(Array.isArray(res?.Items) ? res.Items : []);
+          setLoadedScheduleKey(reqKey);
+        }
       })
       .catch(() => {
-        if (!cancelled) setScheduleItems([]);
+        if (!cancelled) {
+          setScheduleItems([]);
+          setLoadedScheduleKey(reqKey);
+        }
       })
       .finally(() => {
         if (!cancelled) setLoadingSchedule(false);
@@ -458,10 +538,29 @@ export function StopSheet({
   const cleanStopAddress = formatStopAddress(stop.Address);
   const isMetroStop = stop.StopType === 2;
 
+  const currentScheduleKey = selectedScheduleRouteId
+    ? `${stop.StopId}|${selectedScheduleRouteId}`
+    : null;
+  const isScheduleLoading =
+    tab === 'schedule' &&
+    (loadingRoutes ||
+      (currentScheduleKey !== null &&
+        (loadingSchedule || loadedScheduleKey !== currentScheduleKey)));
+
+  const isBodyLoading =
+    tab === 'scoreboard'
+      ? loadingBoard && scoreboard.length === 0
+      : tab === 'routes'
+      ? loadingRoutes && routes.length === 0
+      : isScheduleLoading;
+
+  const navClass =
+    navMode === 'push' ? 'is-nav-push' : navMode === 'pop' ? 'is-nav-pop' : '';
+
   return (
     <section
       ref={sheetRef}
-      className={`sheet ${closing ? 'is-closing' : ''} ${
+      className={`sheet ${navClass} ${closing ? 'is-closing' : ''} ${
         isCollapsed ? 'is-collapsed' : ''
       }`}
       style={sheetStyle}
@@ -471,6 +570,17 @@ export function StopSheet({
         <div className="sheet-handle" />
 
         <header className="sheet-header">
+          {canGoBack && onBack && (
+            <button
+              type="button"
+              className="icon-action-btn sheet-back-btn"
+              onClick={onBack}
+              aria-label="Назад"
+              title="Назад"
+            >
+              <IconBack size={18} />
+            </button>
+          )}
           <div className="sheet-title-block">
             <div className="stop-title-row">
               <span
@@ -543,7 +653,12 @@ export function StopSheet({
         </button>
       </nav>
 
-      <AnimatedSheetBody minHeight={210} resetScrollKey={tab}>
+      <AnimatedSheetBody
+        minHeight={210}
+        resetScrollKey={tab}
+        loading={isBodyLoading}
+        preserveHeight={navMode !== 'open'}
+      >
         {tab === 'scoreboard' && (
           <div key="tab-scoreboard" className={`scoreboard-list tab-pane tab-pane-${tabDir}`}>
             <div className="list-toolbar">
@@ -980,7 +1095,7 @@ export function StopSheet({
                           ? { borderColor: `${pill.lineColor}66` }
                           : undefined
                       }
-                      onClick={() => setSelectedScheduleRouteId(r.RouteId)}
+                      onClick={() => selectScheduleRoute(r.RouteId)}
                     >
                       {metroLine ? (
                         <span className="metro-chip-inner">
@@ -1026,7 +1141,7 @@ export function StopSheet({
               ))}
             </div>
 
-            {loadingSchedule && (
+            {isScheduleLoading && (
               <div className="skeleton-schedule panel-fade" aria-label="Загрузка расписания">
                 {Array.from({ length: 6 }).map((_, idx) => (
                   <div key={idx} className="skeleton-schedule-row">
@@ -1041,13 +1156,13 @@ export function StopSheet({
                 ))}
               </div>
             )}
-            {!loadingSchedule && scheduleByHour.length === 0 && (
+            {!isScheduleLoading && scheduleByHour.length === 0 && (
               <div key={`empty-${selectedScheduleRouteId}-${dayGroup}`} className="empty-box panel-fade">
                 Нет данных по расписанию на выбранный день
               </div>
             )}
 
-            {!loadingSchedule && scheduleByHour.length > 0 && (
+            {!isScheduleLoading && scheduleByHour.length > 0 && (
               <div key={`grid-${selectedScheduleRouteId}-${dayGroup}`} className="schedule-grid panel-fade">
                 {scheduleByHour.map(({ hour, mins }) => {
                   const hNum = Number(hour);

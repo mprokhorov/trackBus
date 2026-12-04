@@ -651,8 +651,6 @@ input[type='range']::-webkit-slider-thumb {
   will-change: transform;
   backface-visibility: hidden;
   -webkit-backface-visibility: hidden;
-  opacity: 1;
-  transition: opacity 0.48s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .vehicle-marker-shell svg {
@@ -663,10 +661,11 @@ input[type='range']::-webkit-slider-thumb {
 .vehicle-marker-shell.is-leaving,
 .map-stage.is-reg-hidden .vehicle-marker-shell.is-regular,
 .map-stage.is-fav-hidden .vehicle-marker-shell.is-fav-only {
-  opacity: 0;
   pointer-events: none;
 }
 
+/* Opacity lives on .vm-root (NOT .vehicle-marker-shell) because MapLibre GL v6's
+   Marker._updateOpacity() writes inline style="opacity: 1" on the outer marker shell. */
 .vm-root {
   position: relative;
   display: flex;
@@ -675,6 +674,15 @@ input[type='range']::-webkit-slider-thumb {
   justify-content: center;
   transform: scale(var(--vm-scale, 0.72));
   transform-origin: center center;
+  opacity: 1;
+  transition: opacity 0.48s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.vehicle-marker-shell.is-entering .vm-root,
+.vehicle-marker-shell.is-leaving .vm-root,
+.map-stage.is-reg-hidden .vehicle-marker-shell.is-regular .vm-root,
+.map-stage.is-fav-hidden .vehicle-marker-shell.is-fav-only .vm-root {
+  opacity: 0;
 }
 
 .vm-rotator {

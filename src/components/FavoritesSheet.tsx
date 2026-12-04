@@ -1,11 +1,13 @@
 import type { CSSProperties } from 'react';
 import {
   IconClose,
+  IconMinskMetro,
   IconPin,
   IconRoute,
   IconStar,
   IconTrash,
 } from './Icons';
+import { RouteEndpoints } from './RouteEndpoints';
 import { AnimatedSheetBody, useSheetDragClose } from './SheetMotion';
 import type {
   ApiStop,
@@ -116,8 +118,12 @@ export function FavoritesSheet({
                       })
                     }
                   >
-                    <span className="fav-stop-star">
-                      <IconStar size={15} filled />
+                    <span className={`fav-stop-star ${st.stopType === 2 ? 'is-metro' : ''}`}>
+                      {st.stopType === 2 ? (
+                        <IconMinskMetro size={26} />
+                      ) : (
+                        <IconStar size={15} filled />
+                      )}
                     </span>
                     <div className="fav-card-text">
                       <div className="fav-card-title">{st.stopName}</div>
@@ -207,17 +213,12 @@ export function FavoritesSheet({
                           {metroLine.lineName}
                         </div>
                       )}
-                      <div className="fav-card-title route-endpoints">
-                        {startName && finishName ? (
-                          <>
-                            <span>{startName}</span>
-                            <span className="route-dir-arrow" aria-hidden="true">→</span>
-                            <span>{finishName}</span>
-                          </>
-                        ) : (
-                          <span>{finishName || startName}</span>
-                        )}
-                      </div>
+                      <RouteEndpoints
+                        start={startName}
+                        finish={finishName}
+                        accentColor={pill.lineColor}
+                        size="md"
+                      />
                     </div>
                   </button>
                   <button

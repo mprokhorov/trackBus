@@ -3,11 +3,13 @@ import {
   IconClock,
   IconClose,
   IconDirection,
+  IconMinskMetro,
   IconPin,
   IconRoute,
   IconSignal,
   IconStar,
 } from './Icons';
+import { RouteEndpoints } from './RouteEndpoints';
 import { AnimatedSheetBody, useSheetDragClose } from './SheetMotion';
 import type {
   ApiRouteSummary,
@@ -37,8 +39,64 @@ import {
   motionEngine,
   reconcileScoreboardItem,
 } from '../utils/motionEngine';
-import { getRoutePillStyle, resolveMinskMetroLine } from '../data/minskMetro';
+import {
+  getRemainingMetroStations,
+  getRoutePillStyle,
+  resolveMinskMetroLine,
+} from '../data/minskMetro';
 import { getVehicleMiniGlyph } from '../utils/vehicleSvg';
+
+/**
+ * Platform-style diagonal station strip for Minsk Metro directions:
+ * starts from the currently open station through to the terminus, with station names
+ * angled diagonally above the colored line just like on real station diagrams.
+ */
+function MetroDiagonalStrip({
+  stations,
+  color,
+}: {
+  stations: string[];
+  color: string;
+}) {
+  if (stations.length === 0) return null;
+  const isTerminusOnly = stations.length === 1;
+
+  return (
+    <div
+      className="metro-diagonal-scroll"
+      onClick={(e) => e.stopPropagation()}
+      onPointerDown={(e) => e.stopPropagation()}
+    >
+      <div
+        className={`metro-diagonal-strip ${isTerminusOnly ? 'is-single' : ''}`}
+        style={{ '--metro-color': color } as CSSProperties}
+      >
+        {stations.map((name, idx) => {
+          const isCurrent = idx === 0;
+          const isLast = idx === stations.length - 1;
+          return (
+            <div
+              key={`${name}-${idx}`}
+              className={`metro-diag-node ${isCurrent ? 'is-current' : ''} ${
+                isLast ? 'is-terminus' : ''
+              }`}
+            >
+              <span className="metro-diag-label">{name}</span>
+              <span className="metro-diag-track-slot" aria-hidden="true">
+                {!isCurrent && <span className="metro-diag-seg is-left" />}
+                {!isLast && <span className="metro-diag-seg is-right" />}
+                <span className="metro-diag-dot" />
+              </span>
+            </div>
+          );
+        })}
+        {isTerminusOnly && (
+          <span className="metro-terminus-note">Конечная станция направления</span>
+        )}
+      </div>
+    </div>
+  );
+}
 
 interface StopSheetProps {
   stop: ApiStop;
@@ -397,7 +455,7 @@ export function StopSheet({
                 className={`stop-title-badge ${isMetroStop ? 'is-metro' : ''}`}
                 aria-hidden="true"
               >
-                {isMetroStop ? 'М' : <IconPin size={14} />}
+                {isMetroStop ? <IconMinskMetro size={28} /> : <IconPin size={14} />}
               </span>
               <h2 className="sheet-title">{stop.StopName}</h2>
             </div>
@@ -550,6 +608,73 @@ export function StopSheet({
                 track: getCachedRouteTrack(String(item.RouteId)),
               });
 
+              // Expanded tall diagonal platform diagram for Minsk Metro train directions
+              if (metroLine) {
+                const remainingStations = getRemainingMetroStations(metroLine, stop.StopName);
+                const terminusName =
+                  remainingStations[remainingStations.length - 1] || finishStopName;
+                return (
+                  <div
+                    key={`${item.RouteId}-${item.EndStop}`}
+                    className="metro-direction-card"
+                    style={{ '--metro-color': metroLine.color } as CSSProperties}
+                  >
+                    <button
+                      type="button"
+                      className="metro-direction-head"
+                      onClick={() =>
+                        handleOpenRouteWithResolvedDir(
+                          item.RouteId,
+                          item.Number,
+                          item.Type,
+                          { finishStopName },
+                          veh1
+                        )
+                      }
+                    >
+                      <span
+                        className="route-pill is-metro-pill"
+                        style={{
+                          backgroundColor: pill.backgroundColor,
+                          color: pill.color,
+                        }}
+                      >
+                        М
+                      </span>
+                      <div className="metro-direction-meta">
+                        <div className="metro-line-kicker" style={{ color: metroLine.color }}>
+                          {metroLine.lineName}
+                        </div>
+                        <div className="metro-direction-dest">
+                          {remainingStations.length <= 1
+                            ? 'Конечная станция'
+                            : `В сторону «${terminusName}»`}
+                        </div>
+                      </div>
+                      <div className="scoreboard-times">
+                        {rec.primaryMinutes !== null && (
+                          <span
+                            className={`eta-chip mono-num ${rec.isLivePrimary ? 'is-live' : 'is-sched'}`}
+                          >
+                            {rec.isLivePrimary && <span className="live-pulse" />}
+                            {rec.isArriving ? 'Приб.' : `${rec.primaryMinutes} мин`}
+                          </span>
+                        )}
+                        {rec.secondaryMinutes !== null && (
+                          <span className={`eta-sub mono-num ${rec.isLiveSecondary ? 'is-live-text' : ''}`}>
+                            след. {rec.secondaryMinutes} мин
+                          </span>
+                        )}
+                      </div>
+                    </button>
+                    <MetroDiagonalStrip
+                      stations={remainingStations}
+                      color={metroLine.color}
+                    />
+                  </div>
+                );
+              }
+
               const metaParts: string[] = [];
               if (rec.isLivePrimary && rec.distToStopM !== null) {
                 metaParts.push(formatDistanceM(rec.distToStopM));
@@ -580,7 +705,7 @@ export function StopSheet({
                   }
                 >
                   <span
-                    className={`route-pill ${metroLine ? 'is-metro-pill' : ''}`}
+                    className="route-pill"
                     style={
                       {
                         backgroundColor: pill.backgroundColor,
@@ -590,37 +715,23 @@ export function StopSheet({
                       } as CSSProperties
                     }
                   >
-                    {!metroLine && (
-                      <span
-                        className="route-pill-glyph"
-                        dangerouslySetInnerHTML={{ __html: getVehicleMiniGlyph(item.Type) }}
-                      />
-                    )}
-                    <span>{metroLine ? 'М' : item.Number}</span>
+                    <span
+                      className="route-pill-glyph"
+                      dangerouslySetInnerHTML={{ __html: getVehicleMiniGlyph(item.Type) }}
+                    />
+                    <span>{item.Number}</span>
                   </span>
 
                   <div className="scoreboard-info">
-                    <div className="scoreboard-dest route-endpoints">
-                      {startStopName && startStopName !== finishStopName ? (
-                        <>
-                          <span>{startStopName}</span>
-                          <span className="route-dir-arrow" aria-hidden="true">→</span>
-                          <span>{finishStopName}</span>
-                        </>
-                      ) : (
-                        <span>{finishStopName}</span>
-                      )}
-                    </div>
-                    {(metroLine || metaParts.length > 0) && (
-                      <div className="scoreboard-meta">
-                        {metroLine ? (
-                          <span className="metro-line-inline" style={{ color: metroLine.color }}>
-                            {metroLine.lineName}
-                          </span>
-                        ) : (
-                          metaParts.join(' · ')
-                        )}
-                      </div>
+                    <RouteEndpoints
+                      start={startStopName}
+                      finish={finishStopName}
+                      loadingStart={loadingRoutes && !startStopName}
+                      accentColor={pill.lineColor}
+                      size="md"
+                    />
+                    {metaParts.length > 0 && (
+                      <div className="scoreboard-meta">{metaParts.join(' · ')}</div>
                     )}
                   </div>
 
@@ -690,6 +801,65 @@ export function StopSheet({
               const keyB = makeFavoriteRouteKey(r.RouteId, 'B');
               const isAnyDirFav = favRouteKeys.has(keyA) || favRouteKeys.has(keyB);
 
+              if (metroLine) {
+                const remainingStations = getRemainingMetroStations(metroLine, stop.StopName);
+                const terminusName =
+                  remainingStations[remainingStations.length - 1] || r.FinishStopName;
+                return (
+                  <div
+                    key={`${r.RouteId}-${r.FinishStopName}`}
+                    className="metro-direction-card"
+                    style={{ '--metro-color': metroLine.color } as CSSProperties}
+                  >
+                    <div className="metro-direction-head-row">
+                      <button
+                        type="button"
+                        className="metro-direction-head"
+                        onClick={() =>
+                          handleOpenRouteWithResolvedDir(r.RouteId, r.Number, r.Type, {
+                            finishStopName: r.FinishStopName,
+                            upstreamDirection: r.Direction,
+                          })
+                        }
+                      >
+                        <span
+                          className="route-pill is-metro-pill"
+                          style={{
+                            backgroundColor: pill.backgroundColor,
+                            color: pill.color,
+                          }}
+                        >
+                          М
+                        </span>
+                        <div className="metro-direction-meta">
+                          <div className="metro-line-kicker" style={{ color: metroLine.color }}>
+                            {metroLine.lineName}
+                          </div>
+                          <div className="metro-direction-dest">
+                            {remainingStations.length <= 1
+                              ? 'Конечная станция'
+                              : `В сторону «${terminusName}»`}
+                          </div>
+                        </div>
+                      </button>
+                      <button
+                        type="button"
+                        className={`icon-action-btn small ${isAnyDirFav ? 'is-starred' : ''}`}
+                        onClick={() => handleStarRouteFromStop(r)}
+                        title="Добавить это направление маршрута в избранное"
+                        aria-label="Добавить направление в избранное"
+                      >
+                        <IconStar size={16} filled={isAnyDirFav} />
+                      </button>
+                    </div>
+                    <MetroDiagonalStrip
+                      stations={remainingStations}
+                      color={metroLine.color}
+                    />
+                  </div>
+                );
+              }
+
               return (
                 <div key={`${r.RouteId}-${r.FinishStopName}`} className="route-row-card">
                   <button
@@ -703,7 +873,7 @@ export function StopSheet({
                     }
                   >
                     <span
-                      className={`route-pill ${metroLine ? 'is-metro-pill' : ''}`}
+                      className="route-pill"
                       style={
                         {
                           backgroundColor: pill.backgroundColor,
@@ -713,31 +883,19 @@ export function StopSheet({
                         } as CSSProperties
                       }
                     >
-                      {!metroLine && (
-                        <span
-                          className="route-pill-glyph"
-                          dangerouslySetInnerHTML={{ __html: getVehicleMiniGlyph(r.Type) }}
-                        />
-                      )}
-                      <span>{metroLine ? 'М' : r.Number}</span>
+                      <span
+                        className="route-pill-glyph"
+                        dangerouslySetInnerHTML={{ __html: getVehicleMiniGlyph(r.Type) }}
+                      />
+                      <span>{r.Number}</span>
                     </span>
                     <div className="route-row-text">
-                      {metroLine && (
-                        <div className="metro-line-kicker" style={{ color: metroLine.color }}>
-                          {metroLine.lineName}
-                        </div>
-                      )}
-                      <div className="route-row-title route-endpoints">
-                        {r.StartStopName ? (
-                          <>
-                            <span>{r.StartStopName}</span>
-                            <span className="route-dir-arrow" aria-hidden="true">→</span>
-                            <span>{r.FinishStopName}</span>
-                          </>
-                        ) : (
-                          <span>{r.FinishStopName}</span>
-                        )}
-                      </div>
+                      <RouteEndpoints
+                        start={r.StartStopName}
+                        finish={r.FinishStopName}
+                        accentColor={pill.lineColor}
+                        size="md"
+                      />
                     </div>
                   </button>
                   <button

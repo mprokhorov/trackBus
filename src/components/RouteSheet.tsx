@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import {
   IconClose,
   IconCompass,
@@ -8,9 +8,11 @@ import {
   IconStar,
   IconSwap,
 } from './Icons';
+import { RouteEndpoints } from './RouteEndpoints';
 import { AnimatedSheetBody, useSheetDragClose } from './SheetMotion';
 import type {
   ApiRouteStops,
+  ApiRouteTrack,
   ApiStop,
   ApiVehicle,
   FavoriteRoute,
@@ -19,10 +21,16 @@ import type {
   VehicleIconMode,
 } from '../types/transport';
 import { formatStopAddress, makeFavoriteRouteKey } from '../types/transport';
-import { getRouteStops } from '../api/transportApi';
+import {
+  getCachedRouteTrack,
+  getRouteStops,
+  getRouteTrack,
+  getRouteVehicles,
+  resolveVehicleDirection,
+} from '../api/transportApi';
 import { getRoutePillStyle, resolveMinskMetroLine } from '../data/minskMetro';
 import { getVehicleFigureSvg, getVehicleMiniGlyph } from '../utils/vehicleSvg';
-import { motionEngine } from '../utils/motionEngine';
+import { computeRouteStopsEtas, motionEngine } from '../utils/motionEngine';
 
 interface RouteSheetProps {
   route: SelectedRouteState;
@@ -54,24 +62,32 @@ export function RouteSheet({
   onClose,
 }: RouteSheetProps) {
   const [routeStops, setRouteStops] = useState<ApiRouteStops | null>(null);
+  const [routeTrack, setRouteTrack] = useState<ApiRouteTrack | null>(() =>
+    getCachedRouteTrack(route.routeId) ?? null
+  );
+  const [routeVehicles, setRouteVehicles] = useState<
+    Array<{ vehicle: ApiVehicle; direction: RouteDirection }>
+  >([]);
   const [loading, setLoading] = useState(true);
   const [flipCount, setFlipCount] = useState(0);
-  const [, setTick] = useState(0);
+  const [tick, setTick] = useState(0);
 
   const { sheetRef, isCollapsed, sheetStyle, dragBind } = useSheetDragClose(
     onClose,
     expandSignal
   );
 
+  // Refresh per-stop ETAs & active vehicle telemetry smoothly every second (surface routes)
   useEffect(() => {
-    if (!activeVehicle) return;
-    const timer = window.setInterval(() => setTick((t) => t + 1), 1000);
+    if (route.type === 4) return;
+    const timer = window.setInterval(() => setTick((t) => t + 1), activeVehicle ? 1000 : 3000);
     return () => window.clearInterval(timer);
-  }, [activeVehicle]);
+  }, [activeVehicle, route.type]);
 
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
+    setRouteStops(null);
     getRouteStops(route.routeId)
       .then((data) => {
         if (!cancelled) setRouteStops(data);
@@ -86,6 +102,51 @@ export function RouteSheet({
       cancelled = true;
     };
   }, [route.routeId]);
+
+  // Fetch route track and poll live vehicles of this route for per-stop arrival ETAs
+  useEffect(() => {
+    if (route.type === 4) {
+      setRouteTrack(null);
+      setRouteVehicles([]);
+      return;
+    }
+
+    const ac = new AbortController();
+    let trackLocal: ApiRouteTrack | null = getCachedRouteTrack(route.routeId) ?? null;
+    setRouteTrack(trackLocal);
+
+    const pollRouteLive = async () => {
+      try {
+        if (!trackLocal) {
+          trackLocal = await getRouteTrack(route.routeId, ac.signal);
+          if (ac.signal.aborted) return;
+          setRouteTrack(trackLocal);
+        }
+        const rawList = await getRouteVehicles(route.routeId, ac.signal);
+        if (ac.signal.aborted) return;
+        const now = performance.now();
+        const mapped = rawList.map((v) => {
+          const dir = resolveVehicleDirection(
+            v,
+            trackLocal,
+            motionEngine.getDirectionHint(String(v.VehicleId))
+          );
+          motionEngine.ingestVehicle(v, dir, trackLocal, now);
+          return { vehicle: v, direction: dir };
+        });
+        setRouteVehicles(mapped);
+      } catch {
+        // Keep last known ETAs on transient network blip
+      }
+    };
+
+    void pollRouteLive();
+    const timer = window.setInterval(() => void pollRouteLive(), 5000);
+    return () => {
+      ac.abort();
+      window.clearInterval(timer);
+    };
+  }, [route.routeId, route.type]);
 
   const metroLine =
     route.type === 4
@@ -109,12 +170,15 @@ export function RouteSheet({
       ? 'A'
       : route.direction;
 
-  const stopsList =
-    routeStops === null
-      ? []
-      : effectiveDir === 'A'
-      ? routeStops.StopsA
-      : routeStops.StopsB;
+  const stopsList = useMemo(
+    () =>
+      routeStops === null
+        ? []
+        : effectiveDir === 'A'
+        ? routeStops.StopsA
+        : routeStops.StopsB,
+    [routeStops, effectiveDir]
+  );
 
   const otherStopsList =
     routeStops === null
@@ -127,12 +191,28 @@ export function RouteSheet({
     stopsList[0]?.StopName ||
     route.startStopName ||
     metroLine?.startStopName ||
-    'Начальная';
+    '';
   const finishStopName =
     stopsList[stopsList.length - 1]?.StopName ||
     route.finishStopName ||
     metroLine?.finishStopName ||
-    'Конечная';
+    '';
+  const endpointsLoading = loading && (!startStopName || !finishStopName);
+
+  const stopEtas = useMemo(() => {
+    void tick;
+    if (route.type === 4 || stopsList.length === 0 || !routeTrack || routeVehicles.length === 0) {
+      return new Map();
+    }
+    return computeRouteStopsEtas({
+      stops: stopsList,
+      track: routeTrack,
+      vehicles: routeVehicles,
+      routeId: route.routeId,
+      direction: effectiveDir,
+      type: route.type,
+    });
+  }, [stopsList, routeTrack, routeVehicles, route.routeId, effectiveDir, route.type, tick]);
 
   const favKey = makeFavoriteRouteKey(route.routeId, effectiveDir);
   const isFavThisDir = favoriteRoutes.some((f) => f.key === favKey);
@@ -255,11 +335,13 @@ export function RouteSheet({
                 {metroLine.lineName}
               </div>
             )}
-            <h2 className="sheet-title route-heading-endpoints">
-              <span>{startStopName}</span>
-              <span className="route-dir-arrow" aria-hidden="true">→</span>
-              <span>{finishStopName}</span>
-            </h2>
+            <RouteEndpoints
+              start={startStopName}
+              finish={finishStopName}
+              loading={endpointsLoading}
+              accentColor={accentColor}
+              size="lg"
+            />
           </div>
 
           <div className="sheet-header-actions">
@@ -368,6 +450,7 @@ export function RouteSheet({
               const isFirst = idx === 0;
               const isLast = idx === stopsList.length - 1;
               const cleanAddr = formatStopAddress(st.Address);
+              const eta = stopEtas.get(idx);
               return (
                 <li key={`${st.StopId}-${idx}`} className="timeline-item">
                   <button
@@ -385,7 +468,17 @@ export function RouteSheet({
                         <span className="timeline-addr">{cleanAddr}</span>
                       )}
                     </div>
-                    <IconPin size={14} className="timeline-pin" />
+                    {eta ? (
+                      <span
+                        className={`timeline-eta-chip mono-num ${eta.isArriving ? 'is-arriving' : ''}`}
+                        title="Расчётное время до прибытия ближайшего ТС этого маршрута"
+                      >
+                        {eta.isArriving && <span className="live-pulse" />}
+                        {eta.isArriving ? 'Приб.' : `${eta.minutes} мин`}
+                      </span>
+                    ) : (
+                      <IconPin size={14} className="timeline-pin" />
+                    )}
                   </button>
                 </li>
               );

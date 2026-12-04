@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import {
   IconClose,
+  IconMinskMetro,
   IconPin,
   IconSearch,
   IconSettings,
   IconStar,
 } from './Icons';
+import { RouteEndpoints } from './RouteEndpoints';
 import { AnimatedSheetBody, useSheetDragClose } from './SheetMotion';
 import type {
   ApiStop,
@@ -339,16 +341,13 @@ export function SearchSheet({
                           })
                         }
                       >
-                        <span
-                          className="dir-dot"
-                          style={{ backgroundColor: line.color }}
-                          aria-hidden="true"
+                        <RouteEndpoints
+                          start={dir.startStopName}
+                          finish={dir.finishStopName}
+                          accentColor={line.color}
+                          size="sm"
+                          className="dir-endpoints"
                         />
-                        <span className="dir-label">
-                          <span>{dir.startStopName}</span>
-                          <span className="route-dir-arrow" aria-hidden="true">→</span>
-                          <span>{dir.finishStopName}</span>
-                        </span>
                         {isFav && <IconStar size={14} className="star-inline" filled />}
                       </button>
                     );
@@ -428,16 +427,13 @@ export function SearchSheet({
                         })
                       }
                     >
-                      <span
-                        className="dir-dot"
-                        style={{ backgroundColor: pill.lineColor }}
-                        aria-hidden="true"
+                      <RouteEndpoints
+                        start={r.startStopName}
+                        finish={r.finishStopName}
+                        accentColor={pill.lineColor}
+                        size="sm"
+                        className="dir-endpoints"
                       />
-                      <span className="dir-label">
-                        <span>{r.startStopName}</span>
-                        <span className="route-dir-arrow" aria-hidden="true">→</span>
-                        <span>{r.finishStopName}</span>
-                      </span>
                       {isFavA && <IconStar size={14} className="star-inline" filled />}
                     </button>
 
@@ -455,16 +451,13 @@ export function SearchSheet({
                         })
                       }
                     >
-                      <span
-                        className="dir-dot"
-                        style={{ backgroundColor: pill.lineColor }}
-                        aria-hidden="true"
+                      <RouteEndpoints
+                        start={r.finishStopName}
+                        finish={r.startStopName}
+                        accentColor={pill.lineColor}
+                        size="sm"
+                        className="dir-endpoints"
                       />
-                      <span className="dir-label">
-                        <span>{r.finishStopName}</span>
-                        <span className="route-dir-arrow" aria-hidden="true">→</span>
-                        <span>{r.startStopName}</span>
-                      </span>
                       {isFavB && <IconStar size={14} className="star-inline" filled />}
                     </button>
                   </div>
@@ -500,6 +493,7 @@ export function SearchSheet({
             )}
             {stops.map((st) => {
               const cleanAddr = formatStopAddress(st.Address);
+              const isMetro = st.StopType === 2;
               return (
                 <button
                   key={st.StopId}
@@ -507,8 +501,10 @@ export function SearchSheet({
                   className="search-stop-row"
                   onClick={() => onSelectStop(st)}
                 >
-                  <span className="stop-dot-badge">
-                    {favStopIds.has(st.StopId) ? (
+                  <span className={`stop-dot-badge ${isMetro ? 'is-metro' : ''}`}>
+                    {isMetro ? (
+                      <IconMinskMetro size={26} />
+                    ) : favStopIds.has(st.StopId) ? (
                       <IconStar size={14} filled />
                     ) : (
                       <IconPin size={14} />

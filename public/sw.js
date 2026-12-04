@@ -3,7 +3,7 @@
 // - Map tile cache (OpenFreeMap / Esri / Google / Carto) with LRU cap for instant rendering
 // - Network-only for live /api/* vehicle positions
 
-const SHELL_CACHE = 'tby-shell-v17';
+const SHELL_CACHE = 'tby-shell-v18';
 const TILE_CACHE = 'tby-tiles-v2';
 const MAX_TILES = 800;
 

@@ -92,7 +92,9 @@ interface ManagedMarker {
   resolvedDir: RouteDirection;
   lastLng: number;
   lastLat: number;
+  lastGeoBearing: number;
   lastBearingStr: string;
+  lastLayover: boolean;
   tier: 'regular' | 'fav' | 'selected';
   removeTimer: number | null;
 }
@@ -214,18 +216,38 @@ export function TransportMap({
 
   // Managed animated vehicle markers
   const markersRef = useRef<Map<string, ManagedMarker>>(new Map());
+  const mapBearingRef = useRef<number>(0);
   const userMarkerRef = useRef<maplibregl.Marker | null>(null);
   const rafRef = useRef<number | null>(null);
   const pollAbortRef = useRef<AbortController | null>(null);
   const stopsAbortRef = useRef<AbortController | null>(null);
 
   // Draw crisp retina stop icons on canvas:
-  // - Ground (bus/trolley/marshrutka): vibrant transit emerald (#0E9B56)
-  // - Tram: crimson tram red (#E0342C) with pantograph glyph
-  // - Metro: Minsk metro blue (#1D5FD6) with bold M
-  // - Favorite: rich amber gold (#D97706) with star
+  // - Ground / Tram / Favorite: strict architectural rounded squares (flat matte fill, crisp border)
+  // - Metro: official Minsk Metro emblem (white disc, double red rings, geometric red M with V-beak)
   const registerStopImages = useCallback((map: maplibregl.Map) => {
-    const makeBadge = (
+    const drawRoundRect = (
+      ctx: CanvasRenderingContext2D,
+      x: number,
+      y: number,
+      w: number,
+      h: number,
+      r: number
+    ) => {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.lineTo(x + w - r, y);
+      ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+      ctx.lineTo(x + w, y + h - r);
+      ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+      ctx.lineTo(x + r, y + h);
+      ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+      ctx.lineTo(x, y + r);
+      ctx.quadraticCurveTo(x, y, x + r, y);
+      ctx.closePath();
+    };
+
+    const makeSquareBadge = (
       size: number,
       fill: string,
       drawGlyph: (ctx: CanvasRenderingContext2D, c: number) => void
@@ -236,153 +258,191 @@ export function TransportMap({
       const ctx = canvas.getContext('2d');
       if (!ctx) return null;
       const c = size / 2;
-      const r = size / 2 - 5;
+      const pad = 5;
+      const outerSide = size - pad * 2;
 
-      // Soft ground drop shadow so pins pop cleanly on light, dark, and satellite maps
+      // Tight architectural shadow + crisp white outer square frame
       ctx.save();
-      ctx.shadowColor = 'rgba(10, 14, 22, 0.44)';
-      ctx.shadowBlur = 5;
-      ctx.shadowOffsetY = 2;
-      ctx.beginPath();
-      ctx.arc(c, c, r, 0, Math.PI * 2);
+      ctx.shadowColor = 'rgba(10, 14, 22, 0.38)';
+      ctx.shadowBlur = 4;
+      ctx.shadowOffsetY = 1.5;
+      drawRoundRect(ctx, pad, pad, outerSide, outerSide, 8);
       ctx.fillStyle = '#FFFFFF';
       ctx.fill();
       ctx.restore();
 
-      // Colored core disc
-      ctx.beginPath();
-      ctx.arc(c, c, r - 3.6, 0, Math.PI * 2);
+      // Solid strict matte core square
+      const inset = 3;
+      const innerSide = outerSide - inset * 2;
+      drawRoundRect(ctx, pad + inset, pad + inset, innerSide, innerSide, 5.5);
       ctx.fillStyle = fill;
       ctx.fill();
 
-      // Subtle glossy specular rim at top of disc
-      const grad = ctx.createLinearGradient(c, c - r, c, c + r);
-      grad.addColorStop(0, 'rgba(255, 255, 255, 0.28)');
-      grad.addColorStop(0.5, 'rgba(255, 255, 255, 0)');
-      ctx.beginPath();
-      ctx.arc(c, c, r - 3.6, 0, Math.PI * 2);
-      ctx.fillStyle = grad;
-      ctx.fill();
+      // Subtle hairline inner rim for crisp definition on any map background
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.14)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
 
       drawGlyph(ctx, c);
       return ctx.getImageData(0, 0, size, size);
     };
 
     if (!map.hasImage('ground-stop-pin')) {
-      const img = makeBadge(54, '#0E9B56', (ctx, c) => {
-        const x = c - 8;
-        const y = c - 8.5;
-        const w = 16;
-        const h = 14;
-        const rad = 3;
+      const img = makeSquareBadge(52, '#0E9B56', (ctx, c) => {
+        // Strict front-view bus glyph
+        drawRoundRect(ctx, c - 7.5, c - 8.2, 15, 13.6, 2.2);
         ctx.fillStyle = '#FFFFFF';
-        ctx.beginPath();
-        ctx.moveTo(x + rad, y);
-        ctx.lineTo(x + w - rad, y);
-        ctx.quadraticCurveTo(x + w, y, x + w, y + rad);
-        ctx.lineTo(x + w, y + h - rad);
-        ctx.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
-        ctx.lineTo(x + rad, y + h);
-        ctx.quadraticCurveTo(x, y + h, x, y + h - rad);
-        ctx.lineTo(x, y + rad);
-        ctx.quadraticCurveTo(x, y, x + rad, y);
-        ctx.closePath();
         ctx.fill();
 
-        // Windshield & headlights cutout
+        // Windshield & square headlamps
         ctx.fillStyle = '#0E9B56';
-        ctx.fillRect(c - 5.8, c - 6.2, 11.6, 5.4);
-        ctx.beginPath();
-        ctx.arc(c - 4.4, c + 2.4, 1.4, 0, Math.PI * 2);
-        ctx.arc(c + 4.4, c + 2.4, 1.4, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.fillRect(c - 5.5, c - 6.0, 11, 5.4);
+        ctx.fillRect(c - 5.4, c + 1.4, 2.6, 2.2);
+        ctx.fillRect(c + 2.8, c + 1.4, 2.6, 2.2);
 
-        // Wheels
+        // Tires
         ctx.fillStyle = '#FFFFFF';
-        ctx.fillRect(c - 6.2, c + 5.6, 3.2, 2.8);
-        ctx.fillRect(c + 3, c + 5.6, 3.2, 2.8);
+        ctx.fillRect(c - 6.0, c + 5.4, 2.8, 2.7);
+        ctx.fillRect(c + 3.2, c + 5.4, 2.8, 2.7);
       });
       if (img) map.addImage('ground-stop-pin', img, { pixelRatio: 2 });
     }
 
     if (!map.hasImage('tram-stop-pin')) {
-      const img = makeBadge(54, '#E0342C', (ctx, c) => {
+      const img = makeSquareBadge(52, '#D92D20', (ctx, c) => {
         // Overhead pantograph bar
         ctx.strokeStyle = '#FFFFFF';
-        ctx.lineWidth = 2.1;
-        ctx.lineCap = 'round';
+        ctx.lineWidth = 2;
+        ctx.lineCap = 'square';
         ctx.beginPath();
-        ctx.moveTo(c - 5.5, c - 10.2);
-        ctx.lineTo(c + 5.5, c - 10.2);
-        ctx.moveTo(c, c - 10.2);
-        ctx.lineTo(c, c - 7);
+        ctx.moveTo(c - 5.2, c - 9.8);
+        ctx.lineTo(c + 5.2, c - 9.8);
+        ctx.moveTo(c, c - 9.8);
+        ctx.lineTo(c, c - 6.8);
         ctx.stroke();
 
-        // Tram body
-        const x = c - 7.5;
-        const y = c - 7;
-        const w = 15;
-        const h = 13.2;
-        const rad = 3;
+        // Strict tram body
+        drawRoundRect(ctx, c - 7.2, c - 6.8, 14.4, 12.8, 2.2);
         ctx.fillStyle = '#FFFFFF';
-        ctx.beginPath();
-        ctx.moveTo(x + rad, y);
-        ctx.lineTo(x + w - rad, y);
-        ctx.quadraticCurveTo(x + w, y, x + w, y + rad);
-        ctx.lineTo(x + w, y + h - rad);
-        ctx.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
-        ctx.lineTo(x + rad, y + h);
-        ctx.quadraticCurveTo(x, y + h, x, y + h - rad);
-        ctx.lineTo(x, y + rad);
-        ctx.quadraticCurveTo(x, y, x + rad, y);
-        ctx.closePath();
         ctx.fill();
 
-        // Windshield & central lamp
-        ctx.fillStyle = '#E0342C';
-        ctx.fillRect(c - 5.2, c - 4.8, 10.4, 5.2);
-        ctx.beginPath();
-        ctx.arc(c, c + 3.2, 1.5, 0, Math.PI * 2);
-        ctx.fill();
+        // Windshield & central headlamp
+        ctx.fillStyle = '#D92D20';
+        ctx.fillRect(c - 5.0, c - 4.7, 10, 5.0);
+        ctx.fillRect(c - 1.5, c + 2.0, 3.0, 2.3);
 
         // Rails
         ctx.strokeStyle = '#FFFFFF';
-        ctx.lineWidth = 2;
+        ctx.lineWidth = 1.9;
+        ctx.lineCap = 'square';
         ctx.beginPath();
-        ctx.moveTo(c - 4.5, c + 6.4);
-        ctx.lineTo(c - 6.8, c + 9.6);
-        ctx.moveTo(c + 4.5, c + 6.4);
-        ctx.lineTo(c + 6.8, c + 9.6);
+        ctx.moveTo(c - 4.2, c + 6.2);
+        ctx.lineTo(c - 6.4, c + 9.4);
+        ctx.moveTo(c + 4.2, c + 6.2);
+        ctx.lineTo(c + 6.4, c + 9.4);
         ctx.stroke();
       });
       if (img) map.addImage('tram-stop-pin', img, { pixelRatio: 2 });
     }
 
     if (!map.hasImage('metro-stop-pin')) {
-      const img = makeBadge(56, '#1D5FD6', (ctx, c) => {
-        // Bold crisp M emblem
-        ctx.strokeStyle = '#FFFFFF';
-        ctx.lineWidth = 3.2;
-        ctx.lineCap = 'round';
-        ctx.lineJoin = 'round';
+      const size = 58;
+      const canvas = document.createElement('canvas');
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext('2d');
+      if (ctx) {
+        // Scale 100x100 official Minsk Metro emblem geometry into 50x50 inner area with 4px shadow margin
+        const pad = 4;
+        const sc = (size - pad * 2) / 100;
+        const sx = (v: number) => pad + v * sc;
+        const sy = (v: number) => pad + v * sc;
+
+        // Ground shadow + white circular disc
+        ctx.save();
+        ctx.shadowColor = 'rgba(10, 14, 22, 0.4)';
+        ctx.shadowBlur = 4.5;
+        ctx.shadowOffsetY = 1.5;
         ctx.beginPath();
-        ctx.moveTo(c - 7.8, c + 6.8);
-        ctx.lineTo(c - 7.8, c - 6.8);
-        ctx.lineTo(c, c + 1.8);
-        ctx.lineTo(c + 7.8, c - 6.8);
-        ctx.lineTo(c + 7.8, c + 6.8);
+        ctx.arc(sx(50), sy(50), 49 * sc, 0, Math.PI * 2);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fill();
+        ctx.restore();
+
+        // Outer concentric red ring
+        ctx.strokeStyle = '#E31E24';
+        ctx.lineWidth = 3.0 * sc;
+        ctx.beginPath();
+        ctx.arc(sx(50), sy(50), 47.0 * sc, 0, Math.PI * 2);
         ctx.stroke();
-      });
-      if (img) map.addImage('metro-stop-pin', img, { pixelRatio: 2 });
+
+        // Inner concentric red ring
+        ctx.lineWidth = 2.2 * sc;
+        ctx.beginPath();
+        ctx.arc(sx(50), sy(50), 42.0 * sc, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Outer red geometric M frame
+        ctx.fillStyle = '#E31E24';
+        ctx.beginPath();
+        ctx.moveTo(sx(9.5), sy(32.5));
+        ctx.lineTo(sx(39.8), sy(32.5));
+        ctx.lineTo(sx(50), sy(43.2));
+        ctx.lineTo(sx(60.2), sy(32.5));
+        ctx.lineTo(sx(90.5), sy(32.5));
+        ctx.lineTo(sx(90.5), sy(67.5));
+        ctx.lineTo(sx(61.5), sy(67.5));
+        ctx.lineTo(sx(50), sy(79.4));
+        ctx.lineTo(sx(38.5), sy(67.5));
+        ctx.lineTo(sx(9.5), sy(67.5));
+        ctx.closePath();
+        ctx.fill();
+
+        // White inner cutout contour
+        ctx.fillStyle = '#FFFFFF';
+        ctx.beginPath();
+        ctx.moveTo(sx(12.5), sy(35.5));
+        ctx.lineTo(sx(38.5), sy(35.5));
+        ctx.lineTo(sx(50), sy(47.4));
+        ctx.lineTo(sx(61.5), sy(35.5));
+        ctx.lineTo(sx(87.5), sy(35.5));
+        ctx.lineTo(sx(87.5), sy(64.5));
+        ctx.lineTo(sx(60.3), sy(64.5));
+        ctx.lineTo(sx(50), sy(75.2));
+        ctx.lineTo(sx(39.7), sy(64.5));
+        ctx.lineTo(sx(12.5), sy(64.5));
+        ctx.closePath();
+        ctx.fill();
+
+        // Solid inner red M core with authentic bottom chevron notches
+        ctx.fillStyle = '#E31E24';
+        ctx.beginPath();
+        ctx.moveTo(sx(15.5), sy(38.4));
+        ctx.lineTo(sx(37.2), sy(38.4));
+        ctx.lineTo(sx(50), sy(51.6));
+        ctx.lineTo(sx(62.8), sy(38.4));
+        ctx.lineTo(sx(84.5), sy(38.4));
+        ctx.lineTo(sx(84.5), sy(61.6));
+        ctx.lineTo(sx(61.2), sy(61.6));
+        ctx.lineTo(sx(61.2), sy(58.8));
+        ctx.lineTo(sx(50), sy(70.5));
+        ctx.lineTo(sx(38.8), sy(58.8));
+        ctx.lineTo(sx(38.8), sy(61.6));
+        ctx.lineTo(sx(15.5), sy(61.6));
+        ctx.closePath();
+        ctx.fill();
+
+        map.addImage('metro-stop-pin', ctx.getImageData(0, 0, size, size), { pixelRatio: 2 });
+      }
     }
 
     if (!map.hasImage('fav-stop-pin')) {
-      const img = makeBadge(58, '#D97706', (ctx, c) => {
+      const img = makeSquareBadge(54, '#D97706', (ctx, c) => {
         ctx.fillStyle = '#FFFFFF';
         ctx.beginPath();
         for (let i = 0; i < 10; i++) {
           const rad = (i * Math.PI) / 5 - Math.PI / 2;
-          const dist = i % 2 === 0 ? 11 : 4.9;
+          const dist = i % 2 === 0 ? 10.5 : 4.6;
           const x = c + Math.cos(rad) * dist;
           const y = c + Math.sin(rad) * dist;
           if (i === 0) ctx.moveTo(x, y);
@@ -541,7 +601,7 @@ export function TransportMap({
                     'match',
                     ['get', 'category'],
                     'metro',
-                    '#93C5FD',
+                    '#FCA5A5',
                     'tram',
                     '#FCA5A5',
                     '#FFFFFF',
@@ -550,7 +610,7 @@ export function TransportMap({
                     'match',
                     ['get', 'category'],
                     'metro',
-                    '#1D4ED8',
+                    '#B91C1C',
                     'tram',
                     '#B91C1C',
                     '#0C4A2C',
@@ -615,9 +675,9 @@ export function TransportMap({
             type: 'circle',
             source: 'fav-stops-src',
             paint: {
-              'circle-radius': ['interpolate', ['linear'], ['zoom'], 8, 15, 14, 19],
+              'circle-radius': ['interpolate', ['linear'], ['zoom'], 8, 14, 14, 18],
               'circle-color': '#F59E0B',
-              'circle-opacity': 0.26,
+              'circle-opacity': 0.18,
             },
           });
         }
@@ -921,6 +981,19 @@ export function TransportMap({
     []
   );
 
+  const syncMarkerRotations = useCallback((currentMapBearing: number) => {
+    mapBearingRef.current = currentMapBearing;
+    for (const m of markersRef.current.values()) {
+      if (!m.rotatorEl) continue;
+      const screenBrg = (((m.lastGeoBearing - currentMapBearing) % 360) + 360) % 360;
+      const brgStr = screenBrg.toFixed(1);
+      if (brgStr !== m.lastBearingStr) {
+        m.lastBearingStr = brgStr;
+        m.rotatorEl.style.transform = `rotate(${brgStr}deg)`;
+      }
+    }
+  }, []);
+
   // Continuous high-refresh (up to 120fps) conservative motion loop powered by motionEngine
   const startAnimationLoop = useCallback(() => {
     if (rafRef.current !== null) return;
@@ -931,6 +1004,9 @@ export function TransportMap({
       }
 
       const predEnabled = settingsRef.current.motionPrediction;
+      const mapBrg = mapRef.current ? mapRef.current.getBearing() : mapBearingRef.current;
+      mapBearingRef.current = mapBrg;
+
       for (const [id, m] of markersRef.current.entries()) {
         const pose = motionEngine.evaluatePosition(id, now, predEnabled);
         if (!pose) continue;
@@ -942,12 +1018,18 @@ export function TransportMap({
           m.lastLat = pose.lat;
           m.marker.setLngLat([pose.lng, pose.lat]);
         }
+        m.lastGeoBearing = pose.bearing;
         if (m.rotatorEl) {
-          const brgStr = pose.bearing.toFixed(1);
+          const screenBrg = (((pose.bearing - mapBrg) % 360) + 360) % 360;
+          const brgStr = screenBrg.toFixed(1);
           if (brgStr !== m.lastBearingStr) {
             m.lastBearingStr = brgStr;
             m.rotatorEl.style.transform = `rotate(${brgStr}deg)`;
           }
+        }
+        if (pose.isLayover !== m.lastLayover) {
+          m.lastLayover = pose.isLayover;
+          m.el.classList.toggle('is-layover', pose.isLayover);
         }
       }
 
@@ -976,6 +1058,8 @@ export function TransportMap({
       const predEnabled = settingsRef.current.motionPrediction;
       const selVehicleId = highlightedVehicleIdRef.current;
       const selRoute = selectedRouteRef.current;
+      const mapBrg = map.getBearing();
+      mapBearingRef.current = mapBrg;
       const nextIds = new Set<string>();
       const now = performance.now();
 
@@ -993,7 +1077,9 @@ export function TransportMap({
         const pose = motionEngine.evaluatePosition(id, now, predEnabled);
         const initLng = pose ? pose.lng : vehicle.Point.Longitude;
         const initLat = pose ? pose.lat : vehicle.Point.Latitude;
-        const initBearing = pose ? pose.bearing : vehicle.Bearing;
+        const initGeoBearing = pose ? pose.bearing : vehicle.Bearing;
+        const initScreenBearing = (((initGeoBearing - mapBrg) % 360) + 360) % 360;
+        const initLayover = pose ? pose.isLayover : false;
 
         const isSelected =
           selVehicleId === id ||
@@ -1019,10 +1105,15 @@ export function TransportMap({
           }
           existing.vehicle = vehicle;
           existing.resolvedDir = resolvedDir;
+          existing.lastGeoBearing = initGeoBearing;
           if (existing.tier !== tier) {
             existing.tier = tier;
             existing.el.classList.remove('is-regular', 'is-fav-only', 'is-selected-veh');
             existing.el.classList.add(tierClass);
+          }
+          if (existing.lastLayover !== initLayover) {
+            existing.lastLayover = initLayover;
+            existing.el.classList.toggle('is-layover', initLayover);
           }
 
           if (existing.renderSig !== sig) {
@@ -1030,23 +1121,23 @@ export function TransportMap({
             existing.el.innerHTML = renderVehicleMarkerHtml({
               type: vehicle.Type,
               number: vehicle.Number,
-              bearing: initBearing,
+              bearing: initScreenBearing,
               mode,
               isFavorite: isFav,
               isSelected,
             });
             existing.rotatorEl = existing.el.querySelector('.vm-rotator') as HTMLElement | null;
-            existing.lastBearingStr = initBearing.toFixed(1);
+            existing.lastBearingStr = initScreenBearing.toFixed(1);
           }
           existing.el.style.zIndex = isSelected ? '30' : isFav ? '20' : '10';
         } else {
           const el = document.createElement('div');
-          el.className = `vehicle-marker-shell ${tierClass} is-entering`;
+          el.className = `vehicle-marker-shell ${tierClass} is-entering${initLayover ? ' is-layover' : ''}`;
           el.style.zIndex = isSelected ? '30' : isFav ? '20' : '10';
           el.innerHTML = renderVehicleMarkerHtml({
             type: vehicle.Type,
             number: vehicle.Number,
-            bearing: initBearing,
+            bearing: initScreenBearing,
             mode,
             isFavorite: isFav,
             isSelected,
@@ -1063,7 +1154,9 @@ export function TransportMap({
             resolvedDir,
             lastLng: initLng,
             lastLat: initLat,
-            lastBearingStr: initBearing.toFixed(1),
+            lastGeoBearing: initGeoBearing,
+            lastBearingStr: initScreenBearing.toFixed(1),
+            lastLayover: initLayover,
             tier,
             removeTimer: null,
           };
@@ -1547,7 +1640,9 @@ export function TransportMap({
 
       map.on('moveend', () => {
         if (!map) return;
-        setBearing(map.getBearing());
+        const brg = map.getBearing();
+        setBearing(brg);
+        syncMarkerRotations(brg);
         syncGeoJsonSources();
 
         if (moveDebounce !== null) window.clearTimeout(moveDebounce);
@@ -1558,7 +1653,10 @@ export function TransportMap({
       });
 
       map.on('rotate', () => {
-        if (map) setBearing(map.getBearing());
+        if (!map) return;
+        const brg = map.getBearing();
+        setBearing(brg);
+        syncMarkerRotations(brg);
       });
 
       interval = window.setInterval(() => {

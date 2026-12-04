@@ -21,6 +21,8 @@ export interface MinskMetroLineGroup {
   lineName: string;
   shortName: string;
   color: string;
+  /** Ordered stations matching directions[0] (start -> finish); directions[1] is the exact reverse */
+  stations: string[];
   directions: [
     { routeId: string; number: string; startStopName: string; finishStopName: string },
     { routeId: string; number: string; startStopName: string; finishStopName: string },
@@ -28,12 +30,12 @@ export interface MinskMetroLineGroup {
 }
 
 /**
- * Official Minsk Metro lines, names, and traditional map colors (metropoliten.by):
- *  - Московская линия (1-я): синяя #167ABC (Уручье ↔ Малиновка)
- *  - Автозаводская линия (2-я): красная #DA1E4C (Каменная Горка ↔ Могилёвская)
- *  - Зеленолужская линия (3-я): зелёная #168E44 (Юбилейная площадь ↔ Слуцкий Гостинец)
+ * Official Minsk Metro lines, names, ordered stations (2026: 36 stations), and traditional map colors (metropoliten.by):
+ *  - Московская линия (1-я): синяя #167ABC (Уручье ↔ Малиновка, 15 станций)
+ *  - Автозаводская линия (2-я): красная #DA1E4C (Каменная Горка ↔ Могилёвская, 14 станций)
+ *  - Зеленолужская линия (3-я): зелёная #168E44 (Юбилейная площадь ↔ Слуцкий Гостинец, 7 станций)
  *
- * transport-by.app encodes each direction of the 3 non-circular lines as a separate one-way RouteId
+ * Each direction of the 3 non-circular lines is encoded upstream as a separate one-way RouteId
  * numbered 1..6. We never display those raw internal numbers to users — we always display the line name.
  */
 export const MINSK_METRO_LINES: MinskMetroLineGroup[] = [
@@ -42,6 +44,23 @@ export const MINSK_METRO_LINES: MinskMetroLineGroup[] = [
     lineName: 'Московская линия',
     shortName: 'Московская',
     color: '#167ABC',
+    stations: [
+      'Уручье',
+      'Борисовский тракт',
+      'Восток',
+      'Московская',
+      'Парк Челюскинцев',
+      'Академия наук',
+      'Площадь Якуба Коласа',
+      'Площадь Победы',
+      'Октябрьская',
+      'Площадь Ленина',
+      'Институт культуры',
+      'Грушевка',
+      'Михалово',
+      'Петровщина',
+      'Малиновка',
+    ],
     directions: [
       {
         routeId: '3094',
@@ -62,6 +81,22 @@ export const MINSK_METRO_LINES: MinskMetroLineGroup[] = [
     lineName: 'Автозаводская линия',
     shortName: 'Автозаводская',
     color: '#DA1E4C',
+    stations: [
+      'Каменная Горка',
+      'Кунцевщина',
+      'Спортивная',
+      'Пушкинская',
+      'Молодёжная',
+      'Фрунзенская',
+      'Немига',
+      'Купаловская',
+      'Первомайская',
+      'Пролетарская',
+      'Тракторный завод',
+      'Партизанская',
+      'Автозаводская',
+      'Могилёвская',
+    ],
     directions: [
       {
         routeId: '1046',
@@ -82,6 +117,15 @@ export const MINSK_METRO_LINES: MinskMetroLineGroup[] = [
     lineName: 'Зеленолужская линия',
     shortName: 'Зеленолужская',
     color: '#168E44',
+    stations: [
+      'Юбилейная площадь',
+      'Площадь Франтишка Богушевича',
+      'Вокзальная',
+      'Ковальская Слобода',
+      'Аэродромная',
+      'Неморшанский сад',
+      'Слуцкий Гостинец',
+    ],
     directions: [
       {
         routeId: '5142',
@@ -98,6 +142,63 @@ export const MINSK_METRO_LINES: MinskMetroLineGroup[] = [
     ],
   },
 ];
+
+function normalizeMetroStationName(name: string): string {
+  return name
+    .toLowerCase()
+    .replace(/ё/g, 'е')
+    .replace(/\bст\.?\s*м\.?\b/g, '')
+    .replace(/\bметро\b/g, '')
+    .replace(/\bстанция\b/g, '')
+    .replace(/\bпл\./g, 'площадь')
+    .replace(/\bим\./g, '')
+    .replace(/[«»"'.,()\-–—]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/**
+ * Returns the ordered stations for a Minsk Metro direction starting at `currentStopName`
+ * through to the direction's terminus (inclusive).
+ */
+export function getRemainingMetroStations(
+  metro: MinskMetroDirectionInfo,
+  currentStopName: string
+): string[] {
+  const line = MINSK_METRO_LINES.find((l) => l.lineId === metro.lineId);
+  if (!line) {
+    return currentStopName ? [currentStopName, metro.finishStopName] : [metro.finishStopName];
+  }
+
+  const isForward = metro.routeId === line.directions[0].routeId;
+  const ordered = isForward ? line.stations : [...line.stations].reverse();
+
+  const target = normalizeMetroStationName(currentStopName);
+  if (!target) return ordered;
+
+  let idx = ordered.findIndex((st) => normalizeMetroStationName(st) === target);
+  if (idx < 0) {
+    idx = ordered.findIndex((st) => {
+      const n = normalizeMetroStationName(st);
+      return n.includes(target) || target.includes(n);
+    });
+  }
+  if (idx < 0) {
+    // Word-overlap fallback (e.g. "Я. Коласа" -> "Площадь Якуба Коласа", "Богушевича" -> "Площадь Франтишка Богушевича")
+    const targetWords = target.split(' ').filter((w) => w.length >= 4);
+    if (targetWords.length > 0) {
+      idx = ordered.findIndex((st) => {
+        const n = normalizeMetroStationName(st);
+        return targetWords.some((w) => n.includes(w));
+      });
+    }
+  }
+
+  if (idx >= 0) {
+    return ordered.slice(idx);
+  }
+  return ordered;
+}
 
 export function resolveMinskMetroLine(params: {
   routeId?: string | number;

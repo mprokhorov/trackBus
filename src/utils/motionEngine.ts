@@ -350,6 +350,7 @@ export interface EvaluatedVehiclePose {
   speedKmh: number;
   gpsAgeSec: number;
   isStopped: boolean;
+  isLayover: boolean;
   isPredicted: boolean;
   isSnapped: boolean;
   trackDistM: number | null;
@@ -387,8 +388,10 @@ interface VehicleMotionRecord {
   crossTrackM: number;
   nextStopDistM: number | null;
   trackGeom: TrackGeometry | null;
+  terminalPoints: GeoPoint[];
+  isLayover: boolean;
 
-  // Rendered display state (60fps smooth pursuit without backward jumps)
+  // Rendered display state (60fps/120fps smooth pursuit without backward jumps)
   displayLng: number;
   displayLat: number;
   displayBearing: number;
@@ -402,6 +405,99 @@ const SPEED_CONSERVATISM = 0.72;      // Predict 72% of conservative speed -> al
 const SMALL_OVERSHOOT_HOLD_M = 35;    // Hold steady instead of jerking backward on minor sudden stops
 const RECORD_STALE_PRUNE_MS = 120_000;
 const HINT_TTL_MS = 45_000;
+const TERMINAL_LAYOVER_RADIUS_M = 230;
+const TERMINAL_LAYOVER_EXIT_RADIUS_M = 260;
+const TERMINAL_TRACK_MARGIN_M = 165;
+
+function extractTerminalPoints(track?: ApiRouteTrack | null): GeoPoint[] {
+  if (!track) return [];
+  const raw: GeoPoint[] = [];
+  if (track.PointsA?.length) {
+    raw.push(track.PointsA[0].Point);
+    if (track.PointsA.length > 1) {
+      raw.push(track.PointsA[track.PointsA.length - 1].Point);
+    }
+  }
+  if (track.PointsB?.length) {
+    raw.push(track.PointsB[0].Point);
+    if (track.PointsB.length > 1) {
+      raw.push(track.PointsB[track.PointsB.length - 1].Point);
+    }
+  }
+  const unique: GeoPoint[] = [];
+  for (const pt of raw) {
+    if (!unique.some((u) => distanceMeters(u, pt) < 25)) {
+      unique.push(pt);
+    }
+  }
+  return unique;
+}
+
+function minDistToTerminals(point: GeoPoint, terminals: GeoPoint[]): number {
+  let best = Infinity;
+  for (const t of terminals) {
+    const d = distanceMeters(point, t);
+    if (d < best) best = d;
+  }
+  return best;
+}
+
+function evaluateLayoverState(
+  rec: Pick<
+    VehicleMotionRecord,
+    | 'rawLat'
+    | 'rawLng'
+    | 'rawSpeedKmh'
+    | 'stationarySinceAt'
+    | 'lastGpsChangeAt'
+    | 'firstSeenAt'
+    | 'gpsUpdatesCount'
+    | 'trackGeom'
+    | 'rawTrackDistM'
+    | 'crossTrackM'
+    | 'terminalPoints'
+    | 'isLayover'
+  >,
+  now: number
+): boolean {
+  const rawPt: GeoPoint = { Latitude: rec.rawLat, Longitude: rec.rawLng };
+  const termDistM = minDistToTerminals(rawPt, rec.terminalPoints);
+  const nearTrackEnd =
+    rec.trackGeom !== null &&
+    rec.rawTrackDistM !== null &&
+    (rec.rawTrackDistM <= TERMINAL_TRACK_MARGIN_M ||
+      rec.trackGeom.totalLengthM - rec.rawTrackDistM <= TERMINAL_TRACK_MARGIN_M);
+
+  const nearTerminalEnter = termDistM <= TERMINAL_LAYOVER_RADIUS_M || nearTrackEnd;
+  const nearTerminalStay = termDistM <= TERMINAL_LAYOVER_EXIT_RADIUS_M || nearTrackEnd;
+
+  // Leave layover smoothly as soon as vehicle clearly pulls out and starts running the route
+  if (rec.rawSpeedKmh >= 4 || !nearTerminalStay) {
+    return false;
+  }
+
+  // Already in layover: stay until it visibly moves (>= 4 km/h) or leaves terminal area
+  if (rec.isLayover) {
+    return true;
+  }
+
+  if (!nearTerminalEnter) return false;
+
+  const stationarySec =
+    rec.stationarySinceAt !== null ? (now - rec.stationarySinceAt) / 1000 : 0;
+  const gpsAgeSec = (now - rec.lastGpsChangeAt) / 1000;
+  const parkedOffRoadAtTerminal = rec.rawSpeedKmh <= 1 && rec.crossTrackM > 26;
+  const initialStoppedAtTerminal =
+    rec.rawSpeedKmh <= 0.5 && rec.gpsUpdatesCount <= 1 && (now - rec.firstSeenAt) < 15_000;
+
+  return (
+    rec.rawSpeedKmh <= 1 &&
+    (parkedOffRoadAtTerminal ||
+      initialStoppedAtTerminal ||
+      stationarySec >= 12 ||
+      gpsAgeSec >= 18)
+  );
+}
 
 class VehicleMotionEngine {
   private records = new Map<string, VehicleMotionRecord>();
@@ -436,6 +532,7 @@ class VehicleMotionEngine {
     const routeId = String(vehicle.RouteId);
     const routeKey = `${routeId}_${direction}`;
     const geom = getTrackGeometry(routeId, direction, track);
+    const terminalPoints = extractTerminalPoints(track);
 
     const existing = this.records.get(id);
     const rawSpeedKmh = Math.max(0, Number(vehicle.Speed) || 0);
@@ -448,10 +545,10 @@ class VehicleMotionEngine {
         ? projectPointOntoTrack(vehicle.Point, rawBearing, rawBearingReliable, geom, null)
         : null;
       const snapped = proj !== null && proj.crossTrackM <= MAX_SNAP_CROSS_TRACK_M;
-      const roadBearing = snapped && proj && geom ? sampleRoadBearingAt(geom, proj.distM) : null;
+      const roadBearing = snapped && proj && geom ? sampleRoadBearingAt(geom, proj.distM, 16) : null;
       const initialBearing = roadBearing ?? rawBearing;
 
-      this.records.set(id, {
+      const fresh: VehicleMotionRecord = {
         vehicleId: id,
         routeId,
         direction,
@@ -479,13 +576,17 @@ class VehicleMotionEngine {
         crossTrackM: proj ? proj.crossTrackM : Infinity,
         nextStopDistM: snapped && proj && geom ? findNextStopDist(geom, proj.distM) : null,
         trackGeom: snapped ? geom : null,
+        terminalPoints,
+        isLayover: false,
 
         displayLng: vehicle.Point.Longitude,
         displayLat: vehicle.Point.Latitude,
         displayBearing: initialBearing,
         displayTrackDistM: snapped && proj ? proj.distM : null,
         lastEvalAt: now,
-      });
+      };
+      fresh.isLayover = evaluateLayoverState(fresh, now);
+      this.records.set(id, fresh);
       return;
     }
 
@@ -581,10 +682,13 @@ class VehicleMotionEngine {
     existing.rawSpeedKmh = rawSpeedKmh;
     existing.rawVehicle = vehicle;
     existing.lastPollAt = now;
+    if (terminalPoints.length > 0) {
+      existing.terminalPoints = terminalPoints;
+    }
 
     if (snapped && proj && geom) {
       const hadTrack = existing.trackGeom !== null;
-      const roadHeading = sampleRoadBearingAt(geom, proj.distM);
+      const roadHeading = sampleRoadBearingAt(geom, proj.distM, 16);
       if (!hadTrack && !rawBearingReliable && existing.observedHeadingDeg === null) {
         existing.displayBearing = roadHeading;
       }
@@ -616,6 +720,11 @@ class VehicleMotionEngine {
       existing.trackGeom = null;
       existing.displayTrackDistM = null;
     }
+
+    if (rawMovedM > 16) {
+      existing.isLayover = false;
+    }
+    existing.isLayover = evaluateLayoverState(existing, now);
   }
 
   /**
@@ -668,7 +777,7 @@ class VehicleMotionEngine {
 
   /**
    * Evaluates the conservative expected current pose of a vehicle at timestamp `now` (ms).
-   * Designed to be called at 60fps from TransportMap's requestAnimationFrame loop.
+   * Designed to be called at 60/120fps from TransportMap's requestAnimationFrame loop.
    */
   evaluatePosition(
     vehicleId: string,
@@ -689,11 +798,14 @@ class VehicleMotionEngine {
       rec.stationarySinceAt !== null ||
       gpsAgeSec > 34;
 
+    rec.isLayover = evaluateLayoverState(rec, now);
+    const isLayover = rec.isLayover;
+
     // 1. Compute conservative predicted speed (m/s)
     const reportedMs = rec.rawSpeedKmh / 3.6;
     let conservativeSpeedMs = 0;
 
-    if (predictionEnabled && !isStopped && reportedMs >= 1.1) {
+    if (predictionEnabled && !isStopped && !isLayover && reportedMs >= 1.1) {
       let baseMs: number;
       if (rec.observedSpeedMs !== null && rec.gpsUpdatesCount >= 2) {
         // Blend observed pace with reported speed, capped by reported speed
@@ -771,23 +883,15 @@ class VehicleMotionEngine {
       rec.displayLat = sampled.lat;
       rec.displayLng = sampled.lng;
 
-      // Road-aligned steering: ALWAYS align to the smoothed ±14m road chord (even when stopped at lights/stops!).
-      // When moving briskly (>= 10 km/h) and GPS agrees closely (< 28°), allow at most a subtle 25% nudge.
-      const roadTangent = sampleRoadBearingAt(geom, curDistM);
-      let targetBearing = roadTangent;
-      if (!isStopped && rec.rawSpeedKmh >= 10) {
-        const rawDiff = shortestAngleDeltaDeg(roadTangent, rec.rawBearing);
-        if (Math.abs(rawDiff) < 28) {
-          targetBearing = (roadTangent + rawDiff * 0.25 + 360) % 360;
-        }
-      }
+      // Pure road-aligned steering along smoothed ±16m road chord (zero GPS compass wobble)
+      const targetBearing = sampleRoadBearingAt(geom, curDistM, 16);
 
       if (isLongPause) {
         rec.displayBearing = targetBearing;
       } else {
         const bDelta = shortestAngleDeltaDeg(rec.displayBearing, targetBearing);
         rec.displayBearing =
-          (rec.displayBearing + bDelta * (1 - Math.exp(-frameDtSec / 0.28)) + 360) % 360;
+          (rec.displayBearing + bDelta * (1 - Math.exp(-frameDtSec / 0.26)) + 360) % 360;
       }
 
       return {
@@ -797,6 +901,7 @@ class VehicleMotionEngine {
         speedKmh: Math.round(rec.rawSpeedKmh),
         gpsAgeSec: Math.round(gpsAgeSec),
         isStopped,
+        isLayover,
         isPredicted,
         isSnapped: true,
         trackDistM: curDistM,
@@ -823,7 +928,7 @@ class VehicleMotionEngine {
     let targetLat = rec.rawLat;
     let targetLng = rec.rawLng;
 
-    if (predictionEnabled && !isStopped && rec.rawSpeedKmh >= 5 && gpsAgeSec < 14) {
+    if (predictionEnabled && !isStopped && !isLayover && rec.rawSpeedKmh >= 5 && gpsAgeSec < 14) {
       const linearTau = 6;
       const linearDt = linearTau * (1 - Math.exp(-gpsAgeSec / linearTau));
       const linearAdvanceM = Math.min(conservativeSpeedMs * 0.78 * linearDt, 60);
@@ -850,6 +955,7 @@ class VehicleMotionEngine {
       speedKmh: Math.round(rec.rawSpeedKmh),
       gpsAgeSec: Math.round(gpsAgeSec),
       isStopped,
+      isLayover,
       isPredicted,
       isSnapped: false,
       trackDistM: null,
@@ -1046,3 +1152,129 @@ export function formatDistanceM(meters: number): string {
   }
   return `${(meters / 1000).toFixed(1).replace('.', ',')} км`;
 }
+
+export interface StopRouteEta {
+  minutes: number;
+  isArriving: boolean;
+  distM: number;
+}
+
+/**
+ * Estimates the live arrival time of the nearest approaching vehicle on `routeId`/`direction`
+ * for every stop in `stops` (keyed by index in `stops`).
+ */
+export function computeRouteStopsEtas(params: {
+  stops: ApiStop[];
+  track: ApiRouteTrack | null;
+  vehicles: Array<{ vehicle: ApiVehicle; direction: RouteDirection }>;
+  routeId: string;
+  direction: RouteDirection;
+  type: TransportType;
+}): Map<number, StopRouteEta> {
+  const result = new Map<number, StopRouteEta>();
+  const { stops, track, vehicles, routeId, direction, type } = params;
+  if (!track || stops.length === 0 || vehicles.length === 0) return result;
+
+  const geom = getTrackGeometry(routeId, direction, track);
+  if (!geom || geom.totalLengthM < 20) return result;
+
+  // Monotonically map each stop in the direction list to its cumulative distance along the track
+  const stopDists: Array<number | null> = [];
+  let prevDist = -1;
+  for (let i = 0; i < stops.length; i++) {
+    const st = stops[i];
+    let matchedDist: number | null = null;
+    for (const anchor of geom.stops) {
+      if (anchor.stopId === st.StopId && anchor.cumDistM >= prevDist - 25) {
+        matchedDist = anchor.cumDistM;
+        break;
+      }
+    }
+    if (matchedDist === null) {
+      const proj = projectPointOntoTrack(
+        st.Point,
+        0,
+        false,
+        geom,
+        prevDist >= 0 ? prevDist : null
+      );
+      if (proj && proj.crossTrackM <= 95 && proj.distM >= prevDist - 35) {
+        matchedDist = proj.distM;
+      }
+    }
+    if (matchedDist !== null) {
+      prevDist = Math.max(prevDist, matchedDist);
+    }
+    stopDists.push(matchedDist);
+  }
+
+  // Commercial city speed baseline (m/s) and dwell time per intermediate stop
+  const baseSpeedMs = type === 3 ? 7.8 : type === 2 ? 5.8 : 6.2;
+  const dwellPerStopSec = type === 3 ? 12 : 18;
+
+  const bestEtaSec = new Map<number, { sec: number; distM: number }>();
+
+  for (const { vehicle, direction: vDir } of vehicles) {
+    if (vDir !== direction) continue;
+    const vid = String(vehicle.VehicleId);
+    const rec = motionEngine.getRecord(vid);
+
+    // Skip vehicles sitting idle on layover at a dispatch yard/terminal
+    if (rec?.isLayover) continue;
+
+    let vehDistM: number | null = null;
+    if (rec && rec.routeKey === geom.routeKey && rec.displayTrackDistM !== null) {
+      vehDistM = rec.displayTrackDistM;
+    } else if (rec && rec.routeKey === geom.routeKey && rec.rawTrackDistM !== null) {
+      vehDistM = rec.rawTrackDistM;
+    } else {
+      const rawSpeed = Number(vehicle.Speed) || 0;
+      const proj = projectPointOntoTrack(
+        vehicle.Point,
+        Number(vehicle.Bearing) || 0,
+        rawSpeed >= 5,
+        geom,
+        null
+      );
+      if (proj && proj.crossTrackM <= MAX_SNAP_CROSS_TRACK_M) {
+        vehDistM = proj.distM;
+      }
+    }
+
+    if (vehDistM === null) continue;
+    // Ignore vehicles already past the end of the leg
+    if (vehDistM >= geom.totalLengthM - 15) continue;
+
+    // Blend commercial baseline with observed vehicle pace conservatively
+    let speedMs = baseSpeedMs;
+    const obsSpeed = rec?.observedSpeedMs;
+    if (obsSpeed !== null && obsSpeed !== undefined && obsSpeed >= 2.5) {
+      speedMs = clamp(baseSpeedMs * 0.7 + obsSpeed * 0.3, 4.4, 11.2);
+    }
+    const isStopped = rec ? rec.rawSpeedKmh <= 1 : (Number(vehicle.Speed) || 0) <= 1;
+    const stopPenaltySec = isStopped ? 20 : 0;
+
+    for (let i = 0; i < stops.length; i++) {
+      const sDist = stopDists[i];
+      if (sDist === null || sDist < vehDistM - 25) continue;
+
+      const remM = Math.max(0, sDist - vehDistM);
+      const stopsBetween = countStopsBetween(geom, vehDistM, sDist);
+      const etaSec = remM / speedMs + stopsBetween * dwellPerStopSec + stopPenaltySec;
+
+      const prev = bestEtaSec.get(i);
+      if (!prev || etaSec < prev.sec) {
+        bestEtaSec.set(i, { sec: etaSec, distM: remM });
+      }
+    }
+  }
+
+  for (const [idx, best] of bestEtaSec.entries()) {
+    const isArriving = best.distM <= 55 || best.sec <= 38;
+    const minutes = isArriving ? 0 : Math.max(1, Math.round(best.sec / 60));
+    result.set(idx, { minutes, isArriving, distM: best.distM });
+  }
+
+  return result;
+}
+

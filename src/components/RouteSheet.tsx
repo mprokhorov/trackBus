@@ -351,7 +351,7 @@ export function RouteSheet({
       <div className="sheet-drag-zone" {...dragBind}>
         <div className="sheet-handle" />
 
-        <header className="sheet-header">
+        <header className="sheet-header is-route-header">
           {canGoBack && onBack && (
             <button
               type="button"

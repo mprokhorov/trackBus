@@ -952,18 +952,13 @@ export function StopSheet({
                     <span>{item.Number}</span>
                   </span>
 
-                  <div className="scoreboard-info">
-                    <RouteEndpoints
-                      start={startStopName}
-                      finish={finishStopName}
-                      loadingStart={loadingRoutes && !startStopName}
-                      accentColor={pill.lineColor}
-                      size="md"
-                    />
-                    {distLabel && (
-                      <div className="scoreboard-meta">{distLabel}</div>
-                    )}
-                  </div>
+                  <RouteEndpoints
+                    start={startStopName}
+                    finish={finishStopName}
+                    loadingStart={loadingRoutes && !startStopName}
+                    accentColor={pill.lineColor}
+                    size="md"
+                  />
 
                   <div className="scoreboard-times">
                     {rec.primaryMinutes !== null && (
@@ -980,6 +975,10 @@ export function StopSheet({
                       </span>
                     )}
                   </div>
+
+                  {distLabel && (
+                    <div className="scoreboard-meta">{distLabel}</div>
+                  )}
                 </button>
               );
             })}
@@ -1171,24 +1170,18 @@ export function StopSheet({
                       key={`${r.RouteId}-${r.FinishStopName}`}
                       type="button"
                       className={`schedule-route-chip ${metroLine ? '' : 'mono-num'} ${active ? 'is-active' : ''}`}
-                      style={
-                        active
-                          ? {
-                              backgroundColor: pill.backgroundColor,
-                              borderColor: pill.borderColor ?? pill.backgroundColor,
-                              color: pill.color,
-                            }
-                          : metroLine
-                          ? { borderColor: `${pill.lineColor}66` }
-                          : undefined
-                      }
+                      style={{
+                        backgroundColor: pill.backgroundColor,
+                        borderColor: pill.borderColor ?? pill.backgroundColor,
+                        color: pill.color,
+                      }}
                       onClick={() => selectScheduleRoute(r.RouteId)}
                     >
                       {metroLine ? (
                         <span className="metro-chip-inner">
                           <span
                             className="metro-chip-dot"
-                            style={{ backgroundColor: active ? '#fff' : pill.lineColor }}
+                            style={{ backgroundColor: '#fff' }}
                           />
                           <span>
                             {r.StartStopName

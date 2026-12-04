@@ -1169,6 +1169,10 @@ input[type='range']::-webkit-slider-thumb {
   padding: 6px 16px 14px;
 }
 
+.sheet-header.is-route-header {
+  align-items: center;
+}
+
 .sheet-back-btn {
   color: var(--ink);
   animation: badgePop 0.36s var(--ease-spring-snappy);
@@ -1823,18 +1827,28 @@ input[type='range']::-webkit-slider-thumb {
   display: block;
   height: 1px;
   width: 100%;
-  margin: 3.5px 0;
+  margin: 3px 0;
+  transform: scaleY(0.5);
+  transform-origin: center;
   background: linear-gradient(
     90deg,
-    var(--border-strong) 0%,
-    var(--border) 64%,
+    rgba(100, 116, 139, 0.24) 0%,
+    rgba(100, 116, 139, 0.12) 66%,
     transparent 100%
   );
-  opacity: 0.72;
+}
+
+[data-theme='dark'] .re-divider {
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.15) 0%,
+    rgba(255, 255, 255, 0.065) 66%,
+    transparent 100%
+  );
 }
 
 .route-endpoints-v.is-lg .re-divider {
-  margin: 4.5px 0;
+  margin: 4px 0;
 }
 
 .re-line-start,
@@ -2156,9 +2170,11 @@ input[type='range']::-webkit-slider-thumb {
 
 .scoreboard-row {
   width: 100%;
-  display: flex;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  column-gap: 12px;
+  row-gap: 2px;
   align-items: center;
-  gap: 12px;
   padding: 13px 14px;
   border-radius: var(--radius-md);
   border: 1px solid var(--border);
@@ -2181,6 +2197,18 @@ input[type='range']::-webkit-slider-thumb {
   transition: transform 0.09s var(--ease-press), background-color 0.09s ease;
 }
 
+.scoreboard-row > .route-pill {
+  grid-column: 1;
+  grid-row: 1;
+  align-self: center;
+}
+
+.scoreboard-row > .route-endpoints-v {
+  grid-column: 2;
+  grid-row: 1;
+  align-self: center;
+}
+
 .scoreboard-info {
   flex: 1;
   min-width: 0;
@@ -2194,12 +2222,18 @@ input[type='range']::-webkit-slider-thumb {
 }
 
 .scoreboard-meta {
+  grid-column: 2;
+  grid-row: 2;
   font-size: 12px;
   color: var(--ink-muted);
-  margin-top: 3px;
+  margin-top: 2px;
+  padding-left: 18px;
 }
 
 .scoreboard-times {
+  grid-column: 3;
+  grid-row: 1 / -1;
+  align-self: center;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
@@ -2335,9 +2369,11 @@ input[type='range']::-webkit-slider-thumb {
 
 .route-chip-scroller {
   display: flex;
-  gap: 7px;
+  align-items: center;
+  gap: 8px;
   overflow-x: auto;
-  padding-bottom: 2px;
+  padding: 6px 5px 7px;
+  margin: -4px -5px -4px;
   scrollbar-width: none;
 }
 
@@ -2348,25 +2384,46 @@ input[type='range']::-webkit-slider-thumb {
 .schedule-route-chip {
   padding: 7px 14px;
   border-radius: var(--radius-pill);
-  border: none;
+  border: 1px solid rgba(15, 23, 42, 0.08);
   background: var(--surface-card);
   font-size: 13px;
   font-weight: 700;
+  line-height: 1.15;
   cursor: pointer;
   flex-shrink: 0;
+  opacity: 0.56;
+  filter: saturate(0.86);
+  transform: scale(0.94);
+  -webkit-tap-highlight-color: transparent;
   transition:
-    background-color 0.22s var(--ease-fluid),
-    color 0.22s var(--ease-fluid),
-    transform 0.4s var(--ease-spring-snappy);
+    opacity 0.24s var(--ease-fluid),
+    filter 0.24s var(--ease-fluid),
+    box-shadow 0.26s var(--ease-fluid),
+    transform 0.42s var(--ease-spring-snappy);
 }
 
-.schedule-route-chip:hover {
-  background: var(--surface-hover);
+@media (hover: hover) and (pointer: fine) {
+  .schedule-route-chip:hover {
+    opacity: 0.84;
+    filter: saturate(0.96);
+    transform: scale(0.98);
+  }
+}
+
+.schedule-route-chip.is-active {
+  opacity: 1;
+  filter: none;
+  transform: scale(1.05);
+  z-index: 1;
 }
 
 .schedule-route-chip:active {
-  transform: scale(0.93);
+  transform: scale(0.92);
   transition: transform 0.08s var(--ease-press);
+}
+
+.schedule-route-chip.is-active:active {
+  transform: scale(0.99);
 }
 
 .day-segment {
@@ -3271,6 +3328,33 @@ input[type='range']::-webkit-slider-thumb {
   cursor: pointer;
 }
 
+.fav-card-main.is-metro-card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 11px;
+  row-gap: 3px;
+  align-items: center;
+}
+
+.fav-card-main.is-metro-card > .fav-metro-kicker {
+  grid-column: 2;
+  grid-row: 1;
+  margin-bottom: 0;
+  padding-left: 18px;
+}
+
+.fav-card-main.is-metro-card > .route-pill {
+  grid-column: 1;
+  grid-row: 2;
+  align-self: center;
+}
+
+.fav-card-main.is-metro-card > .fav-card-text {
+  grid-column: 2;
+  grid-row: 2;
+  align-self: center;
+}
+
 .fav-stop-star {
   width: 36px;
   height: 36px;
@@ -3824,9 +3908,9 @@ input[type='range']::-webkit-slider-thumb {
   transition: background-color 0.34s var(--ease-fluid);
 }
 
-/* Unified airy pillow bevel across ALL colored badges, metro pills, active filter chips, and live ETA chips */
+/* Unified airy pillow bevel across ALL colored badges, metro pills, schedule/filter chips, and live ETA chips */
 .route-pill.is-metro-pill,
-.schedule-route-chip.is-active,
+.schedule-route-chip,
 .filter-chip.is-active,
 .eta-chip.is-live,
 .timeline-eta-chip,
@@ -3851,7 +3935,7 @@ input[type='range']::-webkit-slider-thumb {
 }
 
 [data-theme='dark'] .route-pill.is-metro-pill,
-[data-theme='dark'] .schedule-route-chip.is-active,
+[data-theme='dark'] .schedule-route-chip,
 [data-theme='dark'] .filter-chip.is-active,
 [data-theme='dark'] .eta-chip.is-live,
 [data-theme='dark'] .timeline-eta-chip,
@@ -3872,6 +3956,25 @@ input[type='range']::-webkit-slider-thumb {
     0 0 0 0.5px rgba(255, 255, 255, 0.08),
     0 2.5px 6px rgba(0, 0, 0, 0.26),
     inset 0 1px 0.75px rgba(255, 255, 255, 0.26),
+    inset 0 -1px 2px rgba(0, 0, 0, 0.08);
+}
+
+/* Active schedule route chip: unmistakable crisp offset selection ring while all chips stay colored */
+.schedule-route-chip.is-active {
+  box-shadow:
+    0 0 0 2px var(--surface-solid),
+    0 0 0 3.75px var(--ink),
+    0 4px 10px rgba(15, 23, 42, 0.18),
+    inset 0 1px 0.75px rgba(255, 255, 255, 0.44),
+    inset 0 -1px 2px rgba(0, 0, 0, 0.05);
+}
+
+[data-theme='dark'] .schedule-route-chip.is-active {
+  box-shadow:
+    0 0 0 2px #141822,
+    0 0 0 3.75px rgba(255, 255, 255, 0.92),
+    0 4px 12px rgba(0, 0, 0, 0.42),
+    inset 0 1px 0.75px rgba(255, 255, 255, 0.34),
     inset 0 -1px 2px rgba(0, 0, 0, 0.08);
 }
 

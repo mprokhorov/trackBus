@@ -280,10 +280,11 @@ export function SearchSheet({
           <div className="search-input-wrap">
             <IconSearch size={16} className="search-input-icon" />
             <input
+              id="trackbus-search-input"
               ref={inputRef}
               type="search"
               className="search-input"
-              placeholder=""
+              placeholder="Поиск"
               aria-label="Поиск маршрута или остановки"
               value={query}
               onFocus={expand}

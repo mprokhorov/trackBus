@@ -205,7 +205,7 @@ export function FavoritesSheet({
                 >
                   <button
                     type="button"
-                    className="fav-card-main"
+                    className={`fav-card-main ${metroLine ? 'is-metro-card' : ''}`}
                     onClick={() =>
                       onSelectRoute({
                         routeId: r.routeId,
@@ -217,6 +217,11 @@ export function FavoritesSheet({
                       })
                     }
                   >
+                    {metroLine && (
+                      <div className="metro-line-kicker fav-metro-kicker" style={{ color: metroLine.color }}>
+                        {metroLine.lineName}
+                      </div>
+                    )}
                     <span
                       className={`route-pill ${metroLine ? 'is-metro-pill' : ''}`}
                       style={
@@ -237,11 +242,6 @@ export function FavoritesSheet({
                       <span>{metroLine ? 'М' : r.number}</span>
                     </span>
                     <div className="fav-card-text">
-                      {metroLine && (
-                        <div className="metro-line-kicker" style={{ color: metroLine.color }}>
-                          {metroLine.lineName}
-                        </div>
-                      )}
                       <RouteEndpoints
                         start={startName}
                         finish={finishName}

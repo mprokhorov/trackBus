@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { IconSearch, IconSettings, IconStar } from './components/Icons';
 import { formatStopAddress } from './types/transport';
 import type {
@@ -427,9 +428,18 @@ export default function App() {
             className="dock-search-btn"
             tabIndex={dockHidden ? -1 : 0}
             aria-label="Поиск"
-            onClick={() => openOverlay({ kind: 'search' })}
+            onClick={() => {
+              flushSync(() => {
+                openOverlay({ kind: 'search' });
+              });
+              const input = document.getElementById(
+                'trackbus-search-input'
+              ) as HTMLInputElement | null;
+              input?.focus({ preventScroll: true });
+            }}
           >
             <IconSearch size={18} />
+            <span>Поиск</span>
           </button>
 
           <button

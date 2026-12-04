@@ -4,7 +4,6 @@ import {
   IconClose,
   IconFitRoute,
   IconPin,
-  IconSpeed,
   IconStar,
   IconSwap,
 } from './Icons';
@@ -288,16 +287,17 @@ export function RouteSheet({
         (f) => f.key === makeFavoriteRouteKey(route.routeId, otherDir)
       );
 
-  // Read freshest live telemetry for the active vehicle from motionEngine
+  // Read freshest live telemetry for the active vehicle from motionEngine (only for optional badges)
   const liveRec = activeVehicle ? motionEngine.getRecord(String(activeVehicle.VehicleId)) : undefined;
-  const liveSpeedKmh = liveRec
-    ? Math.round(liveRec.rawSpeedKmh)
-    : activeVehicle
-    ? Math.round(Number(activeVehicle.Speed) || 0)
-    : 0;
   const gpsAgeSec = liveRec
     ? Math.max(0, Math.round((performance.now() - liveRec.lastGpsChangeAt) / 1000))
     : null;
+  const hasVisibleBadges = Boolean(
+    activeVehicle &&
+      ((showGpsAgeBadge && gpsAgeSec !== null) ||
+        (showLowFloorBadge && (activeVehicle.Equipment & 1) !== 0) ||
+        (showPaymentBadge && (activeVehicle.PaymentSystems ?? 0) > 0))
+  );
 
   const handleFlip = () => {
     setFlipCount((c) => c + 1);
@@ -469,12 +469,8 @@ export function RouteSheet({
             На линии: <strong className="mono-num">{liveVehiclesCount}</strong>
           </span>
 
-          {activeVehicle && (
+          {hasVisibleBadges && activeVehicle && (
             <div className="vehicle-telemetry-chips">
-              <span className="telemetry-chip mono-num">
-                <IconSpeed size={13} />
-                {liveSpeedKmh > 1 ? `${liveSpeedKmh} км/ч` : 'Стоит'}
-              </span>
               {showGpsAgeBadge && gpsAgeSec !== null && (
                 <span className="telemetry-chip mono-num" title="Время с последнего смещения по GPS">
                   GPS {gpsAgeSec < 60 ? `${gpsAgeSec}с` : '>1м'}

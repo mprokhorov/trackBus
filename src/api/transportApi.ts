@@ -16,7 +16,7 @@ import type {
   Settlement,
   TransportType,
 } from '../types/transport';
-import { normalizeTransportType } from '../types/transport';
+import { normalizeTransportType, normalizeTypographyQuotes } from '../types/transport';
 import { getCombinedSearchCircle, isPointInSettlements } from '../data/settlements';
 
 const DIRECT_API_BASE = 'https://transport-by.app/api';
@@ -141,12 +141,29 @@ function normalizeVehicle(v: ApiVehicle): ApiVehicle {
   return { ...v, Type: normalizeTransportType(v?.Type) };
 }
 
+function normalizeStop(st: ApiStop): ApiStop {
+  return {
+    ...st,
+    StopName: normalizeTypographyQuotes(st?.StopName),
+    Address: normalizeTypographyQuotes(st?.Address),
+  };
+}
+
 function normalizeRouteSummary(r: ApiRouteSummary): ApiRouteSummary {
-  return { ...r, Type: normalizeTransportType(r?.Type) };
+  return {
+    ...r,
+    Type: normalizeTransportType(r?.Type),
+    StartStopName: normalizeTypographyQuotes(r?.StartStopName),
+    FinishStopName: normalizeTypographyQuotes(r?.FinishStopName),
+  };
 }
 
 function normalizeScoreboardItem(it: ApiScoreboardItem): ApiScoreboardItem {
-  return { ...it, Type: normalizeTransportType(it?.Type) };
+  return {
+    ...it,
+    Type: normalizeTransportType(it?.Type),
+    EndStop: normalizeTypographyQuotes(it?.EndStop),
+  };
 }
 
 /**
@@ -204,7 +221,8 @@ export async function getStopsInRectangle(
   se: GeoPoint,
   signal?: AbortSignal
 ): Promise<ApiStop[]> {
-  return postNdjson<ApiStop>('GetStops', { Point1: nw, Point2: se }, signal);
+  const list = await postNdjson<ApiStop>('GetStops', { Point1: nw, Point2: se }, signal);
+  return list.map(normalizeStop);
 }
 
 /**
@@ -218,8 +236,9 @@ export async function getStopInfo(
   try {
     const data = await postJson<ApiStop>('GetStopInfo', { id: stopId }, signal);
     if (data && data.StopId) {
-      stopInfoCache.set(stopId, data);
-      return data;
+      const clean = normalizeStop(data);
+      stopInfoCache.set(stopId, clean);
+      return clean;
     }
     return null;
   } catch {
@@ -319,7 +338,7 @@ export async function getSchedule(
   if (cached) return cached;
 
   const numRoute = Number(routeId);
-  const data = await postJson<ApiScheduleResponse>(
+  const raw = await postJson<ApiScheduleResponse>(
     'GetSchedule',
     {
       StopId: String(stopId),
@@ -327,6 +346,15 @@ export async function getSchedule(
     },
     signal
   );
+  const data: ApiScheduleResponse = {
+    ...raw,
+    Items: Array.isArray(raw?.Items)
+      ? raw.Items.map((it) => ({
+          ...it,
+          StopName: normalizeTypographyQuotes(it?.StopName),
+        }))
+      : [],
+  };
   scheduleCache.set(cacheKey, data);
   return data;
 }
@@ -371,8 +399,8 @@ export async function getRouteStops(
   );
   const normalized: ApiRouteStops = {
     Route: data?.Route ? normalizeRouteSummary(data.Route) : data.Route,
-    StopsA: Array.isArray(data?.StopsA) ? data.StopsA : [],
-    StopsB: Array.isArray(data?.StopsB) ? data.StopsB : [],
+    StopsA: Array.isArray(data?.StopsA) ? data.StopsA.map(normalizeStop) : [],
+    StopsB: Array.isArray(data?.StopsB) ? data.StopsB.map(normalizeStop) : [],
   };
   routeStopsCache.set(key, normalized);
   return normalized;
@@ -435,9 +463,9 @@ export async function searchStopsAndPlaces(
   );
 
   const rawStops = Array.isArray(data?.Stops) ? data.Stops : [];
-  const filteredStops = rawStops.filter((s) =>
-    isPointInSettlements(s.Point.Latitude, s.Point.Longitude, settlements)
-  );
+  const filteredStops = rawStops
+    .filter((s) => isPointInSettlements(s.Point.Latitude, s.Point.Longitude, settlements))
+    .map(normalizeStop);
 
   const addresses: SearchAddressHit[] = [];
   if (typeof data?.Streets === 'string' && data.Streets.length > 0) {
@@ -451,8 +479,10 @@ export async function searchStopsAndPlaces(
           if (!isPointInSettlements(lat, lng, settlements)) continue;
           addresses.push({
             id: String(f?.properties?.id ?? `${lng},${lat}`),
-            name: String(f?.properties?.name ?? ''),
-            label: String(f?.properties?.label ?? f?.properties?.name ?? ''),
+            name: normalizeTypographyQuotes(String(f?.properties?.name ?? '')),
+            label: normalizeTypographyQuotes(
+              String(f?.properties?.label ?? f?.properties?.name ?? '')
+            ),
             lat,
             lng,
           });

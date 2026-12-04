@@ -146,7 +146,7 @@ export interface CatalogRouteEntry {
 
 export type VehicleIconMode = 'figures' | 'classic';
 export type MapBaseMode = 'scheme' | 'satellite';
-export type SatelliteProvider = 'google' | 'esri';
+export type SatelliteProvider = 'esri';
 export type ThemeMode = 'system' | 'light' | 'dark';
 
 export interface LodThresholds {
@@ -291,14 +291,76 @@ export function makeFavoriteRouteKey(routeId: string, direction: RouteDirection)
 }
 
 /**
+ * Converts all ASCII, doubled-apostrophe, curly, low-high, prime, and mixed quotation
+ * marks into balanced Russian guillemets «...», while preserving intra-word apostrophes.
+ */
+export function normalizeTypographyQuotes(raw?: string | null): string {
+  if (!raw) return '';
+  let s = String(raw);
+
+  // 1. Normalize doubled single quotes/primes/backticks, single guillemets, and all double-quote variants
+  s = s.replace(/''|’’|‘‘|``|′′|″|“|”|„|‟|＂/g, '"');
+  s = s.replace(/‹/g, '«').replace(/›/g, '»');
+
+  // 2. Fix single quotes mixed directly with guillemets or double quotes
+  s = s.replace(/«([^»\n]*?)['‘’`′](?=$|[\s)\]}\-–—.,;:!?])/g, '«$1»');
+  s = s.replace(/(^|[\s([{\-–—:,;/])['‘’`′]([^«\n]*?)»/g, '$1«$2»');
+  s = s.replace(/"([^"\n]*?)['‘’`′](?=$|[\s)\]}\-–—.,;:!?])/g, '"$1"');
+  s = s.replace(/(^|[\s([{\-–—:,;/])['‘’`′]([^"\n]*?)"/g, '$1"$2"');
+
+  // 3. Convert paired single quotes / curly single quotes / backticks wrapping tokens into `"`
+  //    without touching intra-word apostrophes (e.g. Мак'Дональдс, д'Артаньян).
+  s = s.replace(
+    /(^|[\s([{\-–—:,;/])['‘’`′]([^'‘’`′\n]+?)['‘’`′](?=$|[\s)\]}\-–—.,;:!?])/g,
+    '$1"$2"'
+  );
+
+  // 4. Pair all `"` (including strings that mixed `«`/`»` with `"`) into balanced «...»
+  if (s.includes('"')) {
+    s = s.replace(/[«»]/g, '"');
+    let out = '';
+    let open = false;
+    for (let i = 0; i < s.length; i++) {
+      const ch = s[i];
+      if (ch === '"') {
+        const prev = i > 0 ? s[i - 1] : '';
+        const next = i + 1 < s.length ? s[i + 1] : '';
+        const prevIsBoundary = i === 0 || /[\s([{\-–—:,;/]/.test(prev);
+        const nextIsBoundary = i + 1 === s.length || /[\s)\]}\-–—.,;:!?/]/.test(next);
+
+        if (!open) {
+          out += '«';
+          open = true;
+        } else if (nextIsBoundary || !prevIsBoundary) {
+          out += '»';
+          open = false;
+        } else {
+          out += '«';
+          open = true;
+        }
+      } else {
+        out += ch;
+      }
+    }
+    s = out;
+  }
+
+  // 5. Remove accidental spaces just inside guillemets
+  s = s.replace(/«\s+/g, '«').replace(/\s+»/g, '»');
+  return s;
+}
+
+/**
  * Strips leading/trailing commas and collapses empty segments from upstream stop
- * address descriptors (e.g., ", Лесной" -> "Лесной").
+ * address descriptors (e.g., ", Лесной" -> "Лесной") with normalized guillemet quotes.
  */
 export function formatStopAddress(raw?: string | null): string {
   if (!raw) return '';
-  return raw
-    .split(',')
-    .map((part) => part.replace(/^[\s;·–—-]+|[\s;·–—-]+$/g, '').trim())
-    .filter(Boolean)
-    .join(', ');
+  return normalizeTypographyQuotes(
+    raw
+      .split(',')
+      .map((part) => part.replace(/^[\s;·–—-]+|[\s;·–—-]+$/g, '').trim())
+      .filter(Boolean)
+      .join(', ')
+  );
 }

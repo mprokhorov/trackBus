@@ -3,7 +3,6 @@ import {
   IconBack,
   IconClock,
   IconClose,
-  IconDirection,
   IconMinskMetro,
   IconRoute,
   IconSignal,
@@ -914,19 +913,10 @@ export function StopSheet({
                 );
               }
 
-              const metaParts: string[] = [];
-              if (rec.isLivePrimary && rec.distToStopM !== null) {
-                metaParts.push(formatDistanceM(rec.distToStopM));
-                if (rec.speedKmh !== null) {
-                  metaParts.push(
-                    rec.isStationary
-                      ? 'стоит'
-                      : rec.speedKmh > 1
-                      ? `${rec.speedKmh} км/ч`
-                      : 'на ост.'
-                  );
-                }
-              }
+              const distLabel =
+                rec.isLivePrimary && rec.distToStopM !== null
+                  ? formatDistanceM(rec.distToStopM)
+                  : null;
 
               return (
                 <button
@@ -970,8 +960,8 @@ export function StopSheet({
                       accentColor={pill.lineColor}
                       size="md"
                     />
-                    {metaParts.length > 0 && (
-                      <div className="scoreboard-meta">{metaParts.join(' · ')}</div>
+                    {distLabel && (
+                      <div className="scoreboard-meta">{distLabel}</div>
                     )}
                   </div>
 
@@ -1417,15 +1407,6 @@ export function StopSheet({
           </div>
         )}
       </AnimatedSheetBody>
-
-      <footer className="sheet-footer-hint">
-        <IconDirection size={13} />
-        <span>
-          {tab === 'schedule' && !selectedTrip
-            ? 'Нажмите на минуты, чтобы открыть расписание рейса по остановкам'
-            : 'Нажмите на маршрут, чтобы показать его трек и транспорт на карте'}
-        </span>
-      </footer>
     </section>
   );
 }

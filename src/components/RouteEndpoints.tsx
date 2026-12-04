@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react';
+import { normalizeTypographyQuotes } from '../types/transport';
 
 interface RouteEndpointsProps {
   start?: string;
@@ -15,8 +16,7 @@ interface RouteEndpointsProps {
 
 /**
  * Displays route endpoints on two clean lines (start on top, finish below)
- * linked by a laconic vertical flow connector — never truncating with ellipsis.
- * While loading, displays a modern blurred text-sized placeholder that smoothly unblurs.
+ * with identical typography separated by a subtle hairline divider and laconic vertical rail.
  */
 export function RouteEndpoints({
   start,
@@ -27,8 +27,8 @@ export function RouteEndpoints({
   size = 'md',
   className = '',
 }: RouteEndpointsProps) {
-  const cleanStart = (start || '').trim();
-  const cleanFinish = (finish || '').trim();
+  const cleanStart = normalizeTypographyQuotes(start).trim();
+  const cleanFinish = normalizeTypographyQuotes(finish).trim();
   const showStartBlur = loading || (loadingStart && !cleanStart);
   const showFinishBlur = loading && !cleanFinish;
   const hasTwoLines =
@@ -65,6 +65,7 @@ export function RouteEndpoints({
         >
           {showStartBlur ? 'ДС Зелёный Луг' : cleanStart}
         </span>
+        <span className="re-divider" aria-hidden="true" />
         <span
           className={`re-line-finish ${
             showFinishBlur ? 'blur-text-placeholder' : 'blur-reveal'

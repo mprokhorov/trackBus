@@ -4,7 +4,11 @@ import type {
   FavoriteRoute,
   FavoriteStop,
 } from '../types/transport';
-import { ALL_TRANSPORT_TYPES, normalizeTransportType } from '../types/transport';
+import {
+  ALL_TRANSPORT_TYPES,
+  normalizeTransportType,
+  normalizeTypographyQuotes,
+} from '../types/transport';
 import { DEFAULT_SETTLEMENT_IDS } from '../data/settlements';
 
 const KEYS = {
@@ -57,7 +61,12 @@ function safeWrite(key: string, value: unknown): void {
 
 export function loadFavoriteStops(): FavoriteStop[] {
   const list = safeRead<FavoriteStop[]>(KEYS.FAV_STOPS, []);
-  return Array.isArray(list) ? list : [];
+  if (!Array.isArray(list)) return [];
+  return list.map((s) => ({
+    ...s,
+    stopName: normalizeTypographyQuotes(s?.stopName),
+    address: normalizeTypographyQuotes(s?.address),
+  }));
 }
 
 export function saveFavoriteStops(stops: FavoriteStop[]): void {
@@ -70,6 +79,8 @@ export function loadFavoriteRoutes(): FavoriteRoute[] {
   return list.map((r) => ({
     ...r,
     type: normalizeTransportType(r?.type),
+    startStopName: normalizeTypographyQuotes(r?.startStopName),
+    finishStopName: normalizeTypographyQuotes(r?.finishStopName),
   }));
 }
 
@@ -82,6 +93,12 @@ type LegacySettings = Partial<AppSettings> & { satelliteLabels?: boolean };
 function normalizeSettings(raw: LegacySettings | undefined): AppSettings {
   const src = raw ?? {};
   const legacyLabels = typeof src.satelliteLabels === 'boolean' ? src.satelliteLabels : undefined;
+  const labelsEnabled =
+    typeof src.showStreetNames === 'boolean'
+      ? src.showStreetNames
+      : typeof src.showHouseNumbers === 'boolean'
+      ? src.showHouseNumbers
+      : legacyLabels ?? DEFAULT_SETTINGS.showStreetNames;
   return {
     ...DEFAULT_SETTINGS,
     ...src,
@@ -89,14 +106,10 @@ function normalizeSettings(raw: LegacySettings | undefined): AppSettings {
       src.themeMode === 'light' || src.themeMode === 'dark' || src.themeMode === 'system'
         ? src.themeMode
         : DEFAULT_SETTINGS.themeMode,
-    showStreetNames:
-      typeof src.showStreetNames === 'boolean'
-        ? src.showStreetNames
-        : legacyLabels ?? DEFAULT_SETTINGS.showStreetNames,
-    showHouseNumbers:
-      typeof src.showHouseNumbers === 'boolean'
-        ? src.showHouseNumbers
-        : legacyLabels ?? DEFAULT_SETTINGS.showHouseNumbers,
+    // Always use Esri World Imagery for satellite mode
+    satelliteProvider: 'esri',
+    showStreetNames: labelsEnabled,
+    showHouseNumbers: labelsEnabled,
     showLowFloorBadge:
       typeof src.showLowFloorBadge === 'boolean'
         ? src.showLowFloorBadge
@@ -173,6 +186,8 @@ export function loadCachedCatalog(settlementIds: string[]): CatalogRouteEntry[] 
   return cached.routes.map((r) => ({
     ...r,
     type: normalizeTransportType(r?.type),
+    startStopName: normalizeTypographyQuotes(r?.startStopName),
+    finishStopName: normalizeTypographyQuotes(r?.finishStopName),
   }));
 }
 

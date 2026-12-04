@@ -555,19 +555,12 @@ export default function App() {
         {overlay.kind === 'settings' && (
           <SettingsSheet
             settings={settings}
-            favoriteStops={favoriteStops}
-            favoriteRoutes={favoriteRoutes}
             closing={isClosing}
             expandSignal={sheetExpandSeq}
             navMode={navMode}
             canGoBack={canGoBack}
             onBack={goBackOverlay}
             onChangeSettings={setSettings}
-            onImportBackup={(stops, routes, importedSettings) => {
-              setFavoriteStops(stops);
-              setFavoriteRoutes(routes);
-              setSettings(importedSettings);
-            }}
             onJumpToSettlement={(lng, lat, zoom) =>
               focusPoint(lng, lat, { exactZoom: zoom })
             }

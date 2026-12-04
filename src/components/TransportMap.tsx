@@ -788,12 +788,38 @@ export function TransportMap({
     if (!regStopsSrc) return;
 
     if (regularStopsRef.current.length > 0) {
-      const favIds = new Set(favStopsRef.current.map((x) => x.stopId));
+      const favIds = new Set(favStopsRef.current.map((x) => String(x.stopId)));
+      const sel = selectedRouteRef.current;
+      const selStopsList =
+        sel && selectedRouteStopsRef.current
+          ? sel.direction === 'A'
+            ? selectedRouteStopsRef.current.StopsA
+            : selectedRouteStopsRef.current.StopsB
+          : [];
+      const selStopIds = new Set(selStopsList.map((s) => String(s.StopId)));
       const tramIds = tramStopIdsRef.current;
+
+      const overlapsSelectedStop = (st: ApiStop): boolean => {
+        if (selStopIds.size === 0) return false;
+        if (selStopIds.has(String(st.StopId))) return true;
+        // Also hide any duplicate stop badge sitting right on top of a selected-route dot (< ~18m)
+        const lat = st.Point.Latitude;
+        const lng = st.Point.Longitude;
+        for (const s of selStopsList) {
+          if (
+            Math.abs(s.Point.Latitude - lat) < 0.00017 &&
+            Math.abs(s.Point.Longitude - lng) < 0.00028
+          ) {
+            return true;
+          }
+        }
+        return false;
+      };
+
       regStopsSrc.setData({
         type: 'FeatureCollection',
         features: regularStopsRef.current
-          .filter((st) => !favIds.has(st.StopId))
+          .filter((st) => !favIds.has(String(st.StopId)) && !overlapsSelectedStop(st))
           .map((st) => {
             const isMetro = st.StopType === 2;
             const isTram = !isMetro && tramIds.has(String(st.StopId));
@@ -943,10 +969,12 @@ export function TransportMap({
 
     if (selStopsSrc) {
       if (sel && selectedRouteStopsRef.current) {
-        const stList =
+        const favIds = new Set(favStopsRef.current.map((x) => String(x.stopId)));
+        const stList = (
           sel.direction === 'A'
             ? selectedRouteStopsRef.current.StopsA
-            : selectedRouteStopsRef.current.StopsB;
+            : selectedRouteStopsRef.current.StopsB
+        ).filter((st) => !favIds.has(String(st.StopId)));
         selStopsSrc.setData({
           type: 'FeatureCollection',
           features: stList.map((st) => ({
@@ -1863,10 +1891,7 @@ export function TransportMap({
                 const tx = cx + dx;
                 const ty = cy + dy;
                 if (tx < 0 || ty < 0 || tx >= n || ty >= n) continue;
-                const url =
-                  s.satelliteProvider === 'google'
-                    ? `https://mt0.google.com/vt/lyrs=s&x=${tx}&y=${ty}&z=${z}`
-                    : `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${ty}/${tx}`;
+                const url = `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${ty}/${tx}`;
                 if (!prewarmedUrls.has(url)) {
                   prewarmedUrls.add(url);
                   urls.push(url);

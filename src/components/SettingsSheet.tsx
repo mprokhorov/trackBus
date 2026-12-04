@@ -1,27 +1,22 @@
-import { useRef, useState, type CSSProperties } from 'react';
+import { useState, type CSSProperties } from 'react';
 import {
   IconBack,
   IconCheck,
   IconClose,
-  IconDownload,
   IconMap,
   IconMonitor,
   IconMoon,
   IconSatellite,
   IconSun,
-  IconUpload,
 } from './Icons';
 import { AnimatedSheetBody, useSheetDragClose, type SheetNavMode } from './SheetMotion';
 import type {
   AppSettings,
-  FavoriteRoute,
-  FavoriteStop,
   ThemeMode,
   TransportType,
 } from '../types/transport';
 import { ALL_TRANSPORT_TYPES, TRANSPORT_META } from '../types/transport';
 import { BELARUS_SETTLEMENTS } from '../data/settlements';
-import { createBackupJson, parseBackupJson } from '../utils/storage';
 import {
   getClassicDropSvg,
   getVehicleFigureSvg,
@@ -30,19 +25,12 @@ import {
 
 interface SettingsSheetProps {
   settings: AppSettings;
-  favoriteStops: FavoriteStop[];
-  favoriteRoutes: FavoriteRoute[];
   closing?: boolean;
   expandSignal?: number;
   navMode?: SheetNavMode;
   canGoBack?: boolean;
   onBack?: () => void;
   onChangeSettings: (next: AppSettings) => void;
-  onImportBackup: (
-    stops: FavoriteStop[],
-    routes: FavoriteRoute[],
-    settings: AppSettings
-  ) => void;
   onJumpToSettlement: (lng: number, lat: number, zoom: number) => void;
   onClose: () => void;
 }
@@ -74,21 +62,16 @@ function NativeSwitch({
 
 export function SettingsSheet({
   settings,
-  favoriteStops,
-  favoriteRoutes,
   closing = false,
   expandSignal,
   navMode = 'open',
   canGoBack = false,
   onBack,
   onChangeSettings,
-  onImportBackup,
   onJumpToSettlement,
   onClose,
 }: SettingsSheetProps) {
   const [regionQuery, setRegionQuery] = useState('');
-  const [backupNotice, setBackupNotice] = useState<string | null>(null);
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const { sheetRef, isCollapsed, sheetStyle, dragBind } = useSheetDragClose(
     onClose,
     expandSignal,
@@ -113,39 +96,6 @@ export function SettingsSheet({
     onChangeSettings({ ...settings, selectedSettlementIds: next });
   };
 
-  const handleExport = () => {
-    const json = createBackupJson(favoriteStops, favoriteRoutes, settings);
-    const blob = new Blob([json], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `trackbus-backup-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-    setBackupNotice('Резервная копия сохранена');
-  };
-
-  const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    try {
-      const text = await file.text();
-      const parsed = parseBackupJson(text);
-      if (!parsed) {
-        setBackupNotice('Файл повреждён или неверного формата');
-        return;
-      }
-      onImportBackup(parsed.favoriteStops, parsed.favoriteRoutes, parsed.settings);
-      setBackupNotice(
-        `Импортировано: остановок — ${parsed.favoriteStops.length}, маршрутов — ${parsed.favoriteRoutes.length}`
-      );
-    } catch {
-      setBackupNotice('Не удалось прочитать файл');
-    } finally {
-      e.target.value = '';
-    }
-  };
-
   const filteredSettlements = BELARUS_SETTLEMENTS.filter((s) => {
     const q = regionQuery.trim().toLowerCase();
     if (!q) return true;
@@ -163,7 +113,7 @@ export function SettingsSheet({
   ];
   const themeIndex = Math.max(0, themeOptions.findIndex((o) => o.id === settings.themeMode));
   const mapBaseIndex = settings.mapBaseMode === 'satellite' ? 1 : 0;
-  const satProviderIndex = settings.satelliteProvider === 'google' ? 1 : 0;
+  const mapLabelsOn = settings.showStreetNames || settings.showHouseNumbers;
   const navClass =
     navMode === 'push' ? 'is-nav-push' : navMode === 'pop' ? 'is-nav-pop' : '';
 
@@ -232,7 +182,7 @@ export function SettingsSheet({
           </div>
         </div>
 
-        {/* 2. Map Style, Summer Satellite & Clean Vector Labels */}
+        {/* 2. Map Style & Combined Labels Toggle (Esri satellite only) */}
         <div className="settings-card">
           <div className="settings-card-title">Карта и подписи</div>
 
@@ -253,7 +203,11 @@ export function SettingsSheet({
               type="button"
               className={`seg-btn ${settings.mapBaseMode === 'satellite' ? 'is-active' : ''}`}
               onClick={() =>
-                onChangeSettings({ ...settings, mapBaseMode: 'satellite' })
+                onChangeSettings({
+                  ...settings,
+                  mapBaseMode: 'satellite',
+                  satelliteProvider: 'esri',
+                })
               }
             >
               <IconSatellite size={16} />
@@ -262,76 +216,15 @@ export function SettingsSheet({
           </div>
 
           <div className="sat-sub-options">
-            <div
-              className={`collapsible-section ${
-                settings.mapBaseMode === 'satellite' ? 'is-open' : ''
-              }`}
-            >
-              <div className="collapsible-inner">
-                <div className="sat-provider-block">
-                  <div className="sub-label">Источник спутниковых снимков:</div>
-                  <div
-                    className="segmented-two has-indicator"
-                    style={{ '--seg-count': 2, '--seg-index': satProviderIndex } as CSSProperties}
-                  >
-                    <span className="seg-indicator" aria-hidden="true" />
-                    <button
-                      type="button"
-                      className={`seg-btn ${
-                        settings.satelliteProvider === 'esri' ? 'is-active' : ''
-                      }`}
-                      onClick={() =>
-                        onChangeSettings({
-                          ...settings,
-                          satelliteProvider: 'esri',
-                          mapBaseMode: 'satellite',
-                        })
-                      }
-                    >
-                      Esri (летняя)
-                    </button>
-                    <button
-                      type="button"
-                      className={`seg-btn ${
-                        settings.satelliteProvider === 'google' ? 'is-active' : ''
-                      }`}
-                      onClick={() =>
-                        onChangeSettings({
-                          ...settings,
-                          satelliteProvider: 'google',
-                          mapBaseMode: 'satellite',
-                        })
-                      }
-                    >
-                      Google (чистый)
-                    </button>
-                  </div>
-                </div>
-              </div>
-            </div>
-
             <label className="switch-row">
-              <span>Названия улиц на карте</span>
+              <span>Названия улиц и номера домов</span>
               <NativeSwitch
-                checked={settings.showStreetNames}
-                ariaLabel="Названия улиц на карте"
+                checked={mapLabelsOn}
+                ariaLabel="Названия улиц и номера домов"
                 onChange={(checked) =>
                   onChangeSettings({
                     ...settings,
                     showStreetNames: checked,
-                  })
-                }
-              />
-            </label>
-
-            <label className="switch-row">
-              <span>Номера домов</span>
-              <NativeSwitch
-                checked={settings.showHouseNumbers}
-                ariaLabel="Номера домов"
-                onChange={(checked) =>
-                  onChangeSettings({
-                    ...settings,
                     showHouseNumbers: checked,
                   })
                 }
@@ -340,7 +233,7 @@ export function SettingsSheet({
           </div>
         </div>
 
-        {/* 3. Vehicle Marker Style (Figures vs Classic) */}
+        {/* 3. Vehicle Marker Style (Models vs Icons) */}
         <div className="settings-card">
           <div className="settings-card-title">Отображение транспорта на карте</div>
           <div className="mode-toggle-grid">
@@ -360,7 +253,7 @@ export function SettingsSheet({
                   />
                 ))}
               </div>
-              <div className="mode-card-label">Фигурки</div>
+              <div className="mode-card-label">Модели</div>
             </button>
 
             <button
@@ -384,7 +277,7 @@ export function SettingsSheet({
                   </span>
                 ))}
               </div>
-              <div className="mode-card-label">Классические иконки</div>
+              <div className="mode-card-label">Иконки</div>
             </button>
           </div>
 
@@ -557,33 +450,6 @@ export function SettingsSheet({
               );
             })}
           </div>
-        </div>
-
-        {/* 6. Backup / Restore */}
-        <div className="settings-card">
-          <div className="settings-card-title">Резервная копия избранного</div>
-          <div className="backup-btn-row">
-            <button type="button" className="outline-btn" onClick={handleExport}>
-              <IconDownload size={15} />
-              <span>Экспорт JSON</span>
-            </button>
-            <button
-              type="button"
-              className="outline-btn"
-              onClick={() => fileInputRef.current?.click()}
-            >
-              <IconUpload size={15} />
-              <span>Импорт JSON</span>
-            </button>
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="application/json"
-              hidden
-              onChange={handleImportFile}
-            />
-          </div>
-          {backupNotice && <div className="backup-notice panel-fade">{backupNotice}</div>}
         </div>
       </AnimatedSheetBody>
     </section>

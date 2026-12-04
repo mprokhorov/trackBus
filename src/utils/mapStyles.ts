@@ -788,32 +788,23 @@ export function buildSchemeStyle(
 }
 
 /**
- * Pure summer satellite imagery (Esri World Imagery default, or Google pure satellite lyrs=s)
- * paired with:
+ * Pure summer satellite imagery (Esri World Imagery) paired with:
  *  - Earth-toned vector backdrop underneath (prevents square-tile popping!)
  *  - Clean OpenFreeMap vector overlay on top (ONLY street names + optional house numbers + districts;
- *    ZERO Google bus stops, ZERO Google POI clutter, ZERO Google watermarks).
+ *    ZERO third-party bus stops, ZERO POI clutter, ZERO watermarks).
  */
 export function buildSatelliteStyle(
-  provider: SatelliteProvider,
+  _provider: SatelliteProvider,
   theme: ResolvedTheme,
   showStreetNames: boolean,
   showHouseNumbers: boolean
 ): StyleSpecification {
-  const satTiles =
-    provider === 'google'
-      ? [
-          'https://mt0.google.com/vt/lyrs=s&x={x}&y={y}&z={z}',
-          'https://mt1.google.com/vt/lyrs=s&x={x}&y={y}&z={z}',
-          'https://mt2.google.com/vt/lyrs=s&x={x}&y={y}&z={z}',
-          'https://mt3.google.com/vt/lyrs=s&x={x}&y={y}&z={z}',
-        ]
-      : [
-          'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-        ];
+  const satTiles = [
+    'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+  ];
 
   // Cap maxzoom at 18 for Esri (prevents empty gray z19 tiles in Belarus; MapLibre cleanly overzooms)
-  const satMaxZoom = provider === 'google' ? 19 : 18;
+  const satMaxZoom = 18;
   const p = theme === 'dark' ? YANDEX_DARK : YANDEX_LIGHT;
 
   const layers: LayerSpecification[] = [
@@ -837,7 +828,7 @@ export function buildSatelliteStyle(
 
   return {
     version: 8,
-    name: provider === 'google' ? 'Спутник (Google)' : 'Спутник (Esri)',
+    name: 'Спутник (Esri)',
     glyphs: OPENFREEMAP_GLYPHS_URL,
     sources: {
       openmaptiles: {

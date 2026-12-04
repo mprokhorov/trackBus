@@ -124,7 +124,7 @@ export default function App() {
     document.documentElement.dataset.theme = resolvedTheme;
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) {
-      meta.setAttribute('content', resolvedTheme === 'dark' ? '#10141B' : '#EEF1F6');
+      meta.setAttribute('content', resolvedTheme === 'dark' ? '#141416' : '#F6F7F8');
     }
   }, [resolvedTheme]);
 

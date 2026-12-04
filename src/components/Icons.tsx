@@ -69,7 +69,8 @@ export function IconSettings({ size = 18, className, style }: IconProps) {
 }
 
 /**
- * Architectural transit stop icon (shelter pavilion + stop signpost, no vehicle).
+ * Monochrome transit stop shelter icon (arched canopy, twin pillars with base feet,
+ * subtle translucent back glass, and waiting bench).
  */
 export function IconStopShelter({ size = 22, className, style }: IconProps) {
   return (
@@ -82,40 +83,31 @@ export function IconStopShelter({ size = 22, className, style }: IconProps) {
       style={style}
       aria-hidden="true"
     >
-      {/* Pavilion canopy roof */}
+      {/* Subtle monochrome back glass panel */}
+      <rect
+        x="4.8"
+        y="9.4"
+        width="14.4"
+        height="8.2"
+        rx="0.6"
+        fill="currentColor"
+        fillOpacity="0.24"
+      />
+      {/* Arched pavilion canopy roof */}
       <path
-        d="M2.5 8.5L14.5 6.2V8.6H2.5V8.5Z"
+        d="M2.0 6.3C2.0 4.35 3.45 3.1 5.4 3.1H18.6C20.55 3.1 22.0 4.35 22.0 6.3C22.0 7.15 21.35 7.75 20.5 7.75H3.5C2.65 7.75 2.0 7.15 2.0 6.3Z"
         fill="currentColor"
       />
-      {/* Left back wall pillar & right inner pillar */}
-      <path
-        d="M4.2 8.6V19.5M12.8 8.6V19.5"
-        stroke="currentColor"
-        strokeWidth="1.9"
-        strokeLinecap="round"
-      />
-      {/* Waiting bench inside shelter */}
-      <path
-        d="M5.2 15.2H11.8M6.6 15.2V19.5M10.4 15.2V19.5"
-        stroke="currentColor"
-        strokeWidth="1.65"
-        strokeLinecap="round"
-      />
-      {/* Stop signpost on the right */}
-      <rect x="16.4" y="5" width="5.1" height="5.6" rx="1.2" fill="currentColor" />
-      <path
-        d="M18.95 10.6V19.5"
-        stroke="currentColor"
-        strokeWidth="1.9"
-        strokeLinecap="round"
-      />
-      {/* Ground line */}
-      <path
-        d="M2.5 19.5H21.5"
-        stroke="currentColor"
-        strokeWidth="1.75"
-        strokeLinecap="round"
-      />
+      {/* Left & right vertical pillars */}
+      <rect x="3.15" y="7.5" width="1.65" height="12.3" fill="currentColor" />
+      <rect x="19.2" y="7.5" width="1.65" height="12.3" fill="currentColor" />
+      {/* Rounded pillar base feet */}
+      <rect x="2.45" y="19.35" width="3.05" height="1.55" rx="0.775" fill="currentColor" />
+      <rect x="18.5" y="19.35" width="3.05" height="1.55" rx="0.775" fill="currentColor" />
+      {/* Waiting bench seat & twin legs */}
+      <rect x="6.5" y="15.8" width="11.0" height="1.65" rx="0.825" fill="currentColor" />
+      <rect x="7.7" y="17.1" width="1.55" height="3.8" rx="0.55" fill="currentColor" />
+      <rect x="14.75" y="17.1" width="1.55" height="3.8" rx="0.55" fill="currentColor" />
     </svg>
   );
 }

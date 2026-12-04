@@ -7,6 +7,7 @@ import {
   IconSearch,
   IconSettings,
   IconStar,
+  IconStopShelter,
 } from './Icons';
 import { RouteEndpoints } from './RouteEndpoints';
 import { AnimatedSheetBody, useSheetDragClose, type SheetNavMode } from './SheetMotion';
@@ -583,7 +584,7 @@ export function SearchSheet({
                     ) : favStopIds.has(st.StopId) ? (
                       <IconStar size={14} filled />
                     ) : (
-                      <IconPin size={14} />
+                      <IconStopShelter size={15} />
                     )}
                   </span>
                   <div className="search-stop-text">

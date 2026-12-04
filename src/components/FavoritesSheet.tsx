@@ -3,9 +3,9 @@ import {
   IconBack,
   IconClose,
   IconMinskMetro,
-  IconPin,
   IconRoute,
   IconStar,
+  IconStopShelter,
   IconTrash,
 } from './Icons';
 import { RouteEndpoints } from './RouteEndpoints';
@@ -117,7 +117,7 @@ export function FavoritesSheet({
         {favoriteStops.length > 0 && (
           <div className="fav-section">
             <div className="section-label">
-              <IconPin size={13} />
+              <IconStopShelter size={14} />
               <span>Остановки ({favoriteStops.length})</span>
             </div>
 

@@ -335,55 +335,50 @@ export function TransportMap({
 
     if (!map.hasImage('ground-stop-pin')) {
       const img = makeSquareBadge(52, '#0E9B56', (ctx, c) => {
-        ctx.fillStyle = '#FFFFFF';
-        ctx.strokeStyle = '#FFFFFF';
-        ctx.lineCap = 'round';
-        ctx.lineJoin = 'round';
+        ctx.save();
+        // Map 24x24 shelter geometry cleanly into the 36x36 core square
+        const s = 1.16;
+        ctx.translate(c - 12 * s, c - 12 * s);
+        ctx.scale(s, s);
 
-        // Shelter canopy roof (subtle modern architectural slant)
+        // Subtle monochrome translucent back glass panel
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.28)';
+        drawRoundRect(ctx, 4.8, 9.4, 14.4, 8.2, 0.6);
+        ctx.fill();
+
+        ctx.fillStyle = '#FFFFFF';
+
+        // Arched pavilion canopy roof
         ctx.beginPath();
-        ctx.moveTo(c - 9.8, c - 4.2);
-        ctx.lineTo(c + 2.2, c - 6.8);
-        ctx.lineTo(c + 2.2, c - 3.9);
-        ctx.lineTo(c - 9.8, c - 3.9);
+        ctx.moveTo(2.0, 6.3);
+        ctx.bezierCurveTo(2.0, 4.35, 3.45, 3.1, 5.4, 3.1);
+        ctx.lineTo(18.6, 3.1);
+        ctx.bezierCurveTo(20.55, 3.1, 22.0, 4.35, 22.0, 6.3);
+        ctx.bezierCurveTo(22.0, 7.15, 21.35, 7.75, 20.5, 7.75);
+        ctx.lineTo(3.5, 7.75);
+        ctx.bezierCurveTo(2.65, 7.75, 2.0, 7.15, 2.0, 6.3);
         ctx.closePath();
         ctx.fill();
 
-        // Shelter pillars
-        ctx.lineWidth = 2.1;
-        ctx.beginPath();
-        ctx.moveTo(c - 8.2, c - 4.0);
-        ctx.lineTo(c - 8.2, c + 7.4);
-        ctx.moveTo(c + 0.5, c - 4.0);
-        ctx.lineTo(c + 0.5, c + 7.4);
-        ctx.stroke();
+        // Left & right vertical pillars
+        ctx.fillRect(3.15, 7.5, 1.65, 12.3);
+        ctx.fillRect(19.2, 7.5, 1.65, 12.3);
 
-        // Waiting bench inside pavilion
-        ctx.lineWidth = 1.9;
-        ctx.beginPath();
-        ctx.moveTo(c - 7.4, c + 2.8);
-        ctx.lineTo(c - 0.3, c + 2.8);
-        ctx.moveTo(c - 5.9, c + 2.8);
-        ctx.lineTo(c - 5.9, c + 7.4);
-        ctx.moveTo(c - 1.8, c + 2.8);
-        ctx.lineTo(c - 1.8, c + 7.4);
-        ctx.stroke();
-
-        // Stop signpost & signboard on the right
-        drawRoundRect(ctx, c + 3.8, c - 7.8, 5.4, 6.2, 1.3);
+        // Rounded pillar base feet
+        drawRoundRect(ctx, 2.45, 19.35, 3.05, 1.55, 0.775);
         ctx.fill();
-        ctx.lineWidth = 2.1;
-        ctx.beginPath();
-        ctx.moveTo(c + 6.5, c - 1.8);
-        ctx.lineTo(c + 6.5, c + 7.4);
-        ctx.stroke();
+        drawRoundRect(ctx, 18.5, 19.35, 3.05, 1.55, 0.775);
+        ctx.fill();
 
-        // Crisp ground baseline
-        ctx.lineWidth = 1.8;
-        ctx.beginPath();
-        ctx.moveTo(c - 9.8, c + 7.6);
-        ctx.lineTo(c + 9.6, c + 7.6);
-        ctx.stroke();
+        // Waiting bench seat & twin legs
+        drawRoundRect(ctx, 6.5, 15.8, 11.0, 1.65, 0.825);
+        ctx.fill();
+        drawRoundRect(ctx, 7.7, 17.1, 1.55, 3.8, 0.55);
+        ctx.fill();
+        drawRoundRect(ctx, 14.75, 17.1, 1.55, 3.8, 0.55);
+        ctx.fill();
+
+        ctx.restore();
       });
       if (img) map.addImage('ground-stop-pin', img, { pixelRatio: 2 });
     }

@@ -391,23 +391,43 @@ interface VehicleMotionRecord {
   terminalPoints: GeoPoint[];
   isLayover: boolean;
 
-  // Rendered display state (60fps/120fps smooth pursuit without backward jumps)
+  // Rendered display state (60fps/120fps smooth monotonic pursuit without backward jumps)
   displayLng: number;
   displayLat: number;
   displayBearing: number;
   displayTrackDistM: number | null;
+  backwardStreak: number;
   lastEvalAt: number;
 }
 
 const MAX_SNAP_CROSS_TRACK_M = 85;
 const STOP_SAFETY_BUFFER_M = 20;      // Never extrapolate closer than 20m before the next stop
-const SPEED_CONSERVATISM = 0.86;      // Predict 86% of conservative speed -> stays crisp without outrunning reality
-const SMALL_OVERSHOOT_HOLD_M = 35;    // Hold steady instead of jerking backward on minor sudden stops
+const SPEED_CONSERVATISM = 0.72;      // Conservative pace so prediction rarely outruns lights/traffic
+const MAX_HOLD_OVERSHOOT_M = 120;     // Hold steady on track instead of reversing (exceeds max coast)
+const MAX_OFFTRACK_HOLD_M = 95;       // Hold steady off-track instead of reversing
 const RECORD_STALE_PRUNE_MS = 120_000;
 const HINT_TTL_MS = 45_000;
 const TERMINAL_LAYOVER_RADIUS_M = 230;
 const TERMINAL_LAYOVER_EXIT_RADIUS_M = 260;
 const TERMINAL_TRACK_MARGIN_M = 165;
+
+/**
+ * Smoothly integrates a velocity starting at `speedMs` at t=0 that decelerates via a
+ * raised-cosine taper to 0 m/s at `t = coastWindowSec`, then stays flat forever.
+ * Prevents runaway coasting during GPS dropouts AND never collapses backward on timeout.
+ */
+function smoothCoastDistanceM(
+  speedMs: number,
+  ageSec: number,
+  coastWindowSec: number,
+  maxCoastM: number
+): number {
+  if (speedMs <= 0 || ageSec <= 0 || coastWindowSec <= 0 || maxCoastM <= 0) return 0;
+  const t = Math.min(ageSec, coastWindowSec);
+  const effSec =
+    0.5 * (t + (coastWindowSec / Math.PI) * Math.sin((Math.PI * t) / coastWindowSec));
+  return Math.min(speedMs * effSec, maxCoastM);
+}
 
 function extractTerminalPoints(track?: ApiRouteTrack | null): GeoPoint[] {
   if (!track) return [];
@@ -583,6 +603,7 @@ class VehicleMotionEngine {
         displayLat: vehicle.Point.Latitude,
         displayBearing: initialBearing,
         displayTrackDistM: snapped && proj ? proj.distM : null,
+        backwardStreak: 0,
         lastEvalAt: now,
       };
       fresh.isLayover = evaluateLayoverState(fresh, now);
@@ -598,15 +619,6 @@ class VehicleMotionEngine {
     const speedWokeUp = existing.rawSpeedKmh <= 1 && rawSpeedKmh > 2;
     const isGenuineFix = rawMovedM > 1.5 || bearingChanged || speedWokeUp || routeChanged;
 
-    // Measure actual displacement vector whenever bus genuinely moved >= 12m
-    if (!routeChanged && rawMovedM >= 12 && rawMovedM < 1500) {
-      const dispHeading = bearingDegrees(prevRawPt, vehicle.Point);
-      existing.observedHeadingDeg = dispHeading;
-      existing.lastValidMovingBearing = dispHeading;
-    } else if (rawBearingReliable) {
-      existing.lastValidMovingBearing = rawBearing;
-    }
-
     const prevDistForProj = routeChanged ? null : existing.rawTrackDistM;
     const headingForProj = rawBearingReliable
       ? rawBearing
@@ -618,6 +630,45 @@ class VehicleMotionEngine {
       ? projectPointOntoTrack(vehicle.Point, headingForProj, useHeadingForProj, geom, prevDistForProj)
       : null;
     const snapped = proj !== null && proj.crossTrackM <= MAX_SNAP_CROSS_TRACK_M;
+
+    // Filter out-of-order / stale backward GPS regressions (e.g. GetRectangleVehicles returning a
+    // slightly older cached snapshot than GetRouteVehicles, or GPS multipath bounce at a stop).
+    if (!routeChanged) {
+      let isBackwardRegression = false;
+      if (snapped && proj && existing.rawTrackDistM !== null) {
+        const rawTrackDelta = proj.distM - existing.rawTrackDistM;
+        if (rawTrackDelta < -2.0 && rawTrackDelta > -140) {
+          isBackwardRegression = true;
+        }
+      } else if (rawMovedM >= 2.5 && rawMovedM < 110 && existing.lastValidMovingBearing !== null) {
+        const dispBrg = bearingDegrees(prevRawPt, vehicle.Point);
+        if (angularDiffDeg(dispBrg, existing.lastValidMovingBearing) > 125) {
+          isBackwardRegression = true;
+        }
+      }
+
+      if (isBackwardRegression) {
+        existing.backwardStreak += 1;
+        existing.lastPollAt = now;
+        if (existing.backwardStreak < 3) {
+          // Ignore unconfirmed backward packet so the vehicle never jumps backwards
+          return;
+        }
+      } else if (rawMovedM > 1.5) {
+        existing.backwardStreak = 0;
+      }
+    } else {
+      existing.backwardStreak = 0;
+    }
+
+    // Measure actual displacement vector whenever bus genuinely moved >= 12m forward
+    if (!routeChanged && rawMovedM >= 12 && rawMovedM < 1500) {
+      const dispHeading = bearingDegrees(prevRawPt, vehicle.Point);
+      existing.observedHeadingDeg = dispHeading;
+      existing.lastValidMovingBearing = dispHeading;
+    } else if (rawBearingReliable) {
+      existing.lastValidMovingBearing = rawBearing;
+    }
 
     if (isGenuineFix && !routeChanged) {
       const dtSec = (now - existing.lastGpsChangeAt) / 1000;
@@ -796,7 +847,7 @@ class VehicleMotionEngine {
     const isStopped =
       rec.rawSpeedKmh <= 1 ||
       rec.stationarySinceAt !== null ||
-      gpsAgeSec > 34;
+      gpsAgeSec > 24;
 
     rec.isLayover = evaluateLayoverState(rec, now);
     const isLayover = rec.isLayover;
@@ -812,28 +863,31 @@ class VehicleMotionEngine {
         const blended = 0.65 * rec.observedSpeedMs + 0.35 * reportedMs;
         baseMs = Math.min(reportedMs, blended);
       } else {
-        // First sighting before verifying actual displacement: responsive but still conservative
-        baseMs = reportedMs * 0.78;
+        // First sighting before verifying actual displacement: extra conservative
+        baseMs = reportedMs * 0.7;
       }
-      const maxCapMs = rec.rawSpeedKmh > 65 ? 22 : 14.5;
+      const maxCapMs = rec.rawSpeedKmh > 60 ? 18 : 12.5;
       conservativeSpeedMs = clamp(baseMs * SPEED_CONSERVATISM, 0, maxCapMs);
     }
 
-    // 2. Asymptotically damped time horizon so a silent tracker gently coasts to a halt
-    const tauSec = clamp(rec.typicalCadenceSec * 0.85, 8, 15);
-    const effectiveDtSec =
-      conservativeSpeedMs > 0 ? tauSec * (1 - Math.exp(-gpsAgeSec / tauSec)) : 0;
-
+    // 2. Bounded cosine-tapered coasting window: smoothly brakes to 0 m/s within 5..7.5s
+    //    if GPS goes silent, then stays flat (never rolling away forever or snapping back!).
+    const trackCoastWindowSec = clamp(rec.typicalCadenceSec * 0.56, 5.0, 7.5);
     let isPredicted = false;
 
-    // 3A. Track-snapped prediction (follows real Minsk road geometry + obeys stops & scoreboard!)
+    // 3A. Track-snapped prediction (follows real Belarus road geometry + obeys stops & scoreboard!)
     if (rec.trackGeom && rec.rawTrackDistM !== null) {
       const geom = rec.trackGeom;
       let targetDistM = rec.rawTrackDistM;
 
-      if (conservativeSpeedMs > 0 && effectiveDtSec > 0) {
-        const maxHorizonM = rec.rawSpeedKmh > 65 ? 240 : 155;
-        const advanceM = Math.min(conservativeSpeedMs * effectiveDtSec, maxHorizonM);
+      if (conservativeSpeedMs > 0) {
+        const maxHorizonM = rec.rawSpeedKmh > 60 ? 60 : 42;
+        const advanceM = smoothCoastDistanceM(
+          conservativeSpeedMs,
+          gpsAgeSec,
+          trackCoastWindowSec,
+          maxHorizonM
+        );
         targetDistM = rec.rawTrackDistM + advanceM;
 
         // RULE 1 (Stop barrier): Never show bus reaching/passing next stop before real GPS confirms
@@ -842,15 +896,20 @@ class VehicleMotionEngine {
           targetDistM = Math.min(targetDistM, stopCeiling);
         }
 
-        // RULE 2 (Scoreboard ETA ceiling): Never advance faster than 90% of the scoreboard's implied pace to the target stop
+        // RULE 2 (Scoreboard ETA ceiling): Never advance faster than 85% of the scoreboard's implied pace to the target stop
         const hint = this.scoreboardHints.get(rec.vehicleId);
         if (hint && now - hint.receivedAt <= HINT_TTL_MS && hint.routeId === rec.routeId && hint.etaSec > 0) {
           const targetStopDistM = findStopOnTrack(geom, hint.stopId, hint.stopPoint);
           if (targetStopDistM !== null && targetStopDistM > rec.rawTrackDistM) {
             const remainingAtFixM = targetStopDistM - rec.rawTrackDistM;
             const sbImpliedSpeedMs = remainingAtFixM / Math.max(hint.etaSec, 10);
-            const sbCeiling = rec.rawTrackDistM + sbImpliedSpeedMs * 0.9 * effectiveDtSec;
-            targetDistM = Math.min(targetDistM, sbCeiling);
+            const sbAdvanceM = smoothCoastDistanceM(
+              sbImpliedSpeedMs * 0.85,
+              gpsAgeSec,
+              trackCoastWindowSec,
+              maxHorizonM
+            );
+            targetDistM = Math.min(targetDistM, rec.rawTrackDistM + sbAdvanceM);
           }
         }
 
@@ -860,22 +919,23 @@ class VehicleMotionEngine {
         }
       }
 
-      // Smooth monotonic pursuit along track (prevents ugly backward jumps on minor red-light stops)
+      // Strictly monotonic forward pursuit along track:
+      // NEVER reverse on red lights, sudden stops, or GPS timeouts.
       let curDistM = isLongPause ? targetDistM : (rec.displayTrackDistM ?? targetDistM);
       const diffM = targetDistM - curDistM;
 
       if (diffM >= 0) {
-        // Crisp, smooth forward catch-up without sluggish 2-3s lag behind fresh GPS fixes
+        // Crisp, smooth forward catch-up without sluggish lag behind fresh GPS fixes
         const catchupTau = 0.28 + 0.27 * clamp((diffM - 8) / 30, 0, 1);
         const step = diffM * (1 - Math.exp(-frameDtSec / catchupTau));
         // Cap visual catch-up speed so it never teleports unrealistically
-        const maxVisualStep = Math.max(conservativeSpeedMs * 2.6, 28) * frameDtSec;
+        const maxVisualStep = Math.max(conservativeSpeedMs * 2.6, 26) * frameDtSec;
         curDistM += Math.min(step, maxVisualStep);
-      } else if (-diffM <= SMALL_OVERSHOOT_HOLD_M) {
-        // Minor overshoot (<35m): hold position smoothly instead of backing up
-      } else {
-        // Large backward correction (GPS glitch / detour): ease smoothly back
-        curDistM += diffM * (1 - Math.exp(-frameDtSec / 0.85));
+      } else if (-diffM <= MAX_HOLD_OVERSHOOT_M) {
+        // Overshoot or GPS dropout timeout (<= 120m): hold calmly in place until real GPS passes ahead!
+      } else if (rec.backwardStreak >= 3) {
+        // Confirmed major relocation (> 120m across >= 3 polls, e.g. new trip on same leg): re-anchor directly
+        curDistM = targetDistM;
       }
 
       rec.displayTrackDistM = curDistM;
@@ -928,11 +988,10 @@ class VehicleMotionEngine {
     let targetLat = rec.rawLat;
     let targetLng = rec.rawLng;
 
-    if (predictionEnabled && !isStopped && !isLayover && rec.rawSpeedKmh >= 5 && gpsAgeSec < 14) {
-      const linearTau = 6;
-      const linearDt = linearTau * (1 - Math.exp(-gpsAgeSec / linearTau));
-      const linearAdvanceM = Math.min(conservativeSpeedMs * 0.85 * linearDt, 65);
-      if (linearAdvanceM > 1.5) {
+    if (predictionEnabled && !isStopped && !isLayover && rec.rawSpeedKmh >= 5) {
+      // Smoothly coasts up to 28m over 5.5s and stays flat — NO 14s cliff snap-back!
+      const linearAdvanceM = smoothCoastDistanceM(conservativeSpeedMs * 0.85, gpsAgeSec, 5.5, 28);
+      if (linearAdvanceM > 1.0) {
         const rad = trustedOffTrackBearing * DEG_TO_RAD;
         targetLat = rec.rawLat + (Math.cos(rad) * linearAdvanceM) / METERS_PER_DEG_LAT;
         targetLng = rec.rawLng + (Math.sin(rad) * linearAdvanceM) / metersPerDegLng(rec.rawLat);
@@ -940,9 +999,32 @@ class VehicleMotionEngine {
       }
     }
 
-    const lerpAlpha = isLongPause ? 1 : 1 - Math.exp(-frameDtSec / 0.38);
-    rec.displayLat += (targetLat - rec.displayLat) * lerpAlpha;
-    rec.displayLng += (targetLng - rec.displayLng) * lerpAlpha;
+    // Anti-reverse guard for off-track vehicles: project (target - display) onto forward heading
+    const mPerLng = metersPerDegLng(rec.displayLat);
+    const dxM = (targetLng - rec.displayLng) * mPerLng;
+    const dyM = (targetLat - rec.displayLat) * METERS_PER_DEG_LAT;
+    const targetDistFromDisplayM = Math.hypot(dxM, dyM);
+    const radHead = trustedOffTrackBearing * DEG_TO_RAD;
+    const forwardDotM = dxM * Math.sin(radHead) + dyM * Math.cos(radHead);
+
+    if (isLongPause) {
+      rec.displayLat = targetLat;
+      rec.displayLng = targetLng;
+    } else if (forwardDotM < -0.5 && targetDistFromDisplayM <= MAX_OFFTRACK_HOLD_M) {
+      // Target lies behind the displayed vehicle (minor overshoot or GPS timeout):
+      // hold steady instead of sliding backwards!
+    } else if (forwardDotM < -0.5 && targetDistFromDisplayM > MAX_OFFTRACK_HOLD_M) {
+      // Major backward relocation (> 95m): only re-anchor once confirmed across multiple polls
+      if (rec.backwardStreak >= 3) {
+        rec.displayLat = targetLat;
+        rec.displayLng = targetLng;
+      }
+    } else {
+      const lerpAlpha = 1 - Math.exp(-frameDtSec / 0.34);
+      rec.displayLat += (targetLat - rec.displayLat) * lerpAlpha;
+      rec.displayLng += (targetLng - rec.displayLng) * lerpAlpha;
+    }
+
     const bDelta = shortestAngleDeltaDeg(rec.displayBearing, trustedOffTrackBearing);
     rec.displayBearing = isLongPause
       ? trustedOffTrackBearing

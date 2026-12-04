@@ -831,7 +831,7 @@ class VehicleMotionEngine {
       const geom = rec.trackGeom;
       let targetDistM = rec.rawTrackDistM;
 
-      if (conservativeSpeedMs > 0 && effectiveDtSec > 0.1) {
+      if (conservativeSpeedMs > 0 && effectiveDtSec > 0) {
         const maxHorizonM = rec.rawSpeedKmh > 65 ? 240 : 145;
         const advanceM = Math.min(conservativeSpeedMs * effectiveDtSec, maxHorizonM);
         targetDistM = rec.rawTrackDistM + advanceM;
@@ -865,8 +865,8 @@ class VehicleMotionEngine {
       const diffM = targetDistM - curDistM;
 
       if (diffM >= 0) {
-        // Normal forward gliding / catching up to fresh GPS fix
-        const catchupTau = diffM > 25 ? 0.95 : 0.45;
+        // Normal forward gliding / catching up to fresh GPS fix with continuous catchup time constant
+        const catchupTau = 0.45 + 0.5 * clamp((diffM - 10) / 30, 0, 1);
         const step = diffM * (1 - Math.exp(-frameDtSec / catchupTau));
         // Cap visual catch-up speed so it never teleports unrealistically
         const maxVisualStep = Math.max(conservativeSpeedMs * 2.2, 24) * frameDtSec;

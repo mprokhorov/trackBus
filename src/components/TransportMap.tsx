@@ -932,7 +932,7 @@ export function TransportMap({
     for (const m of markersRef.current.values()) {
       if (!m.rotatorEl) continue;
       const screenBrg = (((m.lastGeoBearing - currentMapBearing) % 360) + 360) % 360;
-      const brgStr = screenBrg.toFixed(1);
+      const brgStr = screenBrg.toFixed(3);
       if (brgStr !== m.lastBearingStr) {
         m.lastBearingStr = brgStr;
         m.rotatorEl.style.transform = `rotate(${brgStr}deg)`;
@@ -957,8 +957,8 @@ export function TransportMap({
         const pose = motionEngine.evaluatePosition(id, now, predEnabled);
         if (!pose) continue;
         if (
-          Math.abs(pose.lng - m.lastLng) > 1e-7 ||
-          Math.abs(pose.lat - m.lastLat) > 1e-7
+          Math.abs(pose.lng - m.lastLng) > 1e-9 ||
+          Math.abs(pose.lat - m.lastLat) > 1e-9
         ) {
           m.lastLng = pose.lng;
           m.lastLat = pose.lat;
@@ -967,7 +967,7 @@ export function TransportMap({
         m.lastGeoBearing = pose.bearing;
         if (m.rotatorEl) {
           const screenBrg = (((pose.bearing - mapBrg) % 360) + 360) % 360;
-          const brgStr = screenBrg.toFixed(1);
+          const brgStr = screenBrg.toFixed(3);
           if (brgStr !== m.lastBearingStr) {
             m.lastBearingStr = brgStr;
             m.rotatorEl.style.transform = `rotate(${brgStr}deg)`;
@@ -1073,7 +1073,7 @@ export function TransportMap({
               isSelected,
             });
             existing.rotatorEl = existing.el.querySelector('.vm-rotator') as HTMLElement | null;
-            existing.lastBearingStr = initScreenBearing.toFixed(1);
+            existing.lastBearingStr = initScreenBearing.toFixed(3);
           }
           existing.el.style.zIndex = isSelected ? '30' : isFav ? '20' : '10';
         } else {
@@ -1090,7 +1090,15 @@ export function TransportMap({
           });
 
           const entry: ManagedMarker = {
-            marker: new maplibregl.Marker({ element: el, anchor: 'center' })
+            // subpixelPositioning disables MapLibre's Math.round() on translate(x,y);
+            // imperceptible 0.02deg rotation defeats Chrome/WebKit pure-2D-translation pixel snapping
+            // so the GPU compositor uses continuous bilinear filtering across neighboring pixels.
+            marker: new maplibregl.Marker({
+              element: el,
+              anchor: 'center',
+              subpixelPositioning: true,
+              rotation: 0.02,
+            })
               .setLngLat([initLng, initLat])
               .addTo(map),
             el,
@@ -1101,7 +1109,7 @@ export function TransportMap({
             lastLng: initLng,
             lastLat: initLat,
             lastGeoBearing: initGeoBearing,
-            lastBearingStr: initScreenBearing.toFixed(1),
+            lastBearingStr: initScreenBearing.toFixed(3),
             lastLayover: initLayover,
             tier,
             removeTimer: null,
@@ -1942,7 +1950,11 @@ export function TransportMap({
     if (!userMarkerRef.current) {
       const el = document.createElement('div');
       el.className = 'user-loc-dot';
-      userMarkerRef.current = new maplibregl.Marker({ element: el, anchor: 'center' })
+      userMarkerRef.current = new maplibregl.Marker({
+        element: el,
+        anchor: 'center',
+        subpixelPositioning: true,
+      })
         .setLngLat(userLocation)
         .addTo(map);
     } else {

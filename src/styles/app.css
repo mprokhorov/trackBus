@@ -530,8 +530,15 @@ input[type='range']::-webkit-slider-thumb {
   cursor: pointer;
   user-select: none;
   contain: layout style;
+  will-change: transform;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
   opacity: 1;
   transition: opacity 0.48s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.vehicle-marker-shell svg {
+  shape-rendering: geometricPrecision;
 }
 
 .vehicle-marker-shell.is-entering,
@@ -550,14 +557,15 @@ input[type='range']::-webkit-slider-thumb {
   justify-content: center;
   transform: scale(var(--vm-scale, 0.72));
   transform-origin: center center;
-  will-change: transform;
 }
 
 .vm-rotator {
   display: flex;
   align-items: center;
   justify-content: center;
-  will-change: transform, opacity;
+  will-change: transform;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
   filter: drop-shadow(0 2px 4px rgba(15, 23, 42, 0.45));
   opacity: 1;
   transition:

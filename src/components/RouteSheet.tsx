@@ -141,10 +141,21 @@ export function RouteSheet({
     };
 
     void pollRouteLive();
-    const timer = window.setInterval(() => void pollRouteLive(), 5000);
+    const timer = window.setInterval(() => {
+      if (!document.hidden) void pollRouteLive();
+    }, 5000);
+    const onWake = () => {
+      if (!document.hidden) void pollRouteLive();
+    };
+    document.addEventListener('visibilitychange', onWake);
+    window.addEventListener('focus', onWake);
+    window.addEventListener('pageshow', onWake);
     return () => {
       ac.abort();
       window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onWake);
+      window.removeEventListener('focus', onWake);
+      window.removeEventListener('pageshow', onWake);
     };
   }, [route.routeId, route.type]);
 
@@ -474,7 +485,7 @@ export function RouteSheet({
                         title="Расчётное время до прибытия ближайшего ТС этого маршрута"
                       >
                         {eta.isArriving && <span className="live-pulse" />}
-                        {eta.isArriving ? 'Приб.' : `${eta.minutes} мин`}
+                        {eta.isArriving ? '<1 мин' : `${eta.minutes} мин`}
                       </span>
                     ) : (
                       <IconPin size={14} className="timeline-pin" />

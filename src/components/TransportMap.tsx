@@ -1660,9 +1660,18 @@ export function TransportMap({
       });
 
       interval = window.setInterval(() => {
-        pollVehicles();
+        if (!document.hidden) pollVehicles();
       }, POLL_INTERVAL_MS);
     };
+
+    const onWake = () => {
+      if (!document.hidden && mapRef.current) {
+        pollVehicles();
+      }
+    };
+    document.addEventListener('visibilitychange', onWake);
+    window.addEventListener('focus', onWake);
+    window.addEventListener('pageshow', onWake);
 
     if (
       !initialGeoDoneRef.current &&
@@ -1737,6 +1746,9 @@ export function TransportMap({
 
     return () => {
       disposed = true;
+      document.removeEventListener('visibilitychange', onWake);
+      window.removeEventListener('focus', onWake);
+      window.removeEventListener('pageshow', onWake);
       if (geoFallbackTimer !== null) window.clearTimeout(geoFallbackTimer);
       if (interval !== null) window.clearInterval(interval);
       if (moveDebounce !== null) window.clearTimeout(moveDebounce);
@@ -1752,7 +1764,7 @@ export function TransportMap({
       map?.remove();
       mapRef.current = null;
     };
-  }, [applyLabelVisibility, ensureCustomLayers, pollVehicles, refreshRegularStops, syncGeoJsonSources]);
+  }, [applyLabelVisibility, ensureCustomLayers, pollVehicles, refreshRegularStops, syncGeoJsonSources, syncMarkerRotations]);
 
   // Switch map base style (scheme light/dark <-> esri/google satellite) seamlessly
   useEffect(() => {

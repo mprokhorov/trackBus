@@ -83,6 +83,7 @@ async function postRaw(
   try {
     const directRes = await fetch(`${DIRECT_API_BASE}/${method}`, {
       method: 'POST',
+      cache: 'no-store',
       headers: {
         'Content-Type': 'text/plain;charset=UTF-8',
       },
@@ -99,6 +100,7 @@ async function postRaw(
     if (err instanceof TypeError) {
       const proxyRes = await fetch(`${PROXY_API_BASE}/${method}`, {
         method: 'POST',
+        cache: 'no-store',
         headers: {
           'Content-Type': 'application/json',
           Accept: 'application/json, text/plain, */*',

@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback, useMemo, type CSSProperties } from 'react';
+import { useEffect, useRef, useState, useCallback, useMemo, type CSSProperties } from 'react';
 import {
   IconClock,
   IconClose,
@@ -153,12 +153,13 @@ export function StopSheet({
   const [tab, setTab] = useState<StopTab>('scoreboard');
   const [tabDir, setTabDir] = useState<'left' | 'right'>('right');
   const [scoreboard, setScoreboard] = useState<ApiScoreboardItem[]>([]);
-  const [boardFetchedAt, setBoardFetchedAt] = useState<number>(() => performance.now());
-  const [nowTs, setNowTs] = useState<number>(() => performance.now());
+  const [boardFetchedAt, setBoardFetchedAt] = useState<number>(() => Date.now());
+  const [nowTs, setNowTs] = useState<number>(() => Date.now());
   const [routes, setRoutes] = useState<ApiRouteSummary[]>([]);
   const [loadingBoard, setLoadingBoard] = useState(true);
   const [loadingRoutes, setLoadingRoutes] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const boardReqSeqRef = useRef(0);
 
   // Schedule state
   const [selectedScheduleRouteId, setSelectedScheduleRouteId] = useState<string | null>(null);
@@ -182,7 +183,7 @@ export function StopSheet({
     [favoriteRoutes]
   );
 
-  // Enrich top live approaching vehicles with track geometry & live position for ETA reconciliation
+  // Enrich top live approaching vehicles with track geometry & live position for distance/speed metadata
   const enrichApproachingVehicles = useCallback(
     async (items: ApiScoreboardItem[], signal?: AbortSignal) => {
       const liveRows = items
@@ -192,7 +193,7 @@ export function StopSheet({
 
       const CONCURRENCY = 3;
       let cursor = 0;
-      const now = performance.now();
+      const nowPerf = performance.now();
 
       async function worker() {
         while (cursor < liveRows.length) {
@@ -208,7 +209,7 @@ export function StopSheet({
             if (signal?.aborted) return;
 
             const existing = motionEngine.getRecord(vid);
-            if (!existing || now - existing.lastPollAt > 14_000) {
+            if (!existing || nowPerf - existing.lastPollAt > 5_000) {
               const veh = await getVehiclePosition(vid, signal);
               if (veh && !signal?.aborted) {
                 const dir = resolveVehicleDirection(
@@ -227,37 +228,40 @@ export function StopSheet({
 
       await Promise.all(Array.from({ length: Math.min(CONCURRENCY, liveRows.length) }, worker));
       if (!signal?.aborted) {
-        setNowTs(performance.now());
+        setNowTs(Date.now());
       }
     },
     []
   );
 
   const loadScoreboard = useCallback(
-    async (signal?: AbortSignal) => {
-      setLoadingBoard(true);
+    async (signal?: AbortSignal, silent = false) => {
+      const seq = ++boardReqSeqRef.current;
+      if (!silent) setLoadingBoard(true);
       try {
         const items = await getScoreboard(stop.StopId, enabledTypes, signal);
-        if (signal?.aborted) return;
+        if (signal?.aborted || seq !== boardReqSeqRef.current) return;
         items.sort((a, b) => {
           const sa = a.Info?.[0] ?? (a.InfoM?.[0] ?? 9999) * 60;
           const sb = b.Info?.[0] ?? (b.InfoM?.[0] ?? 9999) * 60;
           return sa - sb;
         });
-        const fetchedAt = performance.now();
+        const fetchedWallAt = Date.now();
         setScoreboard(items);
-        setBoardFetchedAt(fetchedAt);
-        setNowTs(fetchedAt);
+        setBoardFetchedAt(fetchedWallAt);
+        setNowTs(fetchedWallAt);
         setError(null);
         // Share live scoreboard ETA hints with the map motion predictor
-        motionEngine.setScoreboardHints(stop, items, fetchedAt);
+        motionEngine.setScoreboardHints(stop, items, performance.now());
         void enrichApproachingVehicles(items, signal);
       } catch (err) {
-        if ((err as Error).name !== 'AbortError') {
+        if ((err as Error).name !== 'AbortError' && seq === boardReqSeqRef.current) {
           setError('Не удалось загрузить табло прибытия');
         }
       } finally {
-        if (!signal?.aborted) setLoadingBoard(false);
+        if (!signal?.aborted && seq === boardReqSeqRef.current) {
+          setLoadingBoard(false);
+        }
       }
     },
     [stop, enabledTypes, enrichApproachingVehicles]
@@ -295,14 +299,31 @@ export function StopSheet({
     const ac = new AbortController();
     setSelectedScheduleRouteId(null);
     setScheduleItems([]);
-    void loadScoreboard(ac.signal);
+    void loadScoreboard(ac.signal, false);
     void loadRoutes();
-    const pollTimer = window.setInterval(() => void loadScoreboard(ac.signal), 10_000);
-    const tickTimer = window.setInterval(() => setNowTs(performance.now()), 1000);
+
+    const pollTimer = window.setInterval(() => {
+      if (!document.hidden) void loadScoreboard(ac.signal, true);
+    }, 5_000);
+    const tickTimer = window.setInterval(() => setNowTs(Date.now()), 1000);
+
+    // Immediately re-sync wall clock & fetch fresh scoreboard when unlocking phone / returning to PWA
+    const onWake = () => {
+      if (document.hidden) return;
+      setNowTs(Date.now());
+      void loadScoreboard(ac.signal, true);
+    };
+    document.addEventListener('visibilitychange', onWake);
+    window.addEventListener('focus', onWake);
+    window.addEventListener('pageshow', onWake);
+
     return () => {
       ac.abort();
       window.clearInterval(pollTimer);
       window.clearInterval(tickTimer);
+      document.removeEventListener('visibilitychange', onWake);
+      window.removeEventListener('focus', onWake);
+      window.removeEventListener('pageshow', onWake);
     };
   }, [loadScoreboard, loadRoutes]);
 
@@ -657,12 +678,12 @@ export function StopSheet({
                             className={`eta-chip mono-num ${rec.isLivePrimary ? 'is-live' : 'is-sched'}`}
                           >
                             {rec.isLivePrimary && <span className="live-pulse" />}
-                            {rec.isArriving ? 'Приб.' : `${rec.primaryMinutes} мин`}
+                            {rec.isArriving ? '<1 мин' : `${rec.primaryMinutes} мин`}
                           </span>
                         )}
                         {rec.secondaryMinutes !== null && (
                           <span className={`eta-sub mono-num ${rec.isLiveSecondary ? 'is-live-text' : ''}`}>
-                            след. {rec.secondaryMinutes} мин
+                            след. {rec.secondaryMinutes <= 0 ? '<1' : rec.secondaryMinutes} мин
                           </span>
                         )}
                       </div>
@@ -739,21 +760,14 @@ export function StopSheet({
                     {rec.primaryMinutes !== null && (
                       <span
                         className={`eta-chip mono-num ${rec.isLivePrimary ? 'is-live' : 'is-sched'}`}
-                        title={
-                          rec.wasAdjustedUp
-                            ? 'Скорректировано с запасом по реальной дистанции ТС до остановки'
-                            : undefined
-                        }
                       >
                         {rec.isLivePrimary && <span className="live-pulse" />}
-                        {rec.isArriving
-                          ? 'Приб.'
-                          : `${rec.wasAdjustedUp ? '~' : ''}${rec.primaryMinutes} мин`}
+                        {rec.isArriving ? '<1 мин' : `${rec.primaryMinutes} мин`}
                       </span>
                     )}
                     {rec.secondaryMinutes !== null && (
                       <span className={`eta-sub mono-num ${rec.isLiveSecondary ? 'is-live-text' : ''}`}>
-                        след. {rec.secondaryMinutes} мин
+                        след. {rec.secondaryMinutes <= 0 ? '<1' : rec.secondaryMinutes} мин
                       </span>
                     )}
                   </div>

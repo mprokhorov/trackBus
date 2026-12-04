@@ -998,14 +998,16 @@ export interface ReconciledScoreboardMeta {
 }
 
 /**
- * Reconciles a GetScoreboard row with the matched live vehicle's real-time position
- * on the route track. Never over-promises an earlier arrival than physics allows,
- * pauses countdown if the bus is visibly stopped, and prevents false "Приб." when far away.
+ * Formats authoritative GetScoreboard arrival times in lockstep with physical stop boards
+ * (real-time wall-clock countdown, <1 мин when under 60 seconds, zero stale-GPS upward inflation),
+ * while enriching with exact-lane vehicle distance & speed metadata.
  */
 export function reconcileScoreboardItem(params: {
   item: ApiScoreboardItem;
   stop: ApiStop;
+  /** Wall-clock Date.now() timestamp when GetScoreboard response arrived */
   fetchedAt: number;
+  /** Current wall-clock Date.now() timestamp */
   now: number;
   track?: ApiRouteTrack | null;
   liveVehicle?: ApiVehicle | null;
@@ -1028,27 +1030,58 @@ export function reconcileScoreboardItem(params: {
 
   let distToStopM: number | null = null;
   let stopsAway: number | null = null;
-  let speedKmh: number | null = vehicle ? Math.round(Number(vehicle.Speed) || 0) : null;
+  const speedKmh: number | null = vehicle ? Math.round(Number(vehicle.Speed) || 0) : null;
   let isStationary = false;
-  let wasAdjustedUp = false;
 
+  const perfNow = performance.now();
   if (rec) {
-    const gpsAgeSec = (now - rec.lastGpsChangeAt) / 1000;
+    const gpsAgeSec = (perfNow - rec.lastGpsChangeAt) / 1000;
     isStationary =
       rec.rawSpeedKmh <= 1 &&
-      (rec.stationarySinceAt !== null ? (now - rec.stationarySinceAt) / 1000 >= 15 : gpsAgeSec >= 15);
+      (rec.stationarySinceAt !== null ? (perfNow - rec.stationarySinceAt) / 1000 >= 15 : gpsAgeSec >= 15);
   } else if (vehicle) {
     isStationary = (Number(vehicle.Speed) || 0) <= 1;
   }
 
-  // Compute true route-polyline distance from the approaching vehicle to this stop
+  // Compute route-polyline distance strictly on the direction leg that serves this exact StopId
+  // (avoiding opposite-lane matches across two-way avenues)
   if (isLivePrimary && vehicle && track) {
-    // Check which direction of the track passes this stop
+    const candidates: Array<{ dir: RouteDirection; geom: TrackGeometry; stopDistM: number }> = [];
     for (const dir of ['A', 'B'] as const) {
       const geom = getTrackGeometry(String(item.RouteId), dir, track);
       if (!geom) continue;
-      const stopDistM = findStopOnTrack(geom, stop.StopId, stop.Point);
-      if (stopDistM === null) continue;
+      const exactAnchor = geom.stops.find((s) => s.stopId === stop.StopId);
+      if (exactAnchor) {
+        candidates.push({ dir, geom, stopDistM: exactAnchor.cumDistM });
+      }
+    }
+
+    // Only if neither leg lists StopId explicitly, pick the single leg closest to stop.Point (<= 35m)
+    if (candidates.length === 0) {
+      let bestFallback: { dir: RouteDirection; geom: TrackGeometry; stopDistM: number; crossM: number } | null = null;
+      for (const dir of ['A', 'B'] as const) {
+        const geom = getTrackGeometry(String(item.RouteId), dir, track);
+        if (!geom) continue;
+        const stopProj = projectPointOntoTrack(stop.Point, 0, false, geom, null);
+        if (stopProj && stopProj.crossTrackM <= 35) {
+          if (!bestFallback || stopProj.crossTrackM < bestFallback.crossM) {
+            bestFallback = { dir, geom, stopDistM: stopProj.distM, crossM: stopProj.crossTrackM };
+          }
+        }
+      }
+      if (bestFallback) {
+        candidates.push({
+          dir: bestFallback.dir,
+          geom: bestFallback.geom,
+          stopDistM: bestFallback.stopDistM,
+        });
+      }
+    }
+
+    for (const { dir, geom, stopDistM } of candidates) {
+      if (rec && rec.routeId === String(item.RouteId) && rec.direction !== dir && candidates.length > 1) {
+        continue;
+      }
 
       const vehSpeedKmh = Number(vehicle.Speed) || 0;
       const projHeading =
@@ -1063,9 +1096,18 @@ export function reconcileScoreboardItem(params: {
         rec?.routeKey === geom.routeKey ? rec.rawTrackDistM : null
       );
 
-      // Only trust track distance when the bus is genuinely snapped on this exact approaching leg
-      if (proj && proj.crossTrackM <= MAX_SNAP_CROSS_TRACK_M && stopDistM >= proj.distM - 35) {
-        // Use current conservative display distance if available so map & scoreboard match 1-to-1
+      // Verify heading alignment so an opposite-lane vehicle never gets falsely matched
+      const headingMatchesLeg =
+        projHeading === null ||
+        !proj ||
+        angularDiffDeg(projHeading, sampleRoadBearingAt(geom, proj.distM, 16)) <= 75;
+
+      if (
+        proj &&
+        proj.crossTrackM <= MAX_SNAP_CROSS_TRACK_M &&
+        headingMatchesLeg &&
+        stopDistM >= proj.distM - 35
+      ) {
         const currentDistM =
           rec?.routeKey === geom.routeKey && rec.displayTrackDistM !== null
             ? Math.max(proj.distM, rec.displayTrackDistM)
@@ -1077,59 +1119,44 @@ export function reconcileScoreboardItem(params: {
     }
   }
 
-  // Reconcile primary ETA (seconds -> conservative minutes)
+  // Format authoritative ETA in lockstep with Minsk stop displays & upstream GetScoreboard:
+  // - < 60s remaining (or InfoM <= 0) => "<1 мин" (isArriving = true)
+  // - >= 60s remaining => smooth 1:1 wall-clock countdown matching InfoM's exact minute convention
+  const secToMinutes = (rawSec: number, remainingSec: number, rawMin?: number): number => {
+    const serverUsesRound =
+      rawMin !== undefined &&
+      rawSec >= 60 &&
+      Math.round(rawSec / 60) === rawMin &&
+      Math.floor(rawSec / 60) !== rawMin;
+    return serverUsesRound
+      ? Math.max(1, Math.round(remainingSec / 60))
+      : Math.max(1, Math.floor(remainingSec / 60));
+  };
+
   let primaryMinutes: number | null = rawMin1 !== undefined ? rawMin1 : null;
   let isArriving = false;
 
   if (rawSec1 !== undefined) {
-    // Pause local countdown if the matched live bus is visibly stopped at a red light / stop
-    const tickRate = isLivePrimary && isStationary ? 0.15 : 1.0;
-    let reconciledSec = Math.max(0, rawSec1 - elapsedSec * tickRate);
-
-    if (isLivePrimary && distToStopM !== null) {
-      // Physical minimum arrival time: even moving freely, a bus cannot teleport
-      const maxCitySpeedMs = item.Type === 3 ? 12.5 : 10.5; // 45 km/h marshrutka / 38 km/h bus-trolley-tram
-      const dwellPerStopSec = item.Type === 3 ? 10 : 15;
-      const kinematicMinSec =
-        distToStopM / maxCitySpeedMs + (stopsAway ?? 0) * dwellPerStopSec;
-
-      // Never over-promise an earlier ETA than physically possible
-      if (kinematicMinSec > reconciledSec + 30) {
-        reconciledSec = Math.round(0.35 * reconciledSec + 0.65 * kinematicMinSec);
-        wasAdjustedUp = true;
-      }
-
-      // Anti-false-"Приб." guard: don't claim arriving if bus is still clearly far away
-      if (distToStopM > 140 || (stopsAway ?? 0) >= 1) {
-        if (reconciledSec < 60) {
-          reconciledSec = 60;
-          wasAdjustedUp = true;
-        }
-      }
-      if (distToStopM > 500 || (stopsAway ?? 0) >= 2) {
-        if (reconciledSec < 120) {
-          reconciledSec = 120;
-          wasAdjustedUp = true;
-        }
-      }
-    }
-
-    if (reconciledSec <= 35) {
+    const remainingSec = Math.max(0, rawSec1 - elapsedSec);
+    if (remainingSec < 60 || (elapsedSec < 5 && rawMin1 !== undefined && rawMin1 <= 0)) {
       isArriving = true;
       primaryMinutes = 0;
     } else {
-      // Conservative rounding (+15s safety bias vs plain round)
-      primaryMinutes = Math.max(1, Math.floor((reconciledSec + 45) / 60));
+      primaryMinutes = secToMinutes(rawSec1, remainingSec, rawMin1);
     }
-  } else if (primaryMinutes !== null && primaryMinutes <= 0) {
-    isArriving = true;
+  } else if (primaryMinutes !== null) {
+    const adjustedMin = Math.max(0, primaryMinutes - Math.floor(elapsedSec / 60));
+    primaryMinutes = adjustedMin;
+    if (adjustedMin <= 0) {
+      isArriving = true;
+    }
   }
 
   // Secondary ETA countdown
   let secondaryMinutes: number | null = rawMin2 !== undefined ? rawMin2 : null;
   if (rawSec2 !== undefined) {
     const sec2 = Math.max(0, rawSec2 - elapsedSec);
-    secondaryMinutes = Math.max(1, Math.floor((sec2 + 45) / 60));
+    secondaryMinutes = sec2 < 60 ? 0 : secToMinutes(rawSec2, sec2, rawMin2);
   }
 
   return {
@@ -1142,7 +1169,7 @@ export function reconcileScoreboardItem(params: {
     stopsAway,
     speedKmh,
     isStationary,
-    wasAdjustedUp,
+    wasAdjustedUp: false,
   };
 }
 
@@ -1270,8 +1297,8 @@ export function computeRouteStopsEtas(params: {
   }
 
   for (const [idx, best] of bestEtaSec.entries()) {
-    const isArriving = best.distM <= 55 || best.sec <= 38;
-    const minutes = isArriving ? 0 : Math.max(1, Math.round(best.sec / 60));
+    const isArriving = best.distM <= 70 || best.sec < 60;
+    const minutes = isArriving ? 0 : Math.max(1, Math.floor(best.sec / 60));
     result.set(idx, { minutes, isArriving, distM: best.distM });
   }
 

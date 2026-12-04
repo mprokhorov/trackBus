@@ -466,7 +466,9 @@ export function RouteSheet({
         <div className="route-live-strip">
           <span className="live-count-pill">
             <span className="live-pulse" />
-            На линии: <strong className="mono-num">{liveVehiclesCount}</strong>
+            <span>
+              На линии: <strong className="mono-num">{liveVehiclesCount}</strong>
+            </span>
           </span>
 
           {hasVisibleBadges && activeVehicle && (

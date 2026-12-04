@@ -369,17 +369,17 @@ export function SettingsSheet({
               const dotBg = p.backgroundColor;
               const borderCol =
                 t === 0
-                  ? '#C99700'
+                  ? '#D4B000'
                   : t === 1
-                  ? '#65A30D'
+                  ? '#5FA675'
                   : t === 3
                   ? '#94A3B8'
                   : p.backgroundColor;
               const activeBg =
                 t === 0
-                  ? 'rgba(245, 196, 0, 0.2)'
+                  ? 'rgba(255, 221, 0, 0.22)'
                   : t === 1
-                  ? 'rgba(132, 204, 22, 0.2)'
+                  ? 'rgba(149, 213, 166, 0.24)'
                   : t === 3
                   ? 'rgba(148, 163, 184, 0.2)'
                   : `${p.backgroundColor}24`;

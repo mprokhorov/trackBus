@@ -355,21 +355,21 @@ export function getRoutePillStyle(
   }
 
   switch (t) {
-    case 0: // Saturated Yellow Bus
+    case 0: // Bright Sunny Yellow Bus
       return {
-        backgroundColor: '#F5C400',
-        color: '#1A1500',
-        borderColor: '#C99700',
-        cutoutColor: '#FEF08A',
-        lineColor: '#E5AE00',
+        backgroundColor: '#FFDD00',
+        color: '#171400',
+        borderColor: '#D4B000',
+        cutoutColor: '#FFF59D',
+        lineColor: '#F7CE00',
       };
-    case 1: // Pistachio / Lime Trolleybus
+    case 1: // Mint-Pistachio Minsk Trolleybus
       return {
-        backgroundColor: '#84CC16',
-        color: '#142600',
-        borderColor: '#5C940D',
-        cutoutColor: '#D9F99D',
-        lineColor: '#74B816',
+        backgroundColor: '#95D5A6',
+        color: '#0F291A',
+        borderColor: '#5FA675',
+        cutoutColor: '#DCF5E2',
+        lineColor: '#7AC990',
       };
     case 2: // Turquoise Tram
       return {

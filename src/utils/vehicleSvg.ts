@@ -27,9 +27,9 @@ export function getVehicleFigureSvg(
         <rect x="0.4" y="6" width="2.4" height="4" rx="1" fill="#1E293B"/>
         <rect x="21.2" y="6" width="2.4" height="4" rx="1" fill="#1E293B"/>
         <!-- Main body (48 x 20) -->
-        <rect x="2" y="2" width="20" height="48" rx="5.5" fill="#F5C400" stroke="#854D0E" stroke-width="1.5"/>
+        <rect x="2" y="2" width="20" height="48" rx="5.5" fill="#FFDD00" stroke="#8A6D00" stroke-width="1.5"/>
         <!-- Roof inner panel -->
-        <rect x="4.5" y="12" width="15" height="33" rx="2.5" fill="#FDE047"/>
+        <rect x="4.5" y="12" width="15" height="33" rx="2.5" fill="#FFF066"/>
         <!-- Panoramic front windshield -->
         <path d="M4.5 10.8 C4.5 5.8, 6.4 4, 12 4 C17.6 4, 19.5 5.8, 19.5 10.8 Z" fill="#1E293B"/>
         <path d="M6.8 7.2 Q12 5.4 17.2 7.2" fill="none" stroke="#94A3B8" stroke-width="1" stroke-linecap="round" opacity="0.7"/>
@@ -41,8 +41,8 @@ export function getVehicleFigureSvg(
         <line x1="8.2" y1="17.2" x2="15.8" y2="17.2" stroke="#CBD5E1" stroke-width="0.9"/>
         <line x1="8.2" y1="20.2" x2="15.8" y2="20.2" stroke="#CBD5E1" stroke-width="0.9"/>
         <!-- Roof hatches -->
-        <rect x="7.5" y="26.5" width="9" height="6.2" rx="1.3" fill="#EAB308" stroke="#A16207" stroke-width="0.8"/>
-        <rect x="7.5" y="35.5" width="9" height="6.2" rx="1.3" fill="#EAB308" stroke="#A16207" stroke-width="0.8"/>
+        <rect x="7.5" y="26.5" width="9" height="6.2" rx="1.3" fill="#F7CE00" stroke="#A68600" stroke-width="0.8"/>
+        <rect x="7.5" y="35.5" width="9" height="6.2" rx="1.3" fill="#F7CE00" stroke="#A68600" stroke-width="0.8"/>
         <!-- Rear window & taillights -->
         <rect x="6" y="45.8" width="12" height="2.2" rx="0.9" fill="#334155"/>
         <rect x="4" y="48.2" width="4" height="1.6" rx="0.7" fill="#EF4444"/>
@@ -51,7 +51,7 @@ export function getVehicleFigureSvg(
     }
 
     case 1: {
-      // Pistachio / Lime BKM-321 Trolleybus (12.3 m x 2.50 m -> body 49 x 19.6 + twin poles)
+      // Mint-Pistachio Minsk BKM Vitovt Trolleybus (12.3 m x 2.50 m -> body 49 x 19.6 + twin poles)
       const w = Math.round(24 * scale);
       const h = Math.round(62 * scale);
       return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 24 62">
@@ -59,9 +59,9 @@ export function getVehicleFigureSvg(
         <rect x="0.4" y="6" width="2.4" height="4" rx="1" fill="#1E293B"/>
         <rect x="21.2" y="6" width="2.4" height="4" rx="1" fill="#1E293B"/>
         <!-- Main body (49 x 19.6) -->
-        <rect x="2.2" y="2" width="19.6" height="49" rx="5.5" fill="#84CC16" stroke="#3F6212" stroke-width="1.5"/>
-        <!-- Lighter pistachio roof panel -->
-        <rect x="4.5" y="12" width="15" height="34" rx="2.5" fill="#BEF264"/>
+        <rect x="2.2" y="2" width="19.6" height="49" rx="5.5" fill="#95D5A6" stroke="#3B6E4C" stroke-width="1.5"/>
+        <!-- Soft mint-pistachio roof panel -->
+        <rect x="4.5" y="12" width="15" height="34" rx="2.5" fill="#C3E9CC"/>
         <!-- Front windshield -->
         <path d="M4.5 10.8 C4.5 5.8, 6.4 4, 12 4 C17.6 4, 19.5 5.8, 19.5 10.8 Z" fill="#0F172A"/>
         <path d="M6.8 7.2 Q12 5.4 17.2 7.2" fill="none" stroke="#94A3B8" stroke-width="1" stroke-linecap="round" opacity="0.7"/>
@@ -71,7 +71,7 @@ export function getVehicleFigureSvg(
         <!-- Traction electronics box on roof -->
         <rect x="6.5" y="14.5" width="11" height="9.5" rx="2" fill="#F1F5F9" stroke="#475569" stroke-width="0.9"/>
         <!-- Pole turret base -->
-        <rect x="7.2" y="27.5" width="9.6" height="6.5" rx="1.8" fill="#4D7C0F"/>
+        <rect x="7.2" y="27.5" width="9.6" height="6.5" rx="1.8" fill="#4B835D"/>
         <circle cx="9.8" cy="30.8" r="1.5" fill="#E2E8F0"/>
         <circle cx="14.2" cy="30.8" r="1.5" fill="#E2E8F0"/>
         <!-- Rear lights -->
@@ -83,8 +83,8 @@ export function getVehicleFigureSvg(
         <line x1="9.8" y1="31.5" x2="6.2" y2="59.2" stroke="#CBD5E1" stroke-width="0.75" stroke-linecap="round"/>
         <line x1="14.2" y1="31.5" x2="17.8" y2="59.2" stroke="#CBD5E1" stroke-width="0.75" stroke-linecap="round"/>
         <!-- Collector shoes at tips -->
-        <rect x="4.4" y="58" width="3.6" height="2.2" rx="0.9" fill="#65A30D" stroke="#0F172A" stroke-width="0.7"/>
-        <rect x="16" y="58" width="3.6" height="2.2" rx="0.9" fill="#65A30D" stroke="#0F172A" stroke-width="0.7"/>
+        <rect x="4.4" y="58" width="3.6" height="2.2" rx="0.9" fill="#5FA675" stroke="#0F172A" stroke-width="0.7"/>
+        <rect x="16" y="58" width="3.6" height="2.2" rx="0.9" fill="#5FA675" stroke="#0F172A" stroke-width="0.7"/>
       </svg>`;
     }
 
@@ -248,9 +248,9 @@ export function renderVehicleMarkerHtml(params: {
   const meta = TRANSPORT_META[type];
   const cutout =
     type === 0
-      ? '#FEF08A'
+      ? '#FFF59D'
       : type === 1
-      ? '#D9F99D'
+      ? '#DCF5E2'
       : type === 2
       ? '#134E4A'
       : type === 3

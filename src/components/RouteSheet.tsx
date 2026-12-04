@@ -34,6 +34,7 @@ import {
 } from '../api/transportApi';
 import { getRoutePillStyle, resolveMinskMetroLine } from '../data/minskMetro';
 import { getVehicleMiniGlyph } from '../utils/vehicleSvg';
+import { triggerHaptic } from '../utils/haptics';
 import { computeRouteStopsEtas, motionEngine } from '../utils/motionEngine';
 
 interface RouteSheetProps {
@@ -300,6 +301,7 @@ export function RouteSheet({
   );
 
   const handleFlip = () => {
+    triggerHaptic('light');
     setFlipCount((c) => c + 1);
     if (metroLine) {
       onSwitchDirection({
@@ -324,6 +326,7 @@ export function RouteSheet({
   };
 
   const handleToggleFav = () => {
+    triggerHaptic('medium');
     onToggleFavoriteRoute({
       key: favKey,
       routeId: route.routeId,

@@ -32,7 +32,11 @@ import {
   searchStopsAndPlaces,
 } from '../api/transportApi';
 import { getSelectedSettlements } from '../data/settlements';
-import { MINSK_METRO_LINES, getRoutePillStyle } from '../data/minskMetro';
+import {
+  MINSK_METRO_LINES,
+  getRoutePillStyle,
+  resolveMetroStationLine,
+} from '../data/minskMetro';
 import { loadCachedCatalog, saveCachedCatalog } from '../utils/storage';
 import { getVehicleMiniGlyph } from '../utils/vehicleSvg';
 
@@ -581,7 +585,10 @@ export function SearchSheet({
                 >
                   <span className={`stop-dot-badge ${isMetro ? 'is-metro' : ''}`}>
                     {isMetro ? (
-                      <IconMinskMetro size={26} />
+                      <IconMinskMetro
+                        size={26}
+                        color={resolveMetroStationLine(st.StopName)?.color}
+                      />
                     ) : favStopIds.has(st.StopId) ? (
                       <IconStar size={14} filled />
                     ) : (

@@ -1,4 +1,12 @@
-import { useEffect, useRef, useState, useCallback, useMemo, type CSSProperties } from 'react';
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useCallback,
+  useMemo,
+  type CSSProperties,
+} from 'react';
 import {
   IconBack,
   IconClock,
@@ -52,14 +60,18 @@ import {
 import {
   getRemainingMetroStations,
   getRoutePillStyle,
+  resolveMetroStationLine,
   resolveMinskMetroLine,
 } from '../data/minskMetro';
 import { getVehicleMiniGlyph } from '../utils/vehicleSvg';
+import { triggerHaptic } from '../utils/haptics';
 
 /**
  * Platform-style diagonal station strip for Minsk Metro directions:
- * starts from the currently open station through to the terminus, with station names
- * angled diagonally above the colored line just like on real station diagrams.
+ * - Multi-station: angled -45deg labels whose real rendered bounding boxes are measured
+ *   in useLayoutEffect so paddingTop/paddingRight ALWAYS fit every station name cleanly
+ *   with zero top/right clipping and zero wasted empty space.
+ * - Single-station terminus: rendered cleanly in one compact horizontal row.
  */
 function MetroDiagonalStrip({
   stations,
@@ -68,17 +80,79 @@ function MetroDiagonalStrip({
   stations: string[];
   color: string;
 }) {
-  if (stations.length === 0) return null;
+  const stripRef = useRef<HTMLDivElement | null>(null);
   const isTerminusOnly = stations.length === 1;
+  const stationKey = stations.join('|');
+
+  // Uncapped initial estimate for 9.5px labels tilted -45deg (sin 45° = cos 45° = 0.707)
   const maxLen = stations.reduce((m, s) => Math.max(m, s.length), 6);
   const lastLen = stations[stations.length - 1]?.length ?? 8;
-  // Tight trigonometry for 10px labels tilted -50deg: sin(50°)=0.766, cos(50°)=0.643
-  const padTop = isTerminusOnly
-    ? 28
-    : Math.round(Math.min(102, Math.max(44, maxLen * 5.35 * 0.766 + 18)));
-  const padRight = isTerminusOnly
-    ? 12
-    : Math.round(Math.min(76, Math.max(30, lastLen * 5.35 * 0.643 + 10)));
+  const estTop = Math.round(Math.max(40, maxLen * 5.6 * 0.707 + 20));
+  const estRight = Math.round(Math.max(28, lastLen * 5.6 * 0.707 + 12));
+
+  const [measuredPad, setMeasuredPad] = useState<{ top: number; right: number }>({
+    top: estTop,
+    right: estRight,
+  });
+
+  useLayoutEffect(() => {
+    if (isTerminusOnly || !stripRef.current) return;
+    const stripEl = stripRef.current;
+    const nodes = stripEl.querySelectorAll<HTMLElement>('.metro-diag-node');
+    if (nodes.length === 0) return;
+
+    const firstSlot = nodes[0].querySelector<HTMLElement>('.metro-diag-track-slot');
+    const lastNode = nodes[nodes.length - 1];
+    if (!firstSlot || !lastNode) return;
+
+    const slotTop = firstSlot.getBoundingClientRect().top;
+    const lastNodeRight = lastNode.getBoundingClientRect().right;
+    let maxAboveSlot = 0;
+    let maxPastRight = 0;
+
+    stripEl.querySelectorAll<HTMLElement>('.metro-diag-label').forEach((lbl) => {
+      const r = lbl.getBoundingClientRect();
+      const above = slotTop - r.top;
+      if (above > maxAboveSlot) maxAboveSlot = above;
+      const past = r.right - lastNodeRight;
+      if (past > maxPastRight) maxPastRight = past;
+    });
+
+    const nextTop = Math.max(36, Math.ceil(maxAboveSlot + 8));
+    const nextRight = Math.max(16, Math.ceil(maxPastRight + 10));
+    setMeasuredPad((prev) =>
+      Math.abs(prev.top - nextTop) <= 1 && Math.abs(prev.right - nextRight) <= 1
+        ? prev
+        : { top: nextTop, right: nextRight }
+    );
+  }, [isTerminusOnly, stationKey]);
+
+  if (stations.length === 0) return null;
+
+  if (isTerminusOnly) {
+    return (
+      <div
+        className="metro-diagonal-scroll"
+        onClick={(e) => e.stopPropagation()}
+        onPointerDown={(e) => e.stopPropagation()}
+      >
+        <div
+          className="metro-diagonal-strip is-single"
+          style={{ '--metro-color': color } as CSSProperties}
+        >
+          <div className="metro-diag-single-row">
+            <span className="metro-diag-node is-current is-terminus" style={{ width: 'auto' }}>
+              <span className="metro-diag-track-slot" aria-hidden="true">
+                <span className="metro-diag-dot" />
+              </span>
+            </span>
+            <span className="metro-diag-single-name">{stations[0]}</span>
+            <span className="metro-terminus-note">· Конечная</span>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div
@@ -87,12 +161,13 @@ function MetroDiagonalStrip({
       onPointerDown={(e) => e.stopPropagation()}
     >
       <div
-        className={`metro-diagonal-strip ${isTerminusOnly ? 'is-single' : ''}`}
+        ref={stripRef}
+        className="metro-diagonal-strip"
         style={
           {
             '--metro-color': color,
-            paddingTop: `${padTop}px`,
-            paddingRight: `${padRight}px`,
+            paddingTop: `${measuredPad.top}px`,
+            paddingRight: `${measuredPad.right}px`,
           } as CSSProperties
         }
       >
@@ -115,9 +190,6 @@ function MetroDiagonalStrip({
             </div>
           );
         })}
-        {isTerminusOnly && (
-          <span className="metro-terminus-note">Конечная станция</span>
-        )}
       </div>
     </div>
   );
@@ -273,12 +345,14 @@ export function StopSheet({
 
   const switchTab = (next: StopTab) => {
     if (next === tab) return;
+    triggerHaptic('selection');
     setTabDir(TAB_ORDER.indexOf(next) > TAB_ORDER.indexOf(tab) ? 'right' : 'left');
     setTab(next);
     onTabChange?.(next);
   };
 
   const selectScheduleRoute = (routeId: string) => {
+    triggerHaptic('selection');
     clearSelectedTrip();
     setSelectedScheduleRouteId(routeId);
     const cached = getCachedSchedule(stop.StopId, routeId);
@@ -291,6 +365,7 @@ export function StopSheet({
 
   const handleOpenTripForMinute = useCallback(
     (route: ApiRouteSummary, item: ApiScheduleItem, timeLabel: string) => {
+      triggerHaptic('selection');
       tripAbortRef.current?.abort();
       const ac = new AbortController();
       tripAbortRef.current = ac;
@@ -697,7 +772,14 @@ export function StopSheet({
                 className={`stop-title-badge ${isMetroStop ? 'is-metro' : ''}`}
                 aria-hidden="true"
               >
-                {isMetroStop ? <IconMinskMetro size={26} /> : <IconStopShelter size={22} />}
+                {isMetroStop ? (
+                  <IconMinskMetro
+                    size={26}
+                    color={resolveMetroStationLine(stop.StopName)?.color}
+                  />
+                ) : (
+                  <IconStopShelter size={22} />
+                )}
               </span>
               <h2 className="sheet-title">{stop.StopName}</h2>
             </div>
@@ -707,7 +789,10 @@ export function StopSheet({
             <button
               type="button"
               className={`icon-action-btn ${isFavorite ? 'is-starred' : ''}`}
-              onClick={() => onToggleFavoriteStop(stop)}
+              onClick={() => {
+                triggerHaptic('medium');
+                onToggleFavoriteStop(stop);
+              }}
               aria-label={isFavorite ? 'Убрать остановку из избранного' : 'Добавить остановку в избранное'}
               title={isFavorite ? 'В избранном' : 'В избранное'}
             >

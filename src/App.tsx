@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { IconSearch, IconSettings, IconStar } from './components/Icons';
+import { triggerHaptic } from './utils/haptics';
 import { formatStopAddress } from './types/transport';
 import type {
   ApiStop,
@@ -429,6 +430,7 @@ export default function App() {
             tabIndex={dockHidden ? -1 : 0}
             aria-label="Поиск"
             onClick={() => {
+              triggerHaptic('selection');
               flushSync(() => {
                 openOverlay({ kind: 'search' });
               });
@@ -446,7 +448,10 @@ export default function App() {
             type="button"
             className="dock-icon-btn"
             tabIndex={dockHidden ? -1 : 0}
-            onClick={() => openOverlay({ kind: 'favorites' })}
+            onClick={() => {
+              triggerHaptic('selection');
+              openOverlay({ kind: 'favorites' });
+            }}
             aria-label="Избранное"
           >
             <IconStar size={19} />
@@ -457,7 +462,10 @@ export default function App() {
             type="button"
             className="dock-icon-btn"
             tabIndex={dockHidden ? -1 : 0}
-            onClick={() => openOverlay({ kind: 'settings' })}
+            onClick={() => {
+              triggerHaptic('selection');
+              openOverlay({ kind: 'settings' });
+            }}
             aria-label="Настройки"
           >
             <IconSettings size={19} />

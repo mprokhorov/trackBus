@@ -631,37 +631,51 @@ export function IconFitRoute({ size = 16, className, style }: IconProps) {
 }
 
 /**
- * Official Minsk Metro emblem: white disc, concentric double red rings,
- * bold geometric red M with white inner cutout outline and pointed bottom V-beak.
+ * Modern trackBus-styled Metro emblem: soft rounded squircle with subtle top sheen
+ * and crisp geometric white "М" (colored by the station's line or canonical metro blue).
  */
-export function IconMinskMetro({ size = 28, className, style }: IconProps) {
+export function IconMinskMetro({
+  size = 26,
+  color = '#1D5FD6',
+  className,
+  style,
+}: IconProps & { color?: string }) {
   return (
     <svg
       width={size}
       height={size}
-      viewBox="0 0 100 100"
+      viewBox="0 0 28 28"
       fill="none"
       className={className}
       style={style}
       aria-hidden="true"
     >
-      <circle cx="50" cy="50" r="49" fill="#FFFFFF" />
-      <circle cx="50" cy="50" r="47.2" stroke="#E31E24" strokeWidth="2.8" />
-      <circle cx="50" cy="50" r="42.4" stroke="#E31E24" strokeWidth="2.1" />
-      {/* Outer red M frame */}
-      <path
-        d="M9.5 32.5H39.8L50 43.2L60.2 32.5H90.5V67.5H61.5L50 79.4L38.5 67.5H9.5V32.5Z"
-        fill="#E31E24"
-      />
-      {/* White inner cutout contour */}
-      <path
-        d="M12.3 35.3H38.6L50 47.2L61.4 35.3H87.7V64.7H60.4L50 75.4L39.6 64.7H12.3V35.3Z"
+      <rect x="1.5" y="1.5" width="25" height="25" rx="8" fill={color} />
+      <rect
+        x="1.5"
+        y="1.5"
+        width="25"
+        height="12.5"
+        rx="8"
         fill="#FFFFFF"
+        fillOpacity="0.14"
       />
-      {/* Inner solid red M core with authentic bottom chevron notches */}
+      <rect
+        x="1.75"
+        y="1.75"
+        width="24.5"
+        height="24.5"
+        rx="7.75"
+        stroke="#FFFFFF"
+        strokeOpacity="0.22"
+        strokeWidth="0.75"
+      />
       <path
-        d="M15.1 38.1H37.4L50 51.2L62.6 38.1H84.9V61.9H61.3V59.1L50 70.9L38.7 59.1V61.9H15.1V38.1Z"
-        fill="#E31E24"
+        d="M7.6 19.6V8.6C7.6 8.15 8.12 7.9 8.46 8.2L14 13.15L19.54 8.2C19.88 7.9 20.4 8.15 20.4 8.6V19.6"
+        stroke="#FFFFFF"
+        strokeWidth="2.75"
+        strokeLinecap="round"
+        strokeLinejoin="round"
       />
     </svg>
   );

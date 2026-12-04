@@ -1202,7 +1202,7 @@ input[type='range']::-webkit-slider-thumb {
 }
 
 .stop-title-badge.is-metro {
-  border-radius: 50%;
+  border-radius: 8px;
   filter: drop-shadow(0 1.5px 3px rgba(15, 23, 42, 0.28));
 }
 
@@ -1962,21 +1962,44 @@ input[type='range']::-webkit-slider-thumb {
   display: inline-flex;
   align-items: flex-end;
   min-width: 100%;
-  padding-top: 66px;
+  padding-top: 64px;
   padding-left: 6px;
   padding-right: 48px;
 }
 
 .metro-diagonal-strip.is-single {
   align-items: center;
-  padding-top: 28px;
+  padding-top: 8px;
+  padding-bottom: 4px;
+  padding-left: 4px;
   padding-right: 12px;
-  gap: 10px;
+  gap: 8px;
+}
+
+.metro-diag-single-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.metro-diag-single-name {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.metro-terminus-note {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--ink-muted);
+  white-space: nowrap;
 }
 
 .metro-diag-node {
   position: relative;
-  width: 30px;
+  width: 34px;
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
@@ -1987,9 +2010,9 @@ input[type='range']::-webkit-slider-thumb {
   position: absolute;
   bottom: 18px;
   left: 50%;
-  transform: translateX(-3px) rotate(-50deg);
+  transform: translateX(-3px) rotate(-45deg);
   transform-origin: left bottom;
-  font-size: 10px;
+  font-size: 9.5px;
   font-weight: 500;
   line-height: 1.1;
   letter-spacing: -0.01em;
@@ -1999,14 +2022,14 @@ input[type='range']::-webkit-slider-thumb {
 }
 
 .metro-diag-node.is-current .metro-diag-label {
-  font-size: 10.5px;
-  font-weight: 750;
+  font-size: 10px;
+  font-weight: 700;
   color: var(--ink);
 }
 
-.metro-diag-node.is-terminus .metro-diag-label {
-  font-weight: 700;
-  color: var(--metro-color, var(--ink));
+.metro-diag-node.is-terminus:not(.is-current) .metro-diag-label {
+  font-weight: 600;
+  color: var(--ink-secondary);
 }
 
 .metro-diag-track-slot {

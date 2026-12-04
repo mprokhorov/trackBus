@@ -80,7 +80,7 @@ export const MINSK_METRO_LINES: MinskMetroLineGroup[] = [
     lineId: 'avtozavodskaya',
     lineName: 'Автозаводская линия',
     shortName: 'Автозаводская',
-    color: '#DA1E4C',
+    color: '#CC1E24',
     stations: [
       'Каменная Горка',
       'Кунцевщина',
@@ -155,6 +155,46 @@ function normalizeMetroStationName(name: string): string {
     .replace(/[«»"'.,()\-–—]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+/**
+ * Resolves which Minsk Metro line a metro station belongs to by its name.
+ * Every one of the 36 Minsk Metro stations has a distinct name tied to one exact line.
+ */
+export function resolveMetroStationLine(stopName?: string | null): MinskMetroLineGroup | null {
+  if (!stopName) return null;
+  const target = normalizeMetroStationName(stopName);
+  if (!target) return null;
+
+  for (const line of MINSK_METRO_LINES) {
+    if (line.stations.some((st) => normalizeMetroStationName(st) === target)) {
+      return line;
+    }
+  }
+  for (const line of MINSK_METRO_LINES) {
+    if (
+      line.stations.some((st) => {
+        const n = normalizeMetroStationName(st);
+        return n.includes(target) || target.includes(n);
+      })
+    ) {
+      return line;
+    }
+  }
+  const targetWords = target.split(' ').filter((w) => w.length >= 4);
+  if (targetWords.length > 0) {
+    for (const line of MINSK_METRO_LINES) {
+      if (
+        line.stations.some((st) => {
+          const n = normalizeMetroStationName(st);
+          return targetWords.some((w) => n.includes(w));
+        })
+      ) {
+        return line;
+      }
+    }
+  }
+  return null;
 }
 
 /**

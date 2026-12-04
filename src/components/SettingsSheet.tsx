@@ -23,6 +23,7 @@ import {
   getVehicleFigureSvg,
   getVehicleMiniGlyph,
 } from '../utils/vehicleSvg';
+import { triggerHaptic } from '../utils/haptics';
 
 interface SettingsSheetProps {
   settings: AppSettings;
@@ -52,7 +53,10 @@ function NativeSwitch({
         role="switch"
         aria-label={ariaLabel}
         checked={checked}
-        onChange={(e) => onChange(e.target.checked)}
+        onChange={(e) => {
+          triggerHaptic('light');
+          onChange(e.target.checked);
+        }}
       />
       <span className="native-switch-track">
         <span className="native-switch-thumb" />

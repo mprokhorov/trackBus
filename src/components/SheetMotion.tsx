@@ -8,6 +8,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from 'react';
+import { triggerHaptic } from '../utils/haptics';
 
 export type SheetNavMode = 'open' | 'push' | 'pop';
 
@@ -565,12 +566,15 @@ export function useSheetDragClose(
       if (Math.abs(dy) < 8) {
         const canExpandTall = Boolean(sheetEl && !sheetEl.classList.contains('sheet-tall'));
         if (st.startedCollapsed) {
+          triggerHaptic('light');
           setIsCollapsed(false);
           springTo(0, 0);
         } else if (st.startedOnHandle && canExpandTall) {
+          triggerHaptic('light');
           setIsExpanded((v) => !v);
           springTo(0, 0);
         } else if (st.startedOnHandle && st.peekMax > 32) {
+          triggerHaptic('light');
           setIsCollapsed(true);
           springTo(st.peekMax, 0);
         } else {
@@ -587,6 +591,7 @@ export function useSheetDragClose(
           !isExpandedRef.current &&
           (dy < -20 || (velocityPxPerSec < -200 && dy < -10))
         ) {
+          triggerHaptic('light');
           setIsExpanded(true);
           springTo(0, velocityPxPerSec * 0.25);
           return;
@@ -597,9 +602,11 @@ export function useSheetDragClose(
           (dy > 26 || (velocityPxPerSec > 260 && dy > 12))
         ) {
           if (dy > st.peekMax + 70 || (velocityPxPerSec > 1750 && dy > 110)) {
+            triggerHaptic('light');
             onClose();
             return;
           }
+          triggerHaptic('light');
           setIsExpanded(false);
           springTo(0, 0);
           return;
@@ -610,14 +617,17 @@ export function useSheetDragClose(
           st.peekMax <= 32 &&
           (dy > 42 || (velocityPxPerSec > 360 && dy > 16))
         ) {
+          triggerHaptic('light');
           onClose();
           return;
         }
         if (dy > st.peekMax + 70 || (velocityPxPerSec > 1650 && dy > 95)) {
+          triggerHaptic('light');
           onClose();
           return;
         }
         if (dy > 38 || (velocityPxPerSec > 340 && dy > 14)) {
+          triggerHaptic('light');
           setIsCollapsed(true);
           springTo(st.peekMax, velocityPxPerSec);
         } else {
@@ -627,12 +637,14 @@ export function useSheetDragClose(
         // From peek (collapsed): swipe up -> restore (or expand on strong flick), swipe down -> dismiss
         const canExpandTall = Boolean(sheetEl && !sheetEl.classList.contains('sheet-tall'));
         if (dy < -24 || (velocityPxPerSec < -260 && dy < -12)) {
+          triggerHaptic('light');
           setIsCollapsed(false);
           if (canExpandTall && (dy < -135 || velocityPxPerSec < -1150)) {
             setIsExpanded(true);
           }
           springTo(0, velocityPxPerSec * 0.45);
         } else if (dy > 42 || (velocityPxPerSec > 340 && dy > 16)) {
+          triggerHaptic('light');
           onClose();
         } else {
           springTo(st.peekMax, velocityPxPerSec);

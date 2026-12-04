@@ -40,7 +40,8 @@ import {
   getSelectedSettlements,
   isPointInSettlements,
 } from '../data/settlements';
-import { getRouteDisplayColor } from '../data/minskMetro';
+import { getRouteDisplayColor, resolveMetroStationLine } from '../data/minskMetro';
+import { triggerHaptic } from '../utils/haptics';
 import {
   HOUSE_NUMBER_LAYER_IDS,
   STREET_LABEL_LAYER_IDS,
@@ -420,96 +421,38 @@ export function TransportMap({
       if (img) map.addImage('tram-stop-pin', img, { pixelRatio: 2 });
     }
 
-    if (!map.hasImage('metro-stop-pin')) {
-      const size = 58;
-      const canvas = document.createElement('canvas');
-      canvas.width = size;
-      canvas.height = size;
-      const ctx = canvas.getContext('2d');
-      if (ctx) {
-        // Scale 100x100 official Minsk Metro emblem geometry into 50x50 inner area with 4px shadow margin
-        const pad = 4;
-        const sc = (size - pad * 2) / 100;
-        const sx = (v: number) => pad + v * sc;
-        const sy = (v: number) => pad + v * sc;
-
-        // Ground shadow + white circular disc
+    // Redesigned trackBus-styled Metro station pins (rounded architectural square matching stop family,
+    // colored by each Minsk Metro line: blue Moskovskaya, solid red Avtozavodskaya, green Zelenoluzhskaya)
+    const registerMetroPin = (id: string, fillColor: string) => {
+      if (map.hasImage(id)) return;
+      const img = makeSquareBadge(54, fillColor, (ctx, c) => {
         ctx.save();
-        ctx.shadowColor = 'rgba(10, 14, 22, 0.4)';
-        ctx.shadowBlur = 4.5;
-        ctx.shadowOffsetY = 1.5;
-        ctx.beginPath();
-        ctx.arc(sx(50), sy(50), 49 * sc, 0, Math.PI * 2);
-        ctx.fillStyle = '#FFFFFF';
+        // Subtle glossy top sheen matching trackBus pill aesthetic
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+        drawRoundRect(ctx, 8, 8, 38, 18, 5.5);
         ctx.fill();
+
+        // Crisp, bold, modern rounded geometric "М"
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.lineWidth = 4.2;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        ctx.moveTo(c - 9.2, c + 8.6);
+        ctx.lineTo(c - 9.2, c - 7.8);
+        ctx.lineTo(c, c + 0.8);
+        ctx.lineTo(c + 9.2, c - 7.8);
+        ctx.lineTo(c + 9.2, c + 8.6);
+        ctx.stroke();
         ctx.restore();
+      });
+      if (img) map.addImage(id, img, { pixelRatio: 2 });
+    };
 
-        // Outer concentric red ring
-        ctx.strokeStyle = '#E31E24';
-        ctx.lineWidth = 3.0 * sc;
-        ctx.beginPath();
-        ctx.arc(sx(50), sy(50), 47.0 * sc, 0, Math.PI * 2);
-        ctx.stroke();
-
-        // Inner concentric red ring
-        ctx.lineWidth = 2.2 * sc;
-        ctx.beginPath();
-        ctx.arc(sx(50), sy(50), 42.0 * sc, 0, Math.PI * 2);
-        ctx.stroke();
-
-        // Outer red geometric M frame
-        ctx.fillStyle = '#E31E24';
-        ctx.beginPath();
-        ctx.moveTo(sx(9.5), sy(32.5));
-        ctx.lineTo(sx(39.8), sy(32.5));
-        ctx.lineTo(sx(50), sy(43.2));
-        ctx.lineTo(sx(60.2), sy(32.5));
-        ctx.lineTo(sx(90.5), sy(32.5));
-        ctx.lineTo(sx(90.5), sy(67.5));
-        ctx.lineTo(sx(61.5), sy(67.5));
-        ctx.lineTo(sx(50), sy(79.4));
-        ctx.lineTo(sx(38.5), sy(67.5));
-        ctx.lineTo(sx(9.5), sy(67.5));
-        ctx.closePath();
-        ctx.fill();
-
-        // White inner cutout contour
-        ctx.fillStyle = '#FFFFFF';
-        ctx.beginPath();
-        ctx.moveTo(sx(12.5), sy(35.5));
-        ctx.lineTo(sx(38.5), sy(35.5));
-        ctx.lineTo(sx(50), sy(47.4));
-        ctx.lineTo(sx(61.5), sy(35.5));
-        ctx.lineTo(sx(87.5), sy(35.5));
-        ctx.lineTo(sx(87.5), sy(64.5));
-        ctx.lineTo(sx(60.3), sy(64.5));
-        ctx.lineTo(sx(50), sy(75.2));
-        ctx.lineTo(sx(39.7), sy(64.5));
-        ctx.lineTo(sx(12.5), sy(64.5));
-        ctx.closePath();
-        ctx.fill();
-
-        // Solid inner red M core with authentic bottom chevron notches
-        ctx.fillStyle = '#E31E24';
-        ctx.beginPath();
-        ctx.moveTo(sx(15.5), sy(38.4));
-        ctx.lineTo(sx(37.2), sy(38.4));
-        ctx.lineTo(sx(50), sy(51.6));
-        ctx.lineTo(sx(62.8), sy(38.4));
-        ctx.lineTo(sx(84.5), sy(38.4));
-        ctx.lineTo(sx(84.5), sy(61.6));
-        ctx.lineTo(sx(61.2), sy(61.6));
-        ctx.lineTo(sx(61.2), sy(58.8));
-        ctx.lineTo(sx(50), sy(70.5));
-        ctx.lineTo(sx(38.8), sy(58.8));
-        ctx.lineTo(sx(38.8), sy(61.6));
-        ctx.lineTo(sx(15.5), sy(61.6));
-        ctx.closePath();
-        ctx.fill();
-
-        map.addImage('metro-stop-pin', ctx.getImageData(0, 0, size, size), { pixelRatio: 2 });
-      }
-    }
+    registerMetroPin('metro-pin-moskovskaya', '#167ABC');
+    registerMetroPin('metro-pin-avtozavodskaya', '#CC1E24');
+    registerMetroPin('metro-pin-zelenoluzhskaya', '#168E44');
+    registerMetroPin('metro-pin-default', '#1D5FD6');
 
     if (!map.hasImage('fav-stop-pin')) {
       const img = makeSquareBadge(54, '#D97706', (ctx, c) => {
@@ -743,8 +686,14 @@ export function TransportMap({
                 ? [
                     'match',
                     ['get', 'category'],
-                    'metro',
-                    '#FCA5A5',
+                    'metro-moskovskaya',
+                    '#60A5FA',
+                    'metro-avtozavodskaya',
+                    '#F04438',
+                    'metro-zelenoluzhskaya',
+                    '#4ADE80',
+                    'metro-default',
+                    '#60A5FA',
                     'tram',
                     '#67E8F9',
                     '#FFFFFF',
@@ -752,8 +701,14 @@ export function TransportMap({
                 : [
                     'match',
                     ['get', 'category'],
-                    'metro',
+                    'metro-moskovskaya',
+                    '#1366A3',
+                    'metro-avtozavodskaya',
                     '#B91C1C',
+                    'metro-zelenoluzhskaya',
+                    '#15803D',
+                    'metro-default',
+                    '#1D5FD6',
                     'tram',
                     '#0E7490',
                     '#0C4A2C',
@@ -901,10 +856,19 @@ export function TransportMap({
           .filter((st) => !favIds.has(String(st.StopId)) && !overlapsSelectedStop(st))
           .map((st) => {
             const isMetro = st.StopType === 2;
+            const metroLine = isMetro ? resolveMetroStationLine(st.StopName) : null;
             const isTram = !isMetro && tramIds.has(String(st.StopId));
-            const category = isMetro ? 'metro' : isTram ? 'tram' : 'ground';
+            const category = isMetro
+              ? metroLine
+                ? `metro-${metroLine.lineId}`
+                : 'metro-default'
+              : isTram
+              ? 'tram'
+              : 'ground';
             const icon = isMetro
-              ? 'metro-stop-pin'
+              ? metroLine
+                ? `metro-pin-${metroLine.lineId}`
+                : 'metro-pin-default'
               : isTram
               ? 'tram-stop-pin'
               : 'ground-stop-pin';
@@ -2462,6 +2426,7 @@ export function TransportMap({
             tabIndex={showCompass ? 0 : -1}
             onClick={(e) => {
               if (e.detail > 0) e.currentTarget.blur();
+              triggerHaptic('selection');
               mapRef.current?.easeTo({
                 bearing: 0,
                 duration: 500,
@@ -2483,6 +2448,7 @@ export function TransportMap({
             className="map-ctrl-btn"
             onClick={(e) => {
               if (e.detail > 0) e.currentTarget.blur();
+              triggerHaptic('selection');
               mapRef.current?.zoomIn({ duration: 380, easing: easeOutQuart });
             }}
             aria-label="Приблизить"
@@ -2494,6 +2460,7 @@ export function TransportMap({
             className="map-ctrl-btn"
             onClick={(e) => {
               if (e.detail > 0) e.currentTarget.blur();
+              triggerHaptic('selection');
               mapRef.current?.zoomOut({ duration: 380, easing: easeOutQuart });
             }}
             aria-label="Отдалить"
@@ -2507,6 +2474,7 @@ export function TransportMap({
           className="map-ctrl-btn map-ctrl-locate"
           onClick={(e) => {
             if (e.detail > 0) e.currentTarget.blur();
+            triggerHaptic('light');
             handleLocateMe();
           }}
           title="Моё местоположение"

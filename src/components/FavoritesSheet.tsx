@@ -48,7 +48,8 @@ export function FavoritesSheet({
   const isEmpty = favoriteStops.length === 0 && favoriteRoutes.length === 0;
   const { sheetRef, isCollapsed, sheetStyle, dragBind } = useSheetDragClose(
     onClose,
-    expandSignal
+    expandSignal,
+    closing
   );
 
   return (
@@ -100,10 +101,14 @@ export function FavoritesSheet({
               <span>Остановки ({favoriteStops.length})</span>
             </div>
 
-            {favoriteStops.map((st) => {
+            {favoriteStops.map((st, idx) => {
               const cleanAddr = formatStopAddress(st.address);
               return (
-                <div key={st.stopId} className="fav-card">
+                <div
+                  key={st.stopId}
+                  className="fav-card list-item-enter"
+                  style={{ '--stagger-i': Math.min(idx, 8) } as CSSProperties}
+                >
                   <button
                     type="button"
                     className="fav-card-main"
@@ -153,7 +158,7 @@ export function FavoritesSheet({
               <span>Маршруты ({favoriteRoutes.length})</span>
             </div>
 
-            {favoriteRoutes.map((r) => {
+            {favoriteRoutes.map((r, idx) => {
               const metroLine =
                 r.type === 4
                   ? resolveMinskMetroLine({
@@ -173,7 +178,11 @@ export function FavoritesSheet({
               const finishName = r.finishStopName || metroLine?.finishStopName || '';
 
               return (
-                <div key={r.key} className="fav-card">
+                <div
+                  key={r.key}
+                  className="fav-card list-item-enter"
+                  style={{ '--stagger-i': Math.min(idx, 8) } as CSSProperties}
+                >
                   <button
                     type="button"
                     className="fav-card-main"

@@ -84,7 +84,8 @@ export function SettingsSheet({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const { sheetRef, isCollapsed, sheetStyle, dragBind } = useSheetDragClose(
     onClose,
-    expandSignal
+    expandSignal,
+    closing
   );
 
   const toggleType = (type: TransportType) => {

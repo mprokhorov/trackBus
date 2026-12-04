@@ -61,6 +61,7 @@ export function SearchSheet({
 }: SearchSheetProps) {
   const [query, setQuery] = useState('');
   const [typeFilter, setTypeFilter] = useState<TransportType>(0);
+  const [filterDir, setFilterDir] = useState<'left' | 'right'>('right');
   const [catalog, setCatalog] = useState<CatalogRouteEntry[]>([]);
   const [loadingCatalog, setLoadingCatalog] = useState(false);
 
@@ -71,8 +72,19 @@ export function SearchSheet({
   const inputRef = useRef<HTMLInputElement | null>(null);
   const { sheetRef, isCollapsed, expand, sheetStyle, dragBind } = useSheetDragClose(
     onClose,
-    expandSignal
+    expandSignal,
+    closing
   );
+
+  const handleSelectTypeFilter = (next: TransportType) => {
+    if (next === typeFilter) return;
+    setFilterDir(
+      ALL_TRANSPORT_TYPES.indexOf(next) > ALL_TRANSPORT_TYPES.indexOf(typeFilter)
+        ? 'right'
+        : 'left'
+    );
+    setTypeFilter(next);
+  };
   const settlements = useMemo(
     () => getSelectedSettlements(settings.selectedSettlementIds),
     [settings.selectedSettlementIds]
@@ -95,7 +107,10 @@ export function SearchSheet({
   );
 
   useEffect(() => {
-    inputRef.current?.focus();
+    const raf = requestAnimationFrame(() => {
+      inputRef.current?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(raf);
   }, []);
 
   // Load or fetch route catalog for selected settlements automatically in background
@@ -289,7 +304,7 @@ export function SearchSheet({
                     }
                   : undefined
               }
-              onClick={() => setTypeFilter(t)}
+              onClick={() => handleSelectTypeFilter(t)}
             >
               {m.pluralLabel}
             </button>
@@ -300,13 +315,20 @@ export function SearchSheet({
       <AnimatedSheetBody minHeight={240} resetScrollKey={typeFilter}>
         {/* Minsk Metro Lines (3 named lines with official colors) */}
         {typeFilter === 4 && (
-          <div className="search-section">
+          <div
+            key="search-cat-metro"
+            className={`search-section tab-pane tab-pane-${filterDir}`}
+          >
             <div className="section-label">Линии метро</div>
             {matchingMetroLines.length === 0 && (
               <div className="empty-inline">Линии метро по запросу не найдены</div>
             )}
-            {matchingMetroLines.map((line) => (
-              <div key={line.lineId} className="search-route-card">
+            {matchingMetroLines.map((line, idx) => (
+              <div
+                key={line.lineId}
+                className="search-route-card list-item-enter"
+                style={{ '--stagger-i': Math.min(idx, 8) } as CSSProperties}
+              >
                 <div className="search-route-head">
                   <span
                     className="route-pill is-metro-pill"
@@ -360,7 +382,10 @@ export function SearchSheet({
 
         {/* Matching Surface Routes */}
         {typeFilter !== 4 && (
-          <div className="search-section">
+          <div
+            key={`search-cat-${typeFilter}`}
+            className={`search-section tab-pane tab-pane-${filterDir}`}
+          >
             <div className="section-label">
               {TRANSPORT_META[typeFilter].pluralLabel}{' '}
               {loadingCatalog ? '' : `(${matchingSurfaceRoutes.length})`}
@@ -385,13 +410,17 @@ export function SearchSheet({
               <div className="empty-inline">Маршруты по запросу не найдены</div>
             )}
 
-            {matchingSurfaceRoutes.map((r) => {
+            {matchingSurfaceRoutes.map((r, idx) => {
               const pill = getRoutePillStyle(r.type, settings.vehicleIconMode);
               const isFavA = favRouteKeys.has(makeFavoriteRouteKey(r.routeId, 'A'));
               const isFavB = favRouteKeys.has(makeFavoriteRouteKey(r.routeId, 'B'));
 
               return (
-                <div key={r.routeId} className="search-route-card">
+                <div
+                  key={r.routeId}
+                  className="search-route-card list-item-enter"
+                  style={{ '--stagger-i': Math.min(idx, 8) } as CSSProperties}
+                >
                   <div className="search-route-head">
                     <span
                       className="route-pill"
@@ -491,14 +520,15 @@ export function SearchSheet({
                 В выбранных населённых пунктах остановок не найдено
               </div>
             )}
-            {stops.map((st) => {
+            {stops.map((st, idx) => {
               const cleanAddr = formatStopAddress(st.Address);
               const isMetro = st.StopType === 2;
               return (
                 <button
                   key={st.StopId}
                   type="button"
-                  className="search-stop-row"
+                  className="search-stop-row list-item-enter"
+                  style={{ '--stagger-i': Math.min(idx, 8) } as CSSProperties}
                   onClick={() => onSelectStop(st)}
                 >
                   <span className={`stop-dot-badge ${isMetro ? 'is-metro' : ''}`}>
@@ -526,11 +556,12 @@ export function SearchSheet({
         {addresses.length > 0 && (
           <div className="search-section">
             <div className="section-label">Адреса и места</div>
-            {addresses.map((addr) => (
+            {addresses.map((addr, idx) => (
               <button
                 key={addr.id}
                 type="button"
-                className="search-stop-row"
+                className="search-stop-row list-item-enter"
+                style={{ '--stagger-i': Math.min(idx, 8) } as CSSProperties}
                 onClick={() => onSelectPlace(addr)}
               >
                 <span className="stop-dot-badge is-place">

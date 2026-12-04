@@ -82,7 +82,7 @@ export default function App() {
       if (clearHighlight) setHighlightedVehicleId(null);
       setOverlay({ kind: 'none' });
       setIsClosing(false);
-    }, 185);
+    }, 260);
   }, []);
 
   useEffect(() => {
@@ -119,13 +119,27 @@ export default function App() {
         : 'light'
       : settings.themeMode;
 
-  // Apply resolved theme to document root & browser chrome meta tag
+  const prevThemeRef = useRef<ResolvedTheme | null>(null);
+
+  // Apply resolved theme to document root & browser chrome meta tag with smooth UI cross-fade
   useEffect(() => {
-    document.documentElement.dataset.theme = resolvedTheme;
+    const root = document.documentElement;
+    let themeTimer: number | null = null;
+    if (prevThemeRef.current !== null && prevThemeRef.current !== resolvedTheme) {
+      root.classList.add('is-theme-switching');
+      themeTimer = window.setTimeout(() => {
+        root.classList.remove('is-theme-switching');
+      }, 380);
+    }
+    prevThemeRef.current = resolvedTheme;
+    root.dataset.theme = resolvedTheme;
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) {
       meta.setAttribute('content', resolvedTheme === 'dark' ? '#141416' : '#F6F7F8');
     }
+    return () => {
+      if (themeTimer !== null) window.clearTimeout(themeTimer);
+    };
   }, [resolvedTheme]);
 
   const focusPoint = useCallback(

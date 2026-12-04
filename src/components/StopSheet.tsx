@@ -169,7 +169,8 @@ export function StopSheet({
 
   const { sheetRef, isCollapsed, sheetStyle, dragBind } = useSheetDragClose(
     onClose,
-    expandSignal
+    expandSignal,
+    closing
   );
 
   const switchTab = (next: StopTab) => {
@@ -581,7 +582,7 @@ export function StopSheet({
               </div>
             )}
 
-            {scoreboard.map((item) => {
+            {scoreboard.map((item, idx) => {
               const metroLine =
                 item.Type === 4
                   ? resolveMinskMetroLine({
@@ -637,8 +638,13 @@ export function StopSheet({
                 return (
                   <div
                     key={`${item.RouteId}-${item.EndStop}`}
-                    className="metro-direction-card"
-                    style={{ '--metro-color': metroLine.color } as CSSProperties}
+                    className="metro-direction-card list-item-enter"
+                    style={
+                      {
+                        '--metro-color': metroLine.color,
+                        '--stagger-i': Math.min(idx, 8),
+                      } as CSSProperties
+                    }
                   >
                     <button
                       type="button"
@@ -714,7 +720,8 @@ export function StopSheet({
                 <button
                   key={`${item.RouteId}-${item.EndStop}`}
                   type="button"
-                  className="scoreboard-row"
+                  className="scoreboard-row list-item-enter"
+                  style={{ '--stagger-i': Math.min(idx, 8) } as CSSProperties}
                   onClick={() =>
                     handleOpenRouteWithResolvedDir(
                       item.RouteId,
@@ -795,7 +802,7 @@ export function StopSheet({
             {!loadingRoutes && routes.length === 0 && (
               <div className="empty-box">Маршруты для этой остановки не найдены</div>
             )}
-            {routes.map((r) => {
+            {routes.map((r, idx) => {
               const metroLine =
                 r.Type === 4
                   ? resolveMinskMetroLine({
@@ -822,8 +829,13 @@ export function StopSheet({
                 return (
                   <div
                     key={`${r.RouteId}-${r.FinishStopName}`}
-                    className="metro-direction-card"
-                    style={{ '--metro-color': metroLine.color } as CSSProperties}
+                    className="metro-direction-card list-item-enter"
+                    style={
+                      {
+                        '--metro-color': metroLine.color,
+                        '--stagger-i': Math.min(idx, 8),
+                      } as CSSProperties
+                    }
                   >
                     <div className="metro-direction-head-row">
                       <button
@@ -875,7 +887,11 @@ export function StopSheet({
               }
 
               return (
-                <div key={`${r.RouteId}-${r.FinishStopName}`} className="route-row-card">
+                <div
+                  key={`${r.RouteId}-${r.FinishStopName}`}
+                  className="route-row-card list-item-enter"
+                  style={{ '--stagger-i': Math.min(idx, 8) } as CSSProperties}
+                >
                   <button
                     type="button"
                     className="route-row-main"

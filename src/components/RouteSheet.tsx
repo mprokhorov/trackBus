@@ -74,7 +74,8 @@ export function RouteSheet({
 
   const { sheetRef, isCollapsed, sheetStyle, dragBind } = useSheetDragClose(
     onClose,
-    expandSignal
+    expandSignal,
+    closing
   );
 
   // Refresh per-stop ETAs & active vehicle telemetry smoothly every second (surface routes)
@@ -463,7 +464,11 @@ export function RouteSheet({
               const cleanAddr = formatStopAddress(st.Address);
               const eta = stopEtas.get(idx);
               return (
-                <li key={`${st.StopId}-${idx}`} className="timeline-item">
+                <li
+                  key={`${st.StopId}-${idx}`}
+                  className="timeline-item list-item-enter"
+                  style={{ '--stagger-i': Math.min(idx, 10) } as CSSProperties}
+                >
                   <button
                     type="button"
                     className="timeline-btn"

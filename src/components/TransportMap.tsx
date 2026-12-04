@@ -145,6 +145,9 @@ function computeMarkerScales(zoom: number): {
   return { bodyScale, badgeBoost };
 }
 
+// Smooth iOS-like camera deceleration curve for buttons, compass reset, and focus animations
+const easeOutQuart = (t: number): number => 1 - Math.pow(1 - t, 4);
+
 export function TransportMap({
   settings,
   resolvedTheme,
@@ -159,6 +162,7 @@ export function TransportMap({
 }: TransportMapProps) {
   const stageRef = useRef<HTMLDivElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const compassIconRef = useRef<HTMLSpanElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const styleReadyRef = useRef(false);
   const lastStyleKeyRef = useRef('');
@@ -166,7 +170,8 @@ export function TransportMap({
   const initialGeoDoneRef = useRef(false);
 
   const [mapReady, setMapReady] = useState(false);
-  const [bearing, setBearing] = useState<number>(0);
+  const [showCompass, setShowCompass] = useState(false);
+  const showCompassRef = useRef(false);
   const [apiError, setApiError] = useState<string | null>(null);
   const [mapInitError, setMapInitError] = useState<string | null>(null);
   const [outOfRegion, setOutOfRegion] = useState(false);
@@ -1444,17 +1449,18 @@ export function TransportMap({
       const syncZoomScale = (forcePaint = false) => {
         const el = stageRef.current;
         if (!el || !map) return;
+        const canvasHost = map.getCanvasContainer();
         const z = map.getZoom();
         const { bodyScale, badgeBoost } = computeMarkerScales(z);
         const bodyStr = bodyScale.toFixed(3);
         const boostStr = badgeBoost.toFixed(3);
         if (bodyStr !== lastBodyStr) {
           lastBodyStr = bodyStr;
-          el.style.setProperty('--vm-scale', bodyStr);
+          canvasHost.style.setProperty('--vm-scale', bodyStr);
         }
         if (boostStr !== lastBoostStr) {
           lastBoostStr = boostStr;
-          el.style.setProperty('--vm-badge-boost', boostStr);
+          canvasHost.style.setProperty('--vm-badge-boost', boostStr);
         }
 
         const showFavRoutes = z >= FAV_ROUTES_ZOOM;
@@ -1636,10 +1642,21 @@ export function TransportMap({
         map.getCanvas().style.cursor = hit ? 'pointer' : '';
       });
 
+      const syncCompass = (brg: number) => {
+        if (compassIconRef.current) {
+          compassIconRef.current.style.transform = `rotate(${(-brg).toFixed(2)}deg)`;
+        }
+        const shouldShow = Math.abs(brg) > 1.5;
+        if (shouldShow !== showCompassRef.current) {
+          showCompassRef.current = shouldShow;
+          setShowCompass(shouldShow);
+        }
+      };
+
       map.on('moveend', () => {
         if (!map) return;
         const brg = map.getBearing();
-        setBearing(brg);
+        syncCompass(brg);
         syncMarkerRotations(brg);
         syncGeoJsonSources();
 
@@ -1653,7 +1670,7 @@ export function TransportMap({
       map.on('rotate', () => {
         if (!map) return;
         const brg = map.getBearing();
-        setBearing(brg);
+        syncCompass(brg);
         syncMarkerRotations(brg);
       });
 
@@ -1894,7 +1911,8 @@ export function TransportMap({
             left: window.innerWidth < 640 ? 48 : 440,
           },
           maxZoom: 15.2,
-          duration: 650,
+          duration: 720,
+          easing: easeOutQuart,
         });
       };
 
@@ -1916,14 +1934,18 @@ export function TransportMap({
       map.flyTo({
         center: [cameraCommand.lng, cameraCommand.lat],
         zoom: cameraCommand.exactZoom,
-        duration: 600,
+        duration: 720,
+        curve: 1.32,
+        easing: easeOutQuart,
         essential: true,
       });
     } else if (cameraCommand.minZoom !== undefined) {
       map.flyTo({
         center: [cameraCommand.lng, cameraCommand.lat],
         zoom: Math.max(currentZoom, cameraCommand.minZoom),
-        duration: 550,
+        duration: 660,
+        curve: 1.28,
+        easing: easeOutQuart,
         essential: true,
       });
     } else {
@@ -1937,7 +1959,8 @@ export function TransportMap({
           bottom: window.innerWidth < 640 ? 210 : 0,
           left: 0,
         },
-        duration: 400,
+        duration: 520,
+        easing: easeOutQuart,
         essential: true,
       });
     }
@@ -1971,14 +1994,22 @@ export function TransportMap({
         saveLastGeo(coords);
         setUserLocation(coords);
         const curZ = mapRef.current?.getZoom() ?? 15.4;
-        mapRef.current?.flyTo({ center: coords, zoom: Math.max(curZ, 15.4), duration: 700 });
+        mapRef.current?.flyTo({
+          center: coords,
+          zoom: Math.max(curZ, 15.4),
+          duration: 780,
+          curve: 1.32,
+          easing: easeOutQuart,
+        });
       },
       () => {
         const primary = getSelectedSettlements(settings.selectedSettlementIds)[0];
         mapRef.current?.flyTo({
           center: primary.center,
           zoom: primary.defaultZoom,
-          duration: 650,
+          duration: 740,
+          curve: 1.32,
+          easing: easeOutQuart,
         });
       },
       { enableHighAccuracy: true, timeout: 8000 }
@@ -1990,7 +2021,9 @@ export function TransportMap({
     mapRef.current?.flyTo({
       center: primary.center,
       zoom: primary.defaultZoom,
-      duration: 650,
+      duration: 740,
+      curve: 1.32,
+      easing: easeOutQuart,
     });
   };
 
@@ -2040,26 +2073,37 @@ export function TransportMap({
 
       {/* Bottom-right liquid-glass map controls (compass, zoom, locate) */}
       <div className="map-controls">
-        {Math.abs(bearing) > 2 && (
+        <div
+          className={`compass-slot ${showCompass ? 'is-visible' : ''}`}
+          aria-hidden={!showCompass}
+        >
           <button
             type="button"
-            className="map-ctrl-btn ctrl-fade-in"
-            onClick={() => mapRef.current?.easeTo({ bearing: 0, duration: 350 })}
+            className="map-ctrl-btn"
+            tabIndex={showCompass ? 0 : -1}
+            onClick={() =>
+              mapRef.current?.easeTo({
+                bearing: 0,
+                duration: 500,
+                easing: easeOutQuart,
+              })
+            }
             title="На север"
             aria-label="Выровнять карту на север"
           >
-            <IconCompass
-              size={19}
-              style={{ transform: `rotate(${-bearing}deg)` }}
-            />
+            <span ref={compassIconRef} className="compass-rot-wrap">
+              <IconCompass size={19} />
+            </span>
           </button>
-        )}
+        </div>
 
         <div className="map-zoom-group">
           <button
             type="button"
             className="map-ctrl-btn"
-            onClick={() => mapRef.current?.zoomIn({ duration: 250 })}
+            onClick={() =>
+              mapRef.current?.zoomIn({ duration: 380, easing: easeOutQuart })
+            }
             aria-label="Приблизить"
           >
             <IconPlus size={19} />
@@ -2067,7 +2111,9 @@ export function TransportMap({
           <button
             type="button"
             className="map-ctrl-btn"
-            onClick={() => mapRef.current?.zoomOut({ duration: 250 })}
+            onClick={() =>
+              mapRef.current?.zoomOut({ duration: 380, easing: easeOutQuart })
+            }
             aria-label="Отдалить"
           >
             <IconMinus size={19} />

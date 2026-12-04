@@ -164,6 +164,9 @@ export interface AppSettings {
   satelliteProvider: SatelliteProvider;
   showStreetNames: boolean;
   showHouseNumbers: boolean;
+  showLowFloorBadge: boolean;
+  showPaymentBadge: boolean;
+  showGpsAgeBadge: boolean;
   selectedSettlementIds: string[];
   lod: LodThresholds;
 }
@@ -249,6 +252,39 @@ export const TRANSPORT_META: Record<
 };
 
 export const ALL_TRANSPORT_TYPES: TransportType[] = [0, 1, 2, 3, 4];
+
+/**
+ * Safely coerces upstream transport Type values (Protobuf3 JSON omits default enum 0 for buses).
+ */
+export function normalizeTransportType(raw: unknown): TransportType {
+  if (raw === 1 || raw === '1') return 1;
+  if (raw === 2 || raw === '2') return 2;
+  if (raw === 3 || raw === '3') return 3;
+  if (raw === 4 || raw === '4') return 4;
+  return 0;
+}
+
+/**
+ * Formats ETA minutes into concise Russian durations:
+ * <1 мин -> N мин -> H ч [M мин] -> D д [H ч].
+ */
+export function formatEtaMinutes(minutes: number, isArriving = false): string {
+  if (isArriving || !Number.isFinite(minutes) || minutes <= 0) {
+    return '<1 мин';
+  }
+  const total = Math.round(minutes);
+  if (total < 60) {
+    return `${total} мин`;
+  }
+  if (total < 1440) {
+    const h = Math.floor(total / 60);
+    const m = total % 60;
+    return m > 0 ? `${h} ч ${m} мин` : `${h} ч`;
+  }
+  const d = Math.floor(total / 1440);
+  const remH = Math.floor((total % 1440) / 60);
+  return remH > 0 ? `${d} д ${remH} ч` : `${d} д`;
+}
 
 export function makeFavoriteRouteKey(routeId: string, direction: RouteDirection): string {
   return `${routeId}_${direction}`;

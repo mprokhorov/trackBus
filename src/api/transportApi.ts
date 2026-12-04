@@ -2,6 +2,7 @@ import type {
   ApiRouteStops,
   ApiRouteSummary,
   ApiRouteTrack,
+  ApiScheduleItem,
   ApiScheduleResponse,
   ApiScoreboardItem,
   ApiStop,
@@ -15,6 +16,7 @@ import type {
   Settlement,
   TransportType,
 } from '../types/transport';
+import { normalizeTransportType } from '../types/transport';
 import { getCombinedSearchCircle, isPointInSettlements } from '../data/settlements';
 
 const DIRECT_API_BASE = 'https://transport-by.app/api';
@@ -135,6 +137,18 @@ async function postNdjson<T>(
   return parseNdjson<T>(txt);
 }
 
+function normalizeVehicle(v: ApiVehicle): ApiVehicle {
+  return { ...v, Type: normalizeTransportType(v?.Type) };
+}
+
+function normalizeRouteSummary(r: ApiRouteSummary): ApiRouteSummary {
+  return { ...r, Type: normalizeTransportType(r?.Type) };
+}
+
+function normalizeScoreboardItem(it: ApiScoreboardItem): ApiScoreboardItem {
+  return { ...it, Type: normalizeTransportType(it?.Type) };
+}
+
 /**
  * Live vehicles on a specific route (returns both directions).
  */
@@ -148,7 +162,7 @@ export async function getRouteVehicles(
     { RouteId: Number.isFinite(numId) ? numId : routeId },
     signal
   );
-  return Array.isArray(data?.Vehicles) ? data.Vehicles : [];
+  return Array.isArray(data?.Vehicles) ? data.Vehicles.map(normalizeVehicle) : [];
 }
 
 /**
@@ -159,11 +173,12 @@ export async function getRectangleVehicles(
   se: GeoPoint,
   signal?: AbortSignal
 ): Promise<ApiVehicle[]> {
-  return postNdjson<ApiVehicle>(
+  const list = await postNdjson<ApiVehicle>(
     'GetRectangleVehicles',
     { Point1: nw, Point2: se },
     signal
   );
+  return list.map(normalizeVehicle);
 }
 
 /**
@@ -178,7 +193,7 @@ export async function getVehiclePosition(
     { id: Number(vehicleId) },
     signal
   );
-  return items[0] ?? null;
+  return items[0] ? normalizeVehicle(items[0]) : null;
 }
 
 /**
@@ -260,11 +275,12 @@ export async function getStopRoutes(
   const cached = stopRoutesCache.get(cacheKey);
   if (cached) return cached;
 
-  const list = await postNdjson<ApiRouteSummary>(
+  const rawList = await postNdjson<ApiRouteSummary>(
     'GetStopRouts',
     { StopId: String(stopId), Types: types },
     signal
   );
+  const list = rawList.map(normalizeRouteSummary);
   stopRoutesCache.set(cacheKey, list);
   return list;
 }
@@ -277,11 +293,12 @@ export async function getScoreboard(
   types: TransportType[] = [0, 1, 2, 3, 4],
   signal?: AbortSignal
 ): Promise<ApiScoreboardItem[]> {
-  const items = await postNdjson<ApiScoreboardItem>(
+  const rawItems = await postNdjson<ApiScoreboardItem>(
     'GetScoreboard',
     { StopId: String(stopId), Types: types },
     signal
   );
+  const items = rawItems.map(normalizeScoreboardItem);
   scoreboardRecentCache.set(makeStopKey(String(stopId), types), {
     items,
     fetchedAt: Date.now(),
@@ -353,7 +370,7 @@ export async function getRouteStops(
     signal
   );
   const normalized: ApiRouteStops = {
-    Route: data.Route,
+    Route: data?.Route ? normalizeRouteSummary(data.Route) : data.Route,
     StopsA: Array.isArray(data?.StopsA) ? data.StopsA : [],
     StopsB: Array.isArray(data?.StopsB) ? data.StopsB : [],
   };
@@ -377,11 +394,12 @@ export async function getRectangleRoutes(
   se: GeoPoint,
   signal?: AbortSignal
 ): Promise<ApiRouteSummary[]> {
-  return postNdjson<ApiRouteSummary>(
+  const list = await postNdjson<ApiRouteSummary>(
     'GetRectangleRoutes',
     { Point1: nw, Point2: se },
     signal
   );
+  return list.map(normalizeRouteSummary);
 }
 
 /**
@@ -684,4 +702,198 @@ export function resolveDirectionFromRouteStops(
     if (inB && !inA) return 'B';
   }
   return hint?.upstreamDirection ? 'B' : 'A';
+}
+
+export interface TripStopArrival {
+  stop: ApiStop;
+  time: string | null;
+  minutesTotal: number | null;
+  isCurrentStop: boolean;
+}
+
+function padTwo(v: string | number): string {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return String(v).padStart(2, '0');
+  return String(Math.floor(n)).padStart(2, '0');
+}
+
+function scheduleItemMinutes(item: ApiScheduleItem): number {
+  return (Number(item.Hour) || 0) * 60 + (Number(item.Minutes) || 0);
+}
+
+function scheduleItemTimeLabel(item: ApiScheduleItem): string {
+  return `${padTwo(item.Hour)}:${padTwo(item.Minutes)}`;
+}
+
+function circularMinuteDelta(fromMin: number, toMin: number): number {
+  let d = toMin - fromMin;
+  if (d < -720) d += 1440;
+  if (d > 720) d -= 1440;
+  return d;
+}
+
+/**
+ * Resolves the full list of stops and exact arrival times for a specific scheduled trip
+ * clicked inside a stop's timetable. Uses cached GetRouteStops + parallel cached GetSchedule
+ * calls, matching exact TripId first and falling back to monotonic time progression.
+ */
+export async function getTripStopSchedule(params: {
+  routeId: string;
+  currentStopId: string;
+  clickedItem: ApiScheduleItem;
+  finishStopName?: string;
+  matchesDay: (daysStr: string) => boolean;
+  signal?: AbortSignal;
+}): Promise<{
+  direction: RouteDirection;
+  stops: TripStopArrival[];
+}> {
+  const { routeId, currentStopId, clickedItem, finishStopName, matchesDay, signal } = params;
+  const rs = await getRouteStops(routeId, signal);
+  const direction = resolveDirectionFromRouteStops(rs, {
+    stopId: currentStopId,
+    finishStopName,
+    upstreamDirection: clickedItem.IsDirect,
+  });
+
+  let orderedStops = direction === 'A' ? rs.StopsA : rs.StopsB;
+  if (orderedStops.length === 0) {
+    orderedStops = rs.StopsA.length > 0 ? rs.StopsA : rs.StopsB;
+  }
+
+  // Respect shortened / depot trips when StopIdFirst / StopIdLast appear in the route's stop list
+  if (clickedItem.StopIdFirst || clickedItem.StopIdLast) {
+    const firstIdx = clickedItem.StopIdFirst
+      ? orderedStops.findIndex((s) => String(s.StopId) === String(clickedItem.StopIdFirst))
+      : -1;
+    const lastIdx = clickedItem.StopIdLast
+      ? orderedStops.findIndex((s) => String(s.StopId) === String(clickedItem.StopIdLast))
+      : -1;
+    const curIdx = orderedStops.findIndex((s) => String(s.StopId) === String(currentStopId));
+    const sliceStart = firstIdx >= 0 ? firstIdx : 0;
+    const sliceEnd = lastIdx >= 0 ? lastIdx : orderedStops.length - 1;
+    if (
+      sliceStart < sliceEnd &&
+      (curIdx < 0 || (curIdx >= sliceStart && curIdx <= sliceEnd))
+    ) {
+      orderedStops = orderedStops.slice(sliceStart, sliceEnd + 1);
+    }
+  }
+
+  const perStopItems: ApiScheduleItem[][] = Array.from(
+    { length: orderedStops.length },
+    () => []
+  );
+  const CONCURRENCY = 8;
+  let cursor = 0;
+
+  async function worker() {
+    while (cursor < orderedStops.length) {
+      if (signal?.aborted) return;
+      const idx = cursor++;
+      const st = orderedStops[idx];
+      try {
+        const res = await getSchedule(st.StopId, routeId, signal);
+        perStopItems[idx] = Array.isArray(res?.Items) ? res.Items : [];
+      } catch {
+        perStopItems[idx] = [];
+      }
+    }
+  }
+
+  await Promise.all(
+    Array.from({ length: Math.min(CONCURRENCY, orderedStops.length) }, worker)
+  );
+
+  const clickedTripId = clickedItem.TripId ? String(clickedItem.TripId).trim() : '';
+  const hasRealTripId = clickedTripId !== '' && clickedTripId !== '0' && clickedTripId !== '-1';
+  const anchorMinutes = scheduleItemMinutes(clickedItem);
+  const currentIdx = orderedStops.findIndex(
+    (s) => String(s.StopId) === String(currentStopId)
+  );
+
+  const matched: Array<ApiScheduleItem | null> = orderedStops.map((st, idx) => {
+    if (String(st.StopId) === String(currentStopId)) {
+      return clickedItem;
+    }
+    const items = perStopItems[idx];
+    if (!items || items.length === 0) return null;
+
+    const dayItems = items.filter((it) => matchesDay(String(it.Days || '')));
+    const pool = dayItems.length > 0 ? dayItems : items;
+
+    if (hasRealTripId) {
+      const byTrip = pool.filter((it) => String(it.TripId || '').trim() === clickedTripId);
+      if (byTrip.length === 1) return byTrip[0];
+      if (byTrip.length > 1) {
+        return byTrip.reduce((best, cand) =>
+          Math.abs(circularMinuteDelta(anchorMinutes, scheduleItemMinutes(cand))) <
+          Math.abs(circularMinuteDelta(anchorMinutes, scheduleItemMinutes(best)))
+            ? cand
+            : best
+        );
+      }
+    }
+    return null;
+  });
+
+  // Fill any unmatched stops via monotonic arrival-time progression from the clicked anchor stop
+  if (currentIdx >= 0) {
+    let refMin = anchorMinutes;
+    for (let i = currentIdx + 1; i < orderedStops.length; i++) {
+      if (matched[i]) {
+        refMin = scheduleItemMinutes(matched[i]!);
+        continue;
+      }
+      const items = perStopItems[i].filter((it) => matchesDay(String(it.Days || '')));
+      let best: ApiScheduleItem | null = null;
+      let bestDelta = Infinity;
+      for (const cand of items) {
+        const d = circularMinuteDelta(refMin, scheduleItemMinutes(cand));
+        if (d >= 0 && d <= 20 && d < bestDelta) {
+          bestDelta = d;
+          best = cand;
+        }
+      }
+      if (best) {
+        matched[i] = best;
+        refMin = scheduleItemMinutes(best);
+      }
+    }
+
+    refMin = anchorMinutes;
+    for (let i = currentIdx - 1; i >= 0; i--) {
+      if (matched[i]) {
+        refMin = scheduleItemMinutes(matched[i]!);
+        continue;
+      }
+      const items = perStopItems[i].filter((it) => matchesDay(String(it.Days || '')));
+      let best: ApiScheduleItem | null = null;
+      let bestDelta = Infinity;
+      for (const cand of items) {
+        const d = circularMinuteDelta(scheduleItemMinutes(cand), refMin);
+        if (d >= 0 && d <= 20 && d < bestDelta) {
+          bestDelta = d;
+          best = cand;
+        }
+      }
+      if (best) {
+        matched[i] = best;
+        refMin = scheduleItemMinutes(best);
+      }
+    }
+  }
+
+  return {
+    direction,
+    stops: orderedStops.map((stop, idx) => {
+      const m = matched[idx];
+      return {
+        stop,
+        time: m ? scheduleItemTimeLabel(m) : null,
+        minutesTotal: m ? scheduleItemMinutes(m) : null,
+        isCurrentStop: String(stop.StopId) === String(currentStopId),
+      };
+    }),
+  };
 }

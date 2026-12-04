@@ -4,7 +4,7 @@ import type {
   FavoriteRoute,
   FavoriteStop,
 } from '../types/transport';
-import { ALL_TRANSPORT_TYPES } from '../types/transport';
+import { ALL_TRANSPORT_TYPES, normalizeTransportType } from '../types/transport';
 import { DEFAULT_SETTLEMENT_IDS } from '../data/settlements';
 
 const KEYS = {
@@ -30,6 +30,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
   satelliteProvider: 'esri',
   showStreetNames: true,
   showHouseNumbers: true,
+  showLowFloorBadge: false,
+  showPaymentBadge: false,
+  showGpsAgeBadge: false,
   selectedSettlementIds: [...DEFAULT_SETTLEMENT_IDS],
   lod: { ...DEFAULT_LOD },
 };
@@ -63,7 +66,11 @@ export function saveFavoriteStops(stops: FavoriteStop[]): void {
 
 export function loadFavoriteRoutes(): FavoriteRoute[] {
   const list = safeRead<FavoriteRoute[]>(KEYS.FAV_ROUTES, []);
-  return Array.isArray(list) ? list : [];
+  if (!Array.isArray(list)) return [];
+  return list.map((r) => ({
+    ...r,
+    type: normalizeTransportType(r?.type),
+  }));
 }
 
 export function saveFavoriteRoutes(routes: FavoriteRoute[]): void {
@@ -90,11 +97,23 @@ function normalizeSettings(raw: LegacySettings | undefined): AppSettings {
       typeof src.showHouseNumbers === 'boolean'
         ? src.showHouseNumbers
         : legacyLabels ?? DEFAULT_SETTINGS.showHouseNumbers,
+    showLowFloorBadge:
+      typeof src.showLowFloorBadge === 'boolean'
+        ? src.showLowFloorBadge
+        : DEFAULT_SETTINGS.showLowFloorBadge,
+    showPaymentBadge:
+      typeof src.showPaymentBadge === 'boolean'
+        ? src.showPaymentBadge
+        : DEFAULT_SETTINGS.showPaymentBadge,
+    showGpsAgeBadge:
+      typeof src.showGpsAgeBadge === 'boolean'
+        ? src.showGpsAgeBadge
+        : DEFAULT_SETTINGS.showGpsAgeBadge,
     // Always use curated LOD defaults (no user-facing LOD sliders)
     lod: { ...DEFAULT_LOD },
     enabledTypes:
       Array.isArray(src.enabledTypes) && src.enabledTypes.length > 0
-        ? src.enabledTypes
+        ? Array.from(new Set(src.enabledTypes.map((t) => normalizeTransportType(t))))
         : [...ALL_TRANSPORT_TYPES],
     selectedSettlementIds:
       Array.isArray(src.selectedSettlementIds) && src.selectedSettlementIds.length > 0
@@ -150,7 +169,11 @@ export function loadCachedCatalog(settlementIds: string[]): CatalogRouteEntry[] 
   const cached = safeRead<CachedCatalog | null>(KEYS.CATALOG, null);
   if (!cached || cached.settlementKey !== key) return null;
   if (Date.now() - cached.updatedAt > CATALOG_TTL_MS) return null;
-  return Array.isArray(cached.routes) ? cached.routes : null;
+  if (!Array.isArray(cached.routes)) return null;
+  return cached.routes.map((r) => ({
+    ...r,
+    type: normalizeTransportType(r?.type),
+  }));
 }
 
 export function saveCachedCatalog(settlementIds: string[], routes: CatalogRouteEntry[]): void {

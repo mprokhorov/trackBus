@@ -1,5 +1,5 @@
 import type { TransportType, VehicleIconMode } from '../types/transport';
-import { TRANSPORT_META } from '../types/transport';
+import { TRANSPORT_META, normalizeTransportType } from '../types/transport';
 
 /**
  * Top-down detailed SVG figures styled after real Minsk public transport livery
@@ -17,7 +17,7 @@ export function getVehicleFigureSvg(
   scale = 1,
   metroColor = '#167ABC'
 ): string {
-  switch (type) {
+  switch (normalizeTransportType(type)) {
     case 0: {
       // Minsk Yellow MAZ-203 Bus (12.0 m x 2.55 m -> body 48 x 20)
       const w = Math.round(24 * scale);
@@ -167,7 +167,7 @@ export function getVehicleFigureSvg(
  * Bold, legible monochrome vehicle type pictogram centered inside classic map icon.
  */
 export function getVehicleMiniGlyph(type: TransportType): string {
-  switch (type) {
+  switch (normalizeTransportType(type)) {
     case 0:
       // Bus front silhouette
       return `<svg viewBox="0 0 20 20" width="15" height="15" fill="none" aria-hidden="true">
@@ -218,7 +218,7 @@ export function getVehicleMiniGlyph(type: TransportType): string {
  * inner upright vehicle icon perfectly centered at all 360 degrees.
  */
 export function getClassicDropSvg(type: TransportType): string {
-  const color = TRANSPORT_META[type].classicColor;
+  const color = TRANSPORT_META[normalizeTransportType(type)].classicColor;
   return `<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 40 40">
     <!-- North direction pointer -->
     <path d="M20 1.5 L26.5 11.5 L13.5 11.5 Z" fill="${color}" stroke="#FFFFFF" stroke-width="2.2" stroke-linejoin="round"/>
@@ -241,7 +241,8 @@ export function renderVehicleMarkerHtml(params: {
   isFavorite: boolean;
   isSelected: boolean;
 }): string {
-  const { type, number, bearing, mode, isFavorite, isSelected } = params;
+  const { number, bearing, mode, isFavorite, isSelected } = params;
+  const type = normalizeTransportType(params.type);
   const meta = TRANSPORT_META[type];
   const starHtml = isFavorite
     ? `<svg class="vm-star" width="9" height="9" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M10 2L12.4 7L17.8 7.7L13.9 11.5L14.8 16.9L10 14.3L5.2 16.9L6.1 11.5L2.2 7.7L7.6 7L10 2Z"/></svg>`

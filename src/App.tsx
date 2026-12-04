@@ -426,10 +426,10 @@ export default function App() {
             type="button"
             className="dock-search-btn"
             tabIndex={dockHidden ? -1 : 0}
+            aria-label="Поиск"
             onClick={() => openOverlay({ kind: 'search' })}
           >
-            <IconSearch size={15} />
-            <span>Поиск маршрута или остановки</span>
+            <IconSearch size={18} />
           </button>
 
           <button
@@ -473,6 +473,7 @@ export default function App() {
             onToggleFavoriteStop={handleToggleFavoriteStop}
             onToggleFavoriteRoute={handleToggleFavoriteRoute}
             onOpenRoute={handleOpenRoute}
+            onSelectStop={handleSelectStopFromList}
             onClose={() => closeOverlay()}
           />
         )}
@@ -484,6 +485,9 @@ export default function App() {
             activeVehicle={overlay.vehicle}
             liveVehiclesCount={activeRouteVehiclesCount}
             vehicleIconMode={settings.vehicleIconMode}
+            showLowFloorBadge={settings.showLowFloorBadge}
+            showPaymentBadge={settings.showPaymentBadge}
+            showGpsAgeBadge={settings.showGpsAgeBadge}
             favoriteRoutes={favoriteRoutes}
             closing={isClosing}
             expandSignal={sheetExpandSeq}

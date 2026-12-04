@@ -36,6 +36,10 @@ interface AnimatedSheetBodyProps {
    * sheet's settled body height on mount so the sheet frame never bounces during transitions.
    */
   preserveHeight?: boolean;
+  /**
+   * Optional expanded detent flag from useSheetDragClose; triggers smooth re-measure when toggled.
+   */
+  expanded?: boolean;
 }
 
 /**
@@ -50,6 +54,7 @@ export function AnimatedSheetBody({
   resetScrollKey,
   loading = false,
   preserveHeight = false,
+  expanded = false,
 }: AnimatedSheetBodyProps) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const innerRef = useRef<HTMLDivElement | null>(null);
@@ -76,7 +81,7 @@ export function AnimatedSheetBody({
       return null;
     }
 
-    let maxBodyH = Math.round(window.innerHeight * 0.6);
+    let maxBodyH = Math.round(window.innerHeight * 0.46);
 
     if (sheetEl) {
       const sheetStyle = getComputedStyle(sheetEl);
@@ -84,7 +89,7 @@ export function AnimatedSheetBody({
       const sheetMaxH =
         Number.isFinite(parsedMax) && parsedMax > 0
           ? parsedMax
-          : window.innerHeight * 0.64;
+          : window.innerHeight * 0.46;
 
       const padTop = parseFloat(sheetStyle.paddingTop) || 0;
       const padBottom = parseFloat(sheetStyle.paddingBottom) || 0;
@@ -103,7 +108,7 @@ export function AnimatedSheetBody({
       }
 
       maxBodyH = Math.max(
-        120,
+        110,
         Math.floor(sheetMaxH - siblingsH - padTop - padBottom - borderTop - borderBottom)
       );
     }
@@ -184,6 +189,11 @@ export function AnimatedSheetBody({
     }
   }, [loading, scheduleMeasure]);
 
+  // Re-measure when sheet detent switches between compact (46dvh) and expanded (78dvh)
+  useEffect(() => {
+    scheduleMeasure();
+  }, [expanded, scheduleMeasure]);
+
   useEffect(() => {
     const innerEl = innerRef.current;
     if (!innerEl) return;
@@ -236,7 +246,7 @@ function rubberBand(overshoot: number, limit = 44): number {
  * - Zero React re-renders during drag or spring settling (direct GPU transform updates)
  * - Real finger velocity inheritance into a sub-stepped harmonic spring integrator
  * - Continuous 1:1 opacity/depth scrubbing via --sheet-collapse CSS variable
- * - Swipe down -> peek bar, swipe up / tap header -> expand, swipe down again -> dismiss
+ * - Compact default (46dvh): swipe up -> expand (78dvh), swipe down -> default -> peek -> dismiss
  */
 export function useSheetDragClose(
   onClose: () => void,
@@ -249,6 +259,10 @@ export function useSheetDragClose(
   const [isCollapsed, setIsCollapsed] = useState(false);
   const isCollapsedRef = useRef(false);
   isCollapsedRef.current = isCollapsed;
+
+  const [isExpanded, setIsExpanded] = useState(false);
+  const isExpandedRef = useRef(false);
+  isExpandedRef.current = isExpanded;
 
   const physicsRef = useRef({
     y: 0,
@@ -548,6 +562,31 @@ export function useSheetDragClose(
       }
 
       if (!st.startedCollapsed) {
+        const canExpandTall = Boolean(sheetEl && !sheetEl.classList.contains('sheet-tall'));
+        // Swipe UP from compact default -> expand sheet to taller detent (78dvh)
+        if (
+          canExpandTall &&
+          !isExpandedRef.current &&
+          (dy < -32 || (velocityPxPerSec < -320 && dy < -14))
+        ) {
+          setIsExpanded(true);
+          springTo(0, velocityPxPerSec * 0.35);
+          return;
+        }
+        // Swipe DOWN from expanded detent -> return smoothly to compact default (46dvh)
+        if (
+          isExpandedRef.current &&
+          (dy > 32 || (velocityPxPerSec > 320 && dy > 14))
+        ) {
+          if (dy > st.peekMax + 70 || (velocityPxPerSec > 1750 && dy > 110)) {
+            onClose();
+            return;
+          }
+          setIsExpanded(false);
+          springTo(0, 0);
+          return;
+        }
+
         // Deep high-velocity downward fling closes directly; normal swipe snaps cleanly to peek
         if (
           st.peekMax <= 32 &&
@@ -591,5 +630,5 @@ export function useSheetDragClose(
     onPointerCancel: (e: ReactPointerEvent<HTMLDivElement>) => finishPointer(e, true),
   };
 
-  return { sheetRef, isCollapsed, expand, sheetStyle, dragBind };
+  return { sheetRef, isCollapsed, isExpanded, expand, sheetStyle, dragBind };
 }

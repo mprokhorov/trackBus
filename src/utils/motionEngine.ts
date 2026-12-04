@@ -400,8 +400,8 @@ interface VehicleMotionRecord {
 }
 
 const MAX_SNAP_CROSS_TRACK_M = 85;
-const STOP_SAFETY_BUFFER_M = 28;      // Never extrapolate closer than 28m before the next stop
-const SPEED_CONSERVATISM = 0.72;      // Predict 72% of conservative speed -> always lags safely behind reality
+const STOP_SAFETY_BUFFER_M = 20;      // Never extrapolate closer than 20m before the next stop
+const SPEED_CONSERVATISM = 0.86;      // Predict 86% of conservative speed -> stays crisp without outrunning reality
 const SMALL_OVERSHOOT_HOLD_M = 35;    // Hold steady instead of jerking backward on minor sudden stops
 const RECORD_STALE_PRUNE_MS = 120_000;
 const HINT_TTL_MS = 45_000;
@@ -812,10 +812,10 @@ class VehicleMotionEngine {
         const blended = 0.65 * rec.observedSpeedMs + 0.35 * reportedMs;
         baseMs = Math.min(reportedMs, blended);
       } else {
-        // First sighting before verifying actual displacement: extra cautious
-        baseMs = reportedMs * 0.55;
+        // First sighting before verifying actual displacement: responsive but still conservative
+        baseMs = reportedMs * 0.78;
       }
-      const maxCapMs = rec.rawSpeedKmh > 65 ? 22 : 13.5;
+      const maxCapMs = rec.rawSpeedKmh > 65 ? 22 : 14.5;
       conservativeSpeedMs = clamp(baseMs * SPEED_CONSERVATISM, 0, maxCapMs);
     }
 
@@ -832,7 +832,7 @@ class VehicleMotionEngine {
       let targetDistM = rec.rawTrackDistM;
 
       if (conservativeSpeedMs > 0 && effectiveDtSec > 0) {
-        const maxHorizonM = rec.rawSpeedKmh > 65 ? 240 : 145;
+        const maxHorizonM = rec.rawSpeedKmh > 65 ? 240 : 155;
         const advanceM = Math.min(conservativeSpeedMs * effectiveDtSec, maxHorizonM);
         targetDistM = rec.rawTrackDistM + advanceM;
 
@@ -842,14 +842,14 @@ class VehicleMotionEngine {
           targetDistM = Math.min(targetDistM, stopCeiling);
         }
 
-        // RULE 2 (Scoreboard ETA ceiling): Never advance faster than 85% of the scoreboard's implied pace to the target stop
+        // RULE 2 (Scoreboard ETA ceiling): Never advance faster than 90% of the scoreboard's implied pace to the target stop
         const hint = this.scoreboardHints.get(rec.vehicleId);
         if (hint && now - hint.receivedAt <= HINT_TTL_MS && hint.routeId === rec.routeId && hint.etaSec > 0) {
           const targetStopDistM = findStopOnTrack(geom, hint.stopId, hint.stopPoint);
           if (targetStopDistM !== null && targetStopDistM > rec.rawTrackDistM) {
             const remainingAtFixM = targetStopDistM - rec.rawTrackDistM;
             const sbImpliedSpeedMs = remainingAtFixM / Math.max(hint.etaSec, 10);
-            const sbCeiling = rec.rawTrackDistM + sbImpliedSpeedMs * 0.85 * effectiveDtSec;
+            const sbCeiling = rec.rawTrackDistM + sbImpliedSpeedMs * 0.9 * effectiveDtSec;
             targetDistM = Math.min(targetDistM, sbCeiling);
           }
         }
@@ -865,17 +865,17 @@ class VehicleMotionEngine {
       const diffM = targetDistM - curDistM;
 
       if (diffM >= 0) {
-        // Normal forward gliding / catching up to fresh GPS fix with continuous catchup time constant
-        const catchupTau = 0.45 + 0.5 * clamp((diffM - 10) / 30, 0, 1);
+        // Crisp, smooth forward catch-up without sluggish 2-3s lag behind fresh GPS fixes
+        const catchupTau = 0.28 + 0.27 * clamp((diffM - 8) / 30, 0, 1);
         const step = diffM * (1 - Math.exp(-frameDtSec / catchupTau));
         // Cap visual catch-up speed so it never teleports unrealistically
-        const maxVisualStep = Math.max(conservativeSpeedMs * 2.2, 24) * frameDtSec;
+        const maxVisualStep = Math.max(conservativeSpeedMs * 2.6, 28) * frameDtSec;
         curDistM += Math.min(step, maxVisualStep);
       } else if (-diffM <= SMALL_OVERSHOOT_HOLD_M) {
         // Minor overshoot (<35m): hold position smoothly instead of backing up
       } else {
         // Large backward correction (GPS glitch / detour): ease smoothly back
-        curDistM += diffM * (1 - Math.exp(-frameDtSec / 1.1));
+        curDistM += diffM * (1 - Math.exp(-frameDtSec / 0.85));
       }
 
       rec.displayTrackDistM = curDistM;
@@ -891,7 +891,7 @@ class VehicleMotionEngine {
       } else {
         const bDelta = shortestAngleDeltaDeg(rec.displayBearing, targetBearing);
         rec.displayBearing =
-          (rec.displayBearing + bDelta * (1 - Math.exp(-frameDtSec / 0.26)) + 360) % 360;
+          (rec.displayBearing + bDelta * (1 - Math.exp(-frameDtSec / 0.22)) + 360) % 360;
       }
 
       return {
@@ -931,7 +931,7 @@ class VehicleMotionEngine {
     if (predictionEnabled && !isStopped && !isLayover && rec.rawSpeedKmh >= 5 && gpsAgeSec < 14) {
       const linearTau = 6;
       const linearDt = linearTau * (1 - Math.exp(-gpsAgeSec / linearTau));
-      const linearAdvanceM = Math.min(conservativeSpeedMs * 0.78 * linearDt, 60);
+      const linearAdvanceM = Math.min(conservativeSpeedMs * 0.85 * linearDt, 65);
       if (linearAdvanceM > 1.5) {
         const rad = trustedOffTrackBearing * DEG_TO_RAD;
         targetLat = rec.rawLat + (Math.cos(rad) * linearAdvanceM) / METERS_PER_DEG_LAT;
@@ -940,7 +940,7 @@ class VehicleMotionEngine {
       }
     }
 
-    const lerpAlpha = isLongPause ? 1 : 1 - Math.exp(-frameDtSec / 0.65);
+    const lerpAlpha = isLongPause ? 1 : 1 - Math.exp(-frameDtSec / 0.38);
     rec.displayLat += (targetLat - rec.displayLat) * lerpAlpha;
     rec.displayLng += (targetLng - rec.displayLng) * lerpAlpha;
     const bDelta = shortestAngleDeltaDeg(rec.displayBearing, trustedOffTrackBearing);

@@ -50,18 +50,72 @@ export function IconSettings({ size = 18, className, style }: IconProps) {
     <svg
       width={size}
       height={size}
-      viewBox="0 0 20 20"
+      viewBox="0 0 24 24"
       fill="none"
       className={className}
       style={style}
       aria-hidden="true"
     >
-      <path d="M3 5.5H17" stroke="currentColor" strokeWidth="1.8" strokeLinecap="square" />
-      <path d="M3 10H17" stroke="currentColor" strokeWidth="1.8" strokeLinecap="square" />
-      <path d="M3 14.5H17" stroke="currentColor" strokeWidth="1.8" strokeLinecap="square" />
-      <rect x="5.5" y="3.5" width="3" height="4" fill="currentColor" />
-      <rect x="12" y="8" width="3" height="4" fill="currentColor" />
-      <rect x="7" y="12.5" width="3" height="4" fill="currentColor" />
+      <circle cx="12" cy="12" r="3.2" stroke="currentColor" strokeWidth="2" />
+      <path
+        d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"
+        stroke="currentColor"
+        strokeWidth="1.9"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+/**
+ * Architectural transit stop icon (shelter pavilion + stop signpost, no vehicle).
+ */
+export function IconStopShelter({ size = 22, className, style }: IconProps) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      className={className}
+      style={style}
+      aria-hidden="true"
+    >
+      {/* Pavilion canopy roof */}
+      <path
+        d="M2.5 8.5L14.5 6.2V8.6H2.5V8.5Z"
+        fill="currentColor"
+      />
+      {/* Left back wall pillar & right inner pillar */}
+      <path
+        d="M4.2 8.6V19.5M12.8 8.6V19.5"
+        stroke="currentColor"
+        strokeWidth="1.9"
+        strokeLinecap="round"
+      />
+      {/* Waiting bench inside shelter */}
+      <path
+        d="M5.2 15.2H11.8M6.6 15.2V19.5M10.4 15.2V19.5"
+        stroke="currentColor"
+        strokeWidth="1.65"
+        strokeLinecap="round"
+      />
+      {/* Stop signpost on the right */}
+      <rect x="16.4" y="5" width="5.1" height="5.6" rx="1.2" fill="currentColor" />
+      <path
+        d="M18.95 10.6V19.5"
+        stroke="currentColor"
+        strokeWidth="1.9"
+        strokeLinecap="round"
+      />
+      {/* Ground line */}
+      <path
+        d="M2.5 19.5H21.5"
+        stroke="currentColor"
+        strokeWidth="1.75"
+        strokeLinecap="round"
+      />
     </svg>
   );
 }

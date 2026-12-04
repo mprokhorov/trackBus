@@ -130,7 +130,7 @@ const EMPTY_FC: GeoFeatureCollection = {
   features: [],
 };
 
-const POLL_INTERVAL_MS = 5000;
+const POLL_INTERVAL_MS = 3000;
 
 // Crisp binary zoom thresholds: objects are strictly 100% visible or 0% hidden (never stuck half-faded),
 // dissolving smoothly over THRESHOLD_FADE_MS (480ms) whenever zoom crosses a threshold.
@@ -335,21 +335,55 @@ export function TransportMap({
 
     if (!map.hasImage('ground-stop-pin')) {
       const img = makeSquareBadge(52, '#0E9B56', (ctx, c) => {
-        // Strict front-view bus glyph
-        drawRoundRect(ctx, c - 7.5, c - 8.2, 15, 13.6, 2.2);
         ctx.fillStyle = '#FFFFFF';
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+
+        // Shelter canopy roof (subtle modern architectural slant)
+        ctx.beginPath();
+        ctx.moveTo(c - 9.8, c - 4.2);
+        ctx.lineTo(c + 2.2, c - 6.8);
+        ctx.lineTo(c + 2.2, c - 3.9);
+        ctx.lineTo(c - 9.8, c - 3.9);
+        ctx.closePath();
         ctx.fill();
 
-        // Windshield & square headlamps
-        ctx.fillStyle = '#0E9B56';
-        ctx.fillRect(c - 5.5, c - 6.0, 11, 5.4);
-        ctx.fillRect(c - 5.4, c + 1.4, 2.6, 2.2);
-        ctx.fillRect(c + 2.8, c + 1.4, 2.6, 2.2);
+        // Shelter pillars
+        ctx.lineWidth = 2.1;
+        ctx.beginPath();
+        ctx.moveTo(c - 8.2, c - 4.0);
+        ctx.lineTo(c - 8.2, c + 7.4);
+        ctx.moveTo(c + 0.5, c - 4.0);
+        ctx.lineTo(c + 0.5, c + 7.4);
+        ctx.stroke();
 
-        // Tires
-        ctx.fillStyle = '#FFFFFF';
-        ctx.fillRect(c - 6.0, c + 5.4, 2.8, 2.7);
-        ctx.fillRect(c + 3.2, c + 5.4, 2.8, 2.7);
+        // Waiting bench inside pavilion
+        ctx.lineWidth = 1.9;
+        ctx.beginPath();
+        ctx.moveTo(c - 7.4, c + 2.8);
+        ctx.lineTo(c - 0.3, c + 2.8);
+        ctx.moveTo(c - 5.9, c + 2.8);
+        ctx.lineTo(c - 5.9, c + 7.4);
+        ctx.moveTo(c - 1.8, c + 2.8);
+        ctx.lineTo(c - 1.8, c + 7.4);
+        ctx.stroke();
+
+        // Stop signpost & signboard on the right
+        drawRoundRect(ctx, c + 3.8, c - 7.8, 5.4, 6.2, 1.3);
+        ctx.fill();
+        ctx.lineWidth = 2.1;
+        ctx.beginPath();
+        ctx.moveTo(c + 6.5, c - 1.8);
+        ctx.lineTo(c + 6.5, c + 7.4);
+        ctx.stroke();
+
+        // Crisp ground baseline
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(c - 9.8, c + 7.6);
+        ctx.lineTo(c + 9.6, c + 7.6);
+        ctx.stroke();
       });
       if (img) map.addImage('ground-stop-pin', img, { pixelRatio: 2 });
     }
@@ -1373,13 +1407,61 @@ export function TransportMap({
       >();
 
       const favRouteKeySet = new Set(favRoutes.map((f) => f.key));
+      const favRouteIds =
+        showFavRoutes && favRoutes.length > 0
+          ? Array.from(
+              new Set(
+                favRoutes
+                  .filter((f) => enabledSet.has(f.type))
+                  .map((f) => f.routeId)
+              )
+            )
+          : [];
+
+      let rectQueryBounds: { north: number; south: number; west: number; east: number } | null = null;
+      if (showRegularVehicles) {
+        const qBounds = expandBoundsForQuery(map.getBounds(), 0.006, 0.010, 0.35);
+        const overlaps = doesViewportOverlapSettlements(
+          qBounds.west,
+          qBounds.south,
+          qBounds.east,
+          qBounds.north,
+          settlements
+        );
+        setOutOfRegion(!overlaps);
+        if (overlaps) {
+          rectQueryBounds = qBounds;
+        }
+      } else {
+        setOutOfRegion(false);
+      }
+
+      // Fire selected-route, favorite-routes, and viewport queries IN PARALLEL (cuts RTT 2-3x)
+      const [selectedList, favLists, rectList] = await Promise.all([
+        sel ? getRouteVehicles(sel.routeId, ac.signal) : Promise.resolve([] as ApiVehicle[]),
+        favRouteIds.length > 0
+          ? Promise.all(
+              favRouteIds.map((rid) =>
+                getRouteVehicles(rid, ac.signal).catch(() => [] as ApiVehicle[])
+              )
+            )
+          : Promise.resolve([] as ApiVehicle[][]),
+        rectQueryBounds
+          ? getRectangleVehicles(
+              { Latitude: rectQueryBounds.north, Longitude: rectQueryBounds.west },
+              { Latitude: rectQueryBounds.south, Longitude: rectQueryBounds.east },
+              ac.signal
+            )
+          : Promise.resolve([] as ApiVehicle[]),
+      ]);
+
+      if (ac.signal.aborted) return;
 
       // 1. Selected route vehicles
       let selectedCount = 0;
       if (sel) {
         const track = selectedTrackRef.current;
-        const list = await getRouteVehicles(sel.routeId, ac.signal);
-        for (const v of list) {
+        for (const v of selectedList) {
           const dir = resolveVehicleDirection(
             v,
             track,
@@ -1398,85 +1480,49 @@ export function TransportMap({
       onActiveRouteVehiclesCountRef.current(selectedCount);
 
       // 2. Favorite route vehicles
-      if (showFavRoutes && favRoutes.length > 0) {
-        const routeIds = Array.from(
-          new Set(
-            favRoutes
-              .filter((f) => enabledSet.has(f.type))
-              .map((f) => f.routeId)
-          )
-        );
-        const results = await Promise.all(
-          routeIds.map((rid) =>
-            getRouteVehicles(rid, ac.signal).catch(() => [] as ApiVehicle[])
-          )
-        );
-        for (let idx = 0; idx < routeIds.length; idx++) {
-          const rid = routeIds[idx];
-          const track = favTracksRef.current.get(rid);
-          for (const v of results[idx]) {
-            const dir = resolveVehicleDirection(
-              v,
-              track,
-              motionEngine.getDirectionHint(String(v.VehicleId))
-            );
-            const fKey = makeFavoriteRouteKey(rid, dir);
-            if (!favRouteKeySet.has(fKey)) continue;
-            merged.set(String(v.VehicleId), {
-              vehicle: v,
-              resolvedDir: dir,
-              isFav: true,
-            });
-          }
-        }
-      }
-
-      // 3. Regular vehicles in viewport (padded >= ~660m on every side so zooming in deeply
-      // never drops vehicles whose predicted screen position leads their raw GPS coordinate)
-      if (showRegularVehicles) {
-        const qBounds = expandBoundsForQuery(map.getBounds(), 0.006, 0.010, 0.35);
-        const overlaps = doesViewportOverlapSettlements(
-          qBounds.west,
-          qBounds.south,
-          qBounds.east,
-          qBounds.north,
-          settlements
-        );
-        setOutOfRegion(!overlaps);
-        if (overlaps) {
-          const rectList = await getRectangleVehicles(
-            { Latitude: qBounds.north, Longitude: qBounds.west },
-            { Latitude: qBounds.south, Longitude: qBounds.east },
-            ac.signal
+      for (let idx = 0; idx < favRouteIds.length; idx++) {
+        const rid = favRouteIds[idx];
+        const track = favTracksRef.current.get(rid);
+        for (const v of favLists[idx] ?? []) {
+          const dir = resolveVehicleDirection(
+            v,
+            track,
+            motionEngine.getDirectionHint(String(v.VehicleId))
           );
-          for (const v of rectList) {
-            if (!enabledSet.has(v.Type)) continue;
-            if (!isPointInSettlements(v.Point.Latitude, v.Point.Longitude, settlements)) {
-              continue;
-            }
-            const id = String(v.VehicleId);
-            if (merged.has(id)) continue;
-            const track =
-              favTracksRef.current.get(String(v.RouteId)) ??
-              getCachedRouteTrack(String(v.RouteId));
-            const dir = resolveVehicleDirection(
-              v,
-              track,
-              motionEngine.getDirectionHint(id)
-            );
-            const fKey = makeFavoriteRouteKey(String(v.RouteId), dir);
-            merged.set(id, {
-              vehicle: v,
-              resolvedDir: dir,
-              isFav: favRouteKeySet.has(fKey),
-            });
-          }
+          const fKey = makeFavoriteRouteKey(rid, dir);
+          if (!favRouteKeySet.has(fKey)) continue;
+          merged.set(String(v.VehicleId), {
+            vehicle: v,
+            resolvedDir: dir,
+            isFav: true,
+          });
         }
-      } else {
-        setOutOfRegion(false);
       }
 
-      if (ac.signal.aborted) return;
+      // 3. Regular vehicles in viewport
+      for (const v of rectList) {
+        if (!enabledSet.has(v.Type)) continue;
+        if (!isPointInSettlements(v.Point.Latitude, v.Point.Longitude, settlements)) {
+          continue;
+        }
+        const id = String(v.VehicleId);
+        if (merged.has(id)) continue;
+        const track =
+          favTracksRef.current.get(String(v.RouteId)) ??
+          getCachedRouteTrack(String(v.RouteId));
+        const dir = resolveVehicleDirection(
+          v,
+          track,
+          motionEngine.getDirectionHint(id)
+        );
+        const fKey = makeFavoriteRouteKey(String(v.RouteId), dir);
+        merged.set(id, {
+          vehicle: v,
+          resolvedDir: dir,
+          isFav: favRouteKeySet.has(fKey),
+        });
+      }
+
       updateVehicleMarkers(Array.from(merged.values()));
       setApiError(null);
     } catch (err) {
@@ -1511,7 +1557,21 @@ export function TransportMap({
     let map: maplibregl.Map | null = null;
     let moveDebounce: number | null = null;
     let interval: number | null = null;
+    let prewarmTimer: number | null = null;
     let geoFallbackTimer: number | null = null;
+
+    const scheduleNextPoll = () => {
+      if (disposed) return;
+      if (interval !== null) window.clearTimeout(interval);
+      interval = window.setTimeout(() => {
+        interval = null;
+        if (!document.hidden && !disposed) {
+          void pollVehicles().finally(scheduleNextPoll);
+        } else {
+          scheduleNextPoll();
+        }
+      }, POLL_INTERVAL_MS);
+    };
 
     const initialSettlements = getSelectedSettlements(settingsRef.current.selectedSettlementIds);
     const primary = initialSettlements[0];
@@ -1543,7 +1603,8 @@ export function TransportMap({
           minZoom: 6.5,
           attributionControl: false,
           pitchWithRotate: false,
-          maxTileCacheZoomLevels: 8,
+          maxTileCacheSize: 450,
+          maxTileCacheZoomLevels: 12,
           fadeDuration: 260,
         });
       } catch (err) {
@@ -1775,6 +1836,52 @@ export function TransportMap({
         }
       };
 
+      const prewarmedUrls = new Set<string>();
+
+      const scheduleTilePrewarm = () => {
+        if (disposed || !map) return;
+        if (prewarmTimer !== null) window.clearTimeout(prewarmTimer);
+        prewarmTimer = window.setTimeout(() => {
+          prewarmTimer = null;
+          if (disposed || !map || document.hidden) return;
+          const s = settingsRef.current;
+          if (s.mapBaseMode !== 'satellite') return;
+          const center = map.getCenter();
+          const curZ = Math.round(map.getZoom());
+          const latRad = (center.lat * Math.PI) / 180;
+          const targetZooms = [curZ - 1, curZ - 2].filter((z) => z >= 10 && z <= 17);
+          const urls: string[] = [];
+
+          for (const z of targetZooms) {
+            const n = 1 << z;
+            const cx = Math.floor(((center.lng + 180) / 360) * n);
+            const cy = Math.floor(
+              ((1 - Math.log(Math.tan(latRad) + 1 / Math.cos(latRad)) / Math.PI) / 2) * n
+            );
+            for (let dx = -1; dx <= 1; dx++) {
+              for (let dy = -1; dy <= 1; dy++) {
+                const tx = cx + dx;
+                const ty = cy + dy;
+                if (tx < 0 || ty < 0 || tx >= n || ty >= n) continue;
+                const url =
+                  s.satelliteProvider === 'google'
+                    ? `https://mt0.google.com/vt/lyrs=s&x=${tx}&y=${ty}&z=${z}`
+                    : `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${ty}/${tx}`;
+                if (!prewarmedUrls.has(url)) {
+                  prewarmedUrls.add(url);
+                  urls.push(url);
+                }
+              }
+            }
+          }
+
+          // Gently warm up to 10 overview tiles through the Service Worker cache at low priority
+          for (const u of urls.slice(0, 10)) {
+            fetch(u, { mode: 'no-cors' }).catch(() => {});
+          }
+        }, 700);
+      };
+
       map.on('moveend', () => {
         if (!map) return;
         const brg = map.getBearing();
@@ -1784,9 +1891,15 @@ export function TransportMap({
         if (moveDebounce !== null) window.clearTimeout(moveDebounce);
         moveDebounce = window.setTimeout(() => {
           refreshRegularStops();
-          pollVehicles();
-        }, 220);
+          if (interval !== null) {
+            window.clearTimeout(interval);
+            interval = null;
+          }
+          void pollVehicles().finally(scheduleNextPoll);
+        }, 110);
       });
+
+      map.on('idle', scheduleTilePrewarm);
 
       map.on('rotate', () => {
         if (!map) return;
@@ -1795,14 +1908,16 @@ export function TransportMap({
         syncMarkerRotations(brg);
       });
 
-      interval = window.setInterval(() => {
-        if (!document.hidden) pollVehicles();
-      }, POLL_INTERVAL_MS);
+      scheduleNextPoll();
     };
 
     const onWake = () => {
-      if (!document.hidden && mapRef.current) {
-        pollVehicles();
+      if (!document.hidden && mapRef.current && !disposed) {
+        if (interval !== null) {
+          window.clearTimeout(interval);
+          interval = null;
+        }
+        void pollVehicles().finally(scheduleNextPoll);
       }
     };
     document.addEventListener('visibilitychange', onWake);
@@ -1886,7 +2001,8 @@ export function TransportMap({
       window.removeEventListener('focus', onWake);
       window.removeEventListener('pageshow', onWake);
       if (geoFallbackTimer !== null) window.clearTimeout(geoFallbackTimer);
-      if (interval !== null) window.clearInterval(interval);
+      if (interval !== null) window.clearTimeout(interval);
+      if (prewarmTimer !== null) window.clearTimeout(prewarmTimer);
       if (moveDebounce !== null) window.clearTimeout(moveDebounce);
       if (stopsClearTimerRef.current !== null) {
         window.clearTimeout(stopsClearTimerRef.current);
@@ -2094,14 +2210,14 @@ export function TransportMap({
         essential: true,
       });
     } else {
-      // Tapped stop directly on map: preserve current zoom (NEVER unzoom!), pan gently above bottom sheet
+      // Tapped stop directly on map: preserve current zoom (NEVER unzoom!), pan gently above compact sheet
       map.easeTo({
         center: [cameraCommand.lng, cameraCommand.lat],
         zoom: currentZoom,
         padding: {
           top: 0,
           right: 0,
-          bottom: window.innerWidth < 640 ? 210 : 0,
+          bottom: window.innerWidth < 640 ? 165 : 0,
           left: 0,
         },
         duration: 520,
@@ -2226,13 +2342,14 @@ export function TransportMap({
             type="button"
             className="map-ctrl-btn"
             tabIndex={showCompass ? 0 : -1}
-            onClick={() =>
+            onClick={(e) => {
+              if (e.detail > 0) e.currentTarget.blur();
               mapRef.current?.easeTo({
                 bearing: 0,
                 duration: 500,
                 easing: easeOutQuart,
-              })
-            }
+              });
+            }}
             title="На север"
             aria-label="Выровнять карту на север"
           >
@@ -2246,9 +2363,10 @@ export function TransportMap({
           <button
             type="button"
             className="map-ctrl-btn"
-            onClick={() =>
-              mapRef.current?.zoomIn({ duration: 380, easing: easeOutQuart })
-            }
+            onClick={(e) => {
+              if (e.detail > 0) e.currentTarget.blur();
+              mapRef.current?.zoomIn({ duration: 380, easing: easeOutQuart });
+            }}
             aria-label="Приблизить"
           >
             <IconPlus size={19} />
@@ -2256,9 +2374,10 @@ export function TransportMap({
           <button
             type="button"
             className="map-ctrl-btn"
-            onClick={() =>
-              mapRef.current?.zoomOut({ duration: 380, easing: easeOutQuart })
-            }
+            onClick={(e) => {
+              if (e.detail > 0) e.currentTarget.blur();
+              mapRef.current?.zoomOut({ duration: 380, easing: easeOutQuart });
+            }}
             aria-label="Отдалить"
           >
             <IconMinus size={19} />
@@ -2268,7 +2387,10 @@ export function TransportMap({
         <button
           type="button"
           className="map-ctrl-btn map-ctrl-locate"
-          onClick={handleLocateMe}
+          onClick={(e) => {
+            if (e.detail > 0) e.currentTarget.blur();
+            handleLocateMe();
+          }}
           title="Моё местоположение"
           aria-label="Моё местоположение"
         >

@@ -5,10 +5,10 @@ import {
   IconClose,
   IconDirection,
   IconMinskMetro,
-  IconPin,
   IconRoute,
   IconSignal,
   IconStar,
+  IconStopShelter,
 } from './Icons';
 import { RouteEndpoints } from './RouteEndpoints';
 import { AnimatedSheetBody, useSheetDragClose, type SheetNavMode } from './SheetMotion';
@@ -23,7 +23,12 @@ import type {
   TransportType,
   VehicleIconMode,
 } from '../types/transport';
-import { formatStopAddress, makeFavoriteRouteKey } from '../types/transport';
+import {
+  formatEtaMinutes,
+  formatStopAddress,
+  makeFavoriteRouteKey,
+  normalizeTransportType,
+} from '../types/transport';
 import {
   getCachedRouteTrack,
   getCachedSchedule,
@@ -34,9 +39,11 @@ import {
   getSchedule,
   getScoreboard,
   getStopRoutes,
+  getTripStopSchedule,
   getVehiclePosition,
   resolveDirectionFromRouteStops,
   resolveVehicleDirection,
+  type TripStopArrival,
 } from '../api/transportApi';
 import {
   formatDistanceM,
@@ -120,6 +127,7 @@ interface StopSheetProps {
   onToggleFavoriteStop: (stop: ApiStop) => void;
   onToggleFavoriteRoute: (route: FavoriteRoute) => void;
   onOpenRoute: (route: SelectedRouteState, focusVehicleId?: string) => void;
+  onSelectStop?: (stop: ApiStop) => void;
   onClose: () => void;
 }
 
@@ -135,7 +143,7 @@ function normalizeStopRoutes(list: ApiRouteSummary[]): ApiRouteSummary[] {
     const k = `${r.RouteId}|${r.FinishStopName}`;
     if (seen.has(k)) continue;
     seen.add(k);
-    unique.push(r);
+    unique.push({ ...r, Type: normalizeTransportType(r.Type) });
   }
   unique.sort((a, b) => {
     if (a.Type !== b.Type) return a.Type - b.Type;
@@ -179,6 +187,7 @@ export function StopSheet({
   onToggleFavoriteStop,
   onToggleFavoriteRoute,
   onOpenRoute,
+  onSelectStop,
   onClose,
 }: StopSheetProps) {
   const initialBoardSnap = useMemo(
@@ -223,11 +232,30 @@ export function StopSheet({
   const [loadingSchedule, setLoadingSchedule] = useState(false);
   const [dayGroup, setDayGroup] = useState<DayGroup>(getTodayDayGroup);
 
-  const { sheetRef, isCollapsed, sheetStyle, dragBind } = useSheetDragClose(
+  // Selected trip timetable (opened when tapping a minute chip in the schedule grid)
+  const [selectedTrip, setSelectedTrip] = useState<{
+    route: ApiRouteSummary;
+    item: ApiScheduleItem;
+    timeLabel: string;
+    dayGroup: DayGroup;
+  } | null>(null);
+  const [tripStops, setTripStops] = useState<TripStopArrival[]>([]);
+  const [loadingTrip, setLoadingTrip] = useState(false);
+  const tripAbortRef = useRef<AbortController | null>(null);
+
+  const { sheetRef, isCollapsed, isExpanded, sheetStyle, dragBind } = useSheetDragClose(
     onClose,
     expandSignal,
     closing
   );
+
+  const clearSelectedTrip = useCallback(() => {
+    tripAbortRef.current?.abort();
+    tripAbortRef.current = null;
+    setSelectedTrip(null);
+    setTripStops([]);
+    setLoadingTrip(false);
+  }, []);
 
   const switchTab = (next: StopTab) => {
     if (next === tab) return;
@@ -237,6 +265,7 @@ export function StopSheet({
   };
 
   const selectScheduleRoute = (routeId: string) => {
+    clearSelectedTrip();
     setSelectedScheduleRouteId(routeId);
     const cached = getCachedSchedule(stop.StopId, routeId);
     if (cached) {
@@ -245,6 +274,49 @@ export function StopSheet({
       setLoadingSchedule(false);
     }
   };
+
+  const handleOpenTripForMinute = useCallback(
+    (route: ApiRouteSummary, item: ApiScheduleItem, timeLabel: string) => {
+      tripAbortRef.current?.abort();
+      const ac = new AbortController();
+      tripAbortRef.current = ac;
+
+      setSelectedTrip({ route, item, timeLabel, dayGroup });
+      setTripStops([]);
+      setLoadingTrip(true);
+
+      getTripStopSchedule({
+        routeId: route.RouteId,
+        currentStopId: stop.StopId,
+        clickedItem: item,
+        finishStopName: route.FinishStopName,
+        matchesDay: (daysStr) => matchesDayGroup(daysStr, dayGroup),
+        signal: ac.signal,
+      })
+        .then((res) => {
+          if (!ac.signal.aborted) {
+            setTripStops(res.stops);
+          }
+        })
+        .catch(() => {
+          if (!ac.signal.aborted) {
+            setTripStops([]);
+          }
+        })
+        .finally(() => {
+          if (!ac.signal.aborted) {
+            setLoadingTrip(false);
+          }
+        });
+    },
+    [dayGroup, stop.StopId]
+  );
+
+  useEffect(() => {
+    return () => {
+      tripAbortRef.current?.abort();
+    };
+  }, []);
 
   const favRouteKeys = useMemo(
     () => new Set(favoriteRoutes.map((r) => r.key)),
@@ -365,27 +437,45 @@ export function StopSheet({
   useEffect(() => {
     const ac = new AbortController();
     const hasRecent = Boolean(getRecentScoreboard(stop.StopId, enabledTypes));
-    void loadScoreboard(ac.signal, hasRecent);
+    let disposed = false;
+    let pollTimer: number | null = null;
+
+    const scheduleNextBoard = () => {
+      if (disposed || ac.signal.aborted) return;
+      if (pollTimer !== null) window.clearTimeout(pollTimer);
+      pollTimer = window.setTimeout(() => {
+        pollTimer = null;
+        if (!document.hidden) {
+          void loadScoreboard(ac.signal, true).finally(scheduleNextBoard);
+        } else {
+          scheduleNextBoard();
+        }
+      }, 3500);
+    };
+
+    void loadScoreboard(ac.signal, hasRecent).finally(scheduleNextBoard);
     void loadRoutes();
 
-    const pollTimer = window.setInterval(() => {
-      if (!document.hidden) void loadScoreboard(ac.signal, true);
-    }, 5_000);
     const tickTimer = window.setInterval(() => setNowTs(Date.now()), 1000);
 
     // Immediately re-sync wall clock & fetch fresh scoreboard when unlocking phone / returning to PWA
     const onWake = () => {
-      if (document.hidden) return;
+      if (document.hidden || disposed) return;
       setNowTs(Date.now());
-      void loadScoreboard(ac.signal, true);
+      if (pollTimer !== null) {
+        window.clearTimeout(pollTimer);
+        pollTimer = null;
+      }
+      void loadScoreboard(ac.signal, true).finally(scheduleNextBoard);
     };
     document.addEventListener('visibilitychange', onWake);
     window.addEventListener('focus', onWake);
     window.addEventListener('pageshow', onWake);
 
     return () => {
+      disposed = true;
       ac.abort();
-      window.clearInterval(pollTimer);
+      if (pollTimer !== null) window.clearTimeout(pollTimer);
       window.clearInterval(tickTimer);
       document.removeEventListener('visibilitychange', onWake);
       window.removeEventListener('focus', onWake);
@@ -497,9 +587,9 @@ export function StopSheet({
     });
   };
 
-  // Group schedule by hour for chosen day group
+  // Group schedule by hour for chosen day group, keeping each ApiScheduleItem for trip drill-down
   const scheduleByHour = useMemo(() => {
-    const map = new Map<string, string[]>();
+    const map = new Map<string, Array<{ minutes: string; item: ApiScheduleItem }>>();
     const seen = new Set<string>();
     for (const it of scheduleItems) {
       if (!matchesDayGroup(String(it.Days || ''), dayGroup)) continue;
@@ -507,16 +597,21 @@ export function StopSheet({
       if (seen.has(hm)) continue;
       seen.add(hm);
       const arr = map.get(it.Hour) ?? [];
-      arr.push(it.Minutes);
+      arr.push({ minutes: it.Minutes, item: it });
       map.set(it.Hour, arr);
     }
     return Array.from(map.entries())
       .sort((a, b) => Number(a[0]) - Number(b[0]))
-      .map(([hour, mins]) => ({
+      .map(([hour, entries]) => ({
         hour,
-        mins: mins.sort((a, b) => Number(a) - Number(b)),
+        entries: entries.sort((a, b) => Number(a.minutes) - Number(b.minutes)),
       }));
   }, [scheduleItems, dayGroup]);
+
+  const selectedScheduleRoute = useMemo(
+    () => routes.find((r) => r.RouteId === selectedScheduleRouteId) ?? null,
+    [routes, selectedScheduleRouteId]
+  );
 
   // Resolve start -> finish endpoints for each scoreboard route using parallel getStopRoutes data
   const routeEndpointsByRoute = useMemo(() => {
@@ -544,6 +639,7 @@ export function StopSheet({
   const isScheduleLoading =
     tab === 'schedule' &&
     (loadingRoutes ||
+      loadingTrip ||
       (currentScheduleKey !== null &&
         (loadingSchedule || loadedScheduleKey !== currentScheduleKey)));
 
@@ -562,7 +658,7 @@ export function StopSheet({
       ref={sheetRef}
       className={`sheet ${navClass} ${closing ? 'is-closing' : ''} ${
         isCollapsed ? 'is-collapsed' : ''
-      }`}
+      } ${isExpanded ? 'is-expanded' : ''}`}
       style={sheetStyle}
       aria-label="Информация об остановке"
     >
@@ -587,7 +683,7 @@ export function StopSheet({
                 className={`stop-title-badge ${isMetroStop ? 'is-metro' : ''}`}
                 aria-hidden="true"
               >
-                {isMetroStop ? <IconMinskMetro size={28} /> : <IconPin size={14} />}
+                {isMetroStop ? <IconMinskMetro size={26} /> : <IconStopShelter size={22} />}
               </span>
               <h2 className="sheet-title">{stop.StopName}</h2>
             </div>
@@ -654,10 +750,11 @@ export function StopSheet({
       </nav>
 
       <AnimatedSheetBody
-        minHeight={210}
-        resetScrollKey={tab}
+        minHeight={150}
+        resetScrollKey={`${tab}-${selectedTrip ? selectedTrip.timeLabel : 'grid'}`}
         loading={isBodyLoading}
         preserveHeight={navMode !== 'open'}
+        expanded={isExpanded}
       >
         {tab === 'scoreboard' && (
           <div key="tab-scoreboard" className={`scoreboard-list tab-pane tab-pane-${tabDir}`}>
@@ -799,12 +896,12 @@ export function StopSheet({
                             className={`eta-chip mono-num ${rec.isLivePrimary ? 'is-live' : 'is-sched'}`}
                           >
                             {rec.isLivePrimary && <span className="live-pulse" />}
-                            {rec.isArriving ? '<1 мин' : `${rec.primaryMinutes} мин`}
+                            {formatEtaMinutes(rec.primaryMinutes, rec.isArriving)}
                           </span>
                         )}
                         {rec.secondaryMinutes !== null && (
                           <span className={`eta-sub mono-num ${rec.isLiveSecondary ? 'is-live-text' : ''}`}>
-                            след. {rec.secondaryMinutes <= 0 ? '<1' : rec.secondaryMinutes} мин
+                            {formatEtaMinutes(rec.secondaryMinutes, rec.secondaryMinutes <= 0)}
                           </span>
                         )}
                       </div>
@@ -884,12 +981,12 @@ export function StopSheet({
                         className={`eta-chip mono-num ${rec.isLivePrimary ? 'is-live' : 'is-sched'}`}
                       >
                         {rec.isLivePrimary && <span className="live-pulse" />}
-                        {rec.isArriving ? '<1 мин' : `${rec.primaryMinutes} мин`}
+                        {formatEtaMinutes(rec.primaryMinutes, rec.isArriving)}
                       </span>
                     )}
                     {rec.secondaryMinutes !== null && (
                       <span className={`eta-sub mono-num ${rec.isLiveSecondary ? 'is-live-text' : ''}`}>
-                        след. {rec.secondaryMinutes <= 0 ? '<1' : rec.secondaryMinutes} мин
+                        {formatEtaMinutes(rec.secondaryMinutes, rec.secondaryMinutes <= 0)}
                       </span>
                     )}
                   </div>
@@ -1081,7 +1178,7 @@ export function StopSheet({
                   const active = selectedScheduleRouteId === r.RouteId;
                   return (
                     <button
-                      key={r.RouteId}
+                      key={`${r.RouteId}-${r.FinishStopName}`}
                       type="button"
                       className={`schedule-route-chip ${metroLine ? '' : 'mono-num'} ${active ? 'is-active' : ''}`}
                       style={
@@ -1118,82 +1215,204 @@ export function StopSheet({
               </div>
             )}
 
-            <div
-              className="day-segment has-indicator"
-              style={{ '--seg-count': 3, '--seg-index': dayIndex } as CSSProperties}
-            >
-              <span className="seg-indicator" aria-hidden="true" />
-              {(
-                [
-                  ['weekday', 'Будние дни'],
-                  ['sat', 'Суббота'],
-                  ['sun', 'Воскресенье'],
-                ] as const
-              ).map(([key, label]) => (
-                <button
-                  key={key}
-                  type="button"
-                  className={`day-seg-btn ${dayGroup === key ? 'is-active' : ''}`}
-                  onClick={() => setDayGroup(key)}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-
-            {isScheduleLoading && (
-              <div className="skeleton-schedule panel-fade" aria-label="Загрузка расписания">
-                {Array.from({ length: 6 }).map((_, idx) => (
-                  <div key={idx} className="skeleton-schedule-row">
-                    <span className="skeleton-hour" />
-                    <div className="skeleton-mins">
-                      <span className="skeleton-min" />
-                      <span className="skeleton-min" />
-                      <span className="skeleton-min" />
-                      <span className="skeleton-min" />
-                    </div>
+            {selectedTrip ? (
+              <div key={`trip-${selectedTrip.route.RouteId}-${selectedTrip.timeLabel}`} className="trip-schedule-view panel-fade">
+                <div className="trip-schedule-header">
+                  <button
+                    type="button"
+                    className="trip-back-btn"
+                    onClick={clearSelectedTrip}
+                  >
+                    <IconBack size={15} />
+                    <span>К расписанию</span>
+                  </button>
+                  <div className="trip-header-meta">
+                    <span className="trip-time-badge mono-num">{selectedTrip.timeLabel}</span>
+                    <span className="trip-day-label">
+                      {selectedTrip.dayGroup === 'sat'
+                        ? 'Суббота'
+                        : selectedTrip.dayGroup === 'sun'
+                        ? 'Воскресенье'
+                        : 'Будние дни'}
+                    </span>
                   </div>
-                ))}
-              </div>
-            )}
-            {!isScheduleLoading && scheduleByHour.length === 0 && (
-              <div key={`empty-${selectedScheduleRouteId}-${dayGroup}`} className="empty-box panel-fade">
-                Нет данных по расписанию на выбранный день
-              </div>
-            )}
+                </div>
 
-            {!isScheduleLoading && scheduleByHour.length > 0 && (
-              <div key={`grid-${selectedScheduleRouteId}-${dayGroup}`} className="schedule-grid panel-fade">
-                {scheduleByHour.map(({ hour, mins }) => {
-                  const hNum = Number(hour);
-                  return (
-                    <div key={hour} className="schedule-hour-row">
-                      <div className="schedule-hour-col mono-num">{hour}</div>
-                      <div className="schedule-mins-col">
-                        {mins.map((m) => {
-                          const total = hNum * 60 + Number(m);
-                          const isPast =
-                            dayGroup === getTodayDayGroup() && total < nowMinutesTotal;
-                          const isNext =
-                            dayGroup === getTodayDayGroup() &&
-                            total >= nowMinutesTotal &&
-                            total <= nowMinutesTotal + 25;
-                          return (
-                            <span
-                              key={m}
-                              className={`sched-min mono-num ${isPast ? 'is-past' : ''} ${
-                                isNext ? 'is-next' : ''
-                              }`}
-                            >
-                              {m}
-                            </span>
-                          );
-                        })}
+                {loadingTrip && (
+                  <div className="skeleton-timeline panel-fade" aria-label="Загрузка рейса по остановкам">
+                    {Array.from({ length: 5 }).map((_, idx) => (
+                      <div key={idx} className="skeleton-timeline-row">
+                        <span className="skeleton-dot" />
+                        <div className="skeleton-col">
+                          <span className="skeleton-bar" style={{ width: `${56 + (idx % 3) * 14}%` }} />
+                        </div>
+                        <span className="skeleton-min" />
                       </div>
-                    </div>
+                    ))}
+                  </div>
+                )}
+
+                {!loadingTrip && tripStops.length === 0 && (
+                  <div className="empty-box panel-fade">
+                    Не удалось загрузить расписание остановок для этого рейса
+                  </div>
+                )}
+
+                {!loadingTrip && tripStops.length > 0 && (() => {
+                  const pill = getRoutePillStyle(selectedTrip.route.Type, vehicleIconMode, {
+                    routeId: selectedTrip.route.RouteId,
+                    number: selectedTrip.route.Number,
+                    startStopName: selectedTrip.route.StartStopName,
+                    finishStopName: selectedTrip.route.FinishStopName,
+                  });
+                  const currentIdx = tripStops.findIndex((x) => x.isCurrentStop);
+                  return (
+                    <ol className="route-stops-timeline trip-stops-timeline panel-fade">
+                      {tripStops.map((row, idx) => {
+                        const isFirst = idx === 0;
+                        const isLast = idx === tripStops.length - 1;
+                        const isPassed = currentIdx >= 0 && idx < currentIdx;
+                        const cleanAddr = formatStopAddress(row.stop.Address);
+                        return (
+                          <li
+                            key={`${row.stop.StopId}-${idx}`}
+                            className={`timeline-item list-item-enter ${
+                              row.isCurrentStop ? 'is-current-trip-stop' : ''
+                            } ${isPassed ? 'is-passed-trip-stop' : ''}`}
+                            style={{ '--stagger-i': Math.min(idx, 10) } as CSSProperties}
+                          >
+                            <button
+                              type="button"
+                              className="timeline-btn"
+                              onClick={() => {
+                                if (!row.isCurrentStop) {
+                                  onSelectStop?.(row.stop);
+                                }
+                              }}
+                            >
+                              <span
+                                className={`timeline-dot ${
+                                  isFirst || isLast || row.isCurrentStop ? 'is-terminal' : ''
+                                }`}
+                                style={{
+                                  borderColor: pill.lineColor,
+                                  backgroundColor: row.isCurrentStop ? pill.lineColor : undefined,
+                                }}
+                              />
+                              <div className="timeline-content">
+                                <span className="timeline-name">{row.stop.StopName}</span>
+                                {cleanAddr && (
+                                  <span className="timeline-addr">{cleanAddr}</span>
+                                )}
+                              </div>
+                              <span
+                                className={`trip-stop-time mono-num ${
+                                  row.isCurrentStop ? 'is-current' : ''
+                                } ${!row.time ? 'is-missing' : ''}`}
+                              >
+                                {row.time ?? '—'}
+                              </span>
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ol>
                   );
-                })}
+                })()}
               </div>
+            ) : (
+              <>
+                <div
+                  className="day-segment has-indicator"
+                  style={{ '--seg-count': 3, '--seg-index': dayIndex } as CSSProperties}
+                >
+                  <span className="seg-indicator" aria-hidden="true" />
+                  {(
+                    [
+                      ['weekday', 'Будние дни'],
+                      ['sat', 'Суббота'],
+                      ['sun', 'Воскресенье'],
+                    ] as const
+                  ).map(([key, label]) => (
+                    <button
+                      key={key}
+                      type="button"
+                      className={`day-seg-btn ${dayGroup === key ? 'is-active' : ''}`}
+                      onClick={() => {
+                        clearSelectedTrip();
+                        setDayGroup(key);
+                      }}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+
+                {isScheduleLoading && (
+                  <div className="skeleton-schedule panel-fade" aria-label="Загрузка расписания">
+                    {Array.from({ length: 5 }).map((_, idx) => (
+                      <div key={idx} className="skeleton-schedule-row">
+                        <span className="skeleton-hour" />
+                        <div className="skeleton-mins">
+                          <span className="skeleton-min" />
+                          <span className="skeleton-min" />
+                          <span className="skeleton-min" />
+                          <span className="skeleton-min" />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {!isScheduleLoading && scheduleByHour.length === 0 && (
+                  <div key={`empty-${selectedScheduleRouteId}-${dayGroup}`} className="empty-box panel-fade">
+                    Нет данных по расписанию на выбранный день
+                  </div>
+                )}
+
+                {!isScheduleLoading && scheduleByHour.length > 0 && (
+                  <div key={`grid-${selectedScheduleRouteId}-${dayGroup}`} className="schedule-grid panel-fade">
+                    {scheduleByHour.map(({ hour, entries }) => {
+                      const hNum = Number(hour);
+                      const hPad = String(hour).padStart(2, '0');
+                      return (
+                        <div key={hour} className="schedule-hour-row">
+                          <div className="schedule-hour-col mono-num">{hour}</div>
+                          <div className="schedule-mins-col">
+                            {entries.map(({ minutes: m, item }) => {
+                              const total = hNum * 60 + Number(m);
+                              const isPast =
+                                dayGroup === getTodayDayGroup() && total < nowMinutesTotal;
+                              const isNext =
+                                dayGroup === getTodayDayGroup() &&
+                                total >= nowMinutesTotal &&
+                                total <= nowMinutesTotal + 25;
+                              const mPad = String(m).padStart(2, '0');
+                              const timeLabel = `${hPad}:${mPad}`;
+                              return (
+                                <button
+                                  key={`${hour}-${m}`}
+                                  type="button"
+                                  className={`sched-min mono-num ${isPast ? 'is-past' : ''} ${
+                                    isNext ? 'is-next' : ''
+                                  }`}
+                                  title={`Прибытия рейса ${timeLabel} по остановкам маршрута`}
+                                  onClick={() => {
+                                    if (selectedScheduleRoute) {
+                                      handleOpenTripForMinute(selectedScheduleRoute, item, timeLabel);
+                                    }
+                                  }}
+                                >
+                                  {m}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </>
             )}
           </div>
         )}
@@ -1201,7 +1420,11 @@ export function StopSheet({
 
       <footer className="sheet-footer-hint">
         <IconDirection size={13} />
-        <span>Нажмите на маршрут, чтобы показать его трек и транспорт на карте</span>
+        <span>
+          {tab === 'schedule' && !selectedTrip
+            ? 'Нажмите на минуты, чтобы открыть расписание рейса по остановкам'
+            : 'Нажмите на маршрут, чтобы показать его трек и транспорт на карте'}
+        </span>
       </footer>
     </section>
   );

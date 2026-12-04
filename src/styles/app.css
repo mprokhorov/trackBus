@@ -488,7 +488,7 @@ input[type='range']::-webkit-slider-thumb {
 /* Bottom-right liquid-glass map controls (compass, zoom, geolocation) */
 .map-controls {
   position: absolute;
-  bottom: calc(96px + env(safe-area-inset-bottom, 0px));
+  bottom: calc(max(12px, env(safe-area-inset-bottom, 0px) - 16px) + 74px);
   right: 14px;
   display: flex;
   flex-direction: column;
@@ -568,21 +568,36 @@ input[type='range']::-webkit-slider-thumb {
   justify-content: center;
   gap: 2px;
   cursor: pointer;
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  user-select: none;
   box-shadow: var(--glass-specular), var(--shadow-glass);
   transform: translateZ(0);
   transition:
     background-color 0.2s var(--ease-fluid),
     border-color 0.2s var(--ease-fluid),
-    transform 0.4s var(--ease-spring-snappy);
+    transform 0.36s var(--ease-spring-snappy);
 }
 
-.map-ctrl-btn:hover {
-  background: var(--surface-card);
+@media (hover: hover) and (pointer: fine) {
+  .map-ctrl-btn:hover {
+    background: var(--surface-card);
+  }
+
+  .map-zoom-group .map-ctrl-btn:hover {
+    background: var(--surface-hover);
+  }
 }
 
 .map-ctrl-btn:active {
   transform: scale(0.92);
-  transition: transform 0.09s var(--ease-press), background-color 0.09s ease;
+  background: var(--surface-hover);
+  transition: transform 0.08s var(--ease-press), background-color 0.08s ease;
+}
+
+.map-ctrl-btn:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--accent);
 }
 
 .map-ctrl-btn.is-active {
@@ -799,14 +814,14 @@ input[type='range']::-webkit-slider-thumb {
   position: absolute;
   left: 14px;
   right: 14px;
-  bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+  bottom: max(12px, calc(env(safe-area-inset-bottom, 0px) - 16px));
   max-width: 500px;
   margin: 0 auto;
   display: flex;
   align-items: center;
   gap: 8px;
   padding: 6px;
-  border-radius: 30px;
+  border-radius: 34px;
   background: var(--glass-bg);
   backdrop-filter: var(--glass-blur);
   -webkit-backdrop-filter: var(--glass-blur);
@@ -837,7 +852,7 @@ input[type='range']::-webkit-slider-thumb {
   flex: 1;
   min-width: 0;
   height: 46px;
-  padding: 0 14px;
+  padding: 0 18px;
   border-radius: var(--radius-pill);
   border: none;
   background: var(--surface-muted);
@@ -850,6 +865,7 @@ input[type='range']::-webkit-slider-thumb {
   letter-spacing: -0.01em;
   cursor: pointer;
   text-align: left;
+  -webkit-tap-highlight-color: transparent;
   transition:
     background-color 0.2s var(--ease-fluid),
     color 0.2s var(--ease-fluid),
@@ -860,11 +876,6 @@ input[type='range']::-webkit-slider-thumb {
   flex-shrink: 0;
   color: var(--ink-muted);
   transition: color 0.2s var(--ease-fluid);
-}
-
-.dock-search-btn:hover {
-  background: var(--surface-hover);
-  color: var(--ink);
 }
 
 .dock-search-btn span {
@@ -892,13 +903,21 @@ input[type='range']::-webkit-slider-thumb {
   justify-content: center;
   cursor: pointer;
   flex-shrink: 0;
+  -webkit-tap-highlight-color: transparent;
   transition:
     background-color 0.2s var(--ease-fluid),
     transform 0.42s var(--ease-spring-snappy);
 }
 
-.dock-icon-btn:hover {
-  background: var(--surface-hover);
+@media (hover: hover) and (pointer: fine) {
+  .dock-search-btn:hover {
+    background: var(--surface-hover);
+    color: var(--ink);
+  }
+
+  .dock-icon-btn:hover {
+    background: var(--surface-hover);
+  }
 }
 
 .dock-icon-btn:active {
@@ -990,8 +1009,8 @@ input[type='range']::-webkit-slider-thumb {
   left: 0;
   right: 0;
   bottom: 0;
-  max-height: 64vh;
-  max-height: 64dvh;
+  max-height: 46vh;
+  max-height: 46dvh;
   display: flex;
   flex-direction: column;
   background: var(--glass-sheet);
@@ -1007,7 +1026,15 @@ input[type='range']::-webkit-slider-thumb {
   overflow: hidden;
   will-change: transform;
   contain: layout style;
-  transition: background-color 0.24s var(--ease-fluid), border-color 0.24s var(--ease-fluid);
+  transition:
+    max-height 0.42s var(--ease-spring-smooth),
+    background-color 0.24s var(--ease-fluid),
+    border-color 0.24s var(--ease-fluid);
+}
+
+.sheet.is-expanded {
+  max-height: 78vh;
+  max-height: 78dvh;
 }
 
 /* When navigating inside an already-open sheet (push/pop), keep the glass frame anchored
@@ -1072,8 +1099,8 @@ input[type='range']::-webkit-slider-thumb {
 }
 
 .sheet.sheet-tall {
-  max-height: 86vh;
-  max-height: 86dvh;
+  max-height: 84vh;
+  max-height: 84dvh;
 }
 
 @media (min-width: 640px) {
@@ -1087,11 +1114,16 @@ input[type='range']::-webkit-slider-thumb {
     right: auto;
     bottom: 16px;
     width: 420px;
-    max-height: calc(100vh - 88px);
-    max-height: calc(100dvh - 88px);
+    max-height: min(520px, calc(100vh - 88px));
+    max-height: min(520px, calc(100dvh - 88px));
     border-radius: var(--radius-lg);
     border: 1px solid var(--glass-outline);
     box-shadow: var(--glass-specular), var(--shadow-glass);
+  }
+
+  .sheet.is-expanded {
+    max-height: calc(100vh - 88px);
+    max-height: calc(100dvh - 88px);
   }
 
   .sheet.sheet-tall {
@@ -1154,29 +1186,23 @@ input[type='range']::-webkit-slider-thumb {
 .stop-title-row {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 9px;
 }
 
 .stop-title-badge {
-  width: 28px;
-  height: 28px;
-  border-radius: 8px;
-  background: #0e9b56;
-  color: #ffffff;
-  border: 1.5px solid rgba(255, 255, 255, 0.88);
-  box-shadow: 0 2px 5px rgba(14, 155, 86, 0.28), inset 0 0 0 1px rgba(0, 0, 0, 0.12);
+  width: 26px;
+  height: 26px;
+  background: transparent;
+  color: var(--ink);
+  border: none;
+  box-shadow: none;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  font-weight: 800;
-  font-size: 13px;
 }
 
 .stop-title-badge.is-metro {
-  background: transparent;
-  border: none;
-  box-shadow: none;
   border-radius: 50%;
   filter: drop-shadow(0 1.5px 3px rgba(15, 23, 42, 0.28));
 }
@@ -2418,21 +2444,138 @@ input[type='range']::-webkit-slider-thumb {
 }
 
 .sched-min {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--ink);
   font-size: 13px;
-  font-weight: 500;
-  padding: 2px 6px;
-  border-radius: 8px;
+  font-weight: 600;
+  padding: 4px 8px;
+  border-radius: 9px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color 0.18s var(--ease-fluid),
+    color 0.18s var(--ease-fluid),
+    transform 0.36s var(--ease-spring-snappy);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .sched-min:hover {
+    background: var(--surface-hover);
+  }
+}
+
+.sched-min:active {
+  transform: scale(0.9);
+  background: var(--surface-hover);
+  transition: transform 0.08s var(--ease-press), background-color 0.08s ease;
 }
 
 .sched-min.is-past {
   color: var(--ink-muted);
-  opacity: 0.5;
+  opacity: 0.52;
 }
 
 .sched-min.is-next {
   background: var(--live-bg);
   color: var(--live);
   font-weight: 700;
+}
+
+/* Trip Stop Arrival Timetable (opened by tapping a minute chip in StopSheet schedule) */
+.trip-schedule-view {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.trip-schedule-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: var(--radius-md);
+  background: var(--surface-muted);
+}
+
+.trip-back-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 32px;
+  padding: 0 11px 0 8px;
+  border-radius: var(--radius-pill);
+  border: none;
+  background: var(--surface-solid);
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color 0.18s var(--ease-fluid),
+    transform 0.36s var(--ease-spring-snappy);
+}
+
+.trip-back-btn:active {
+  transform: scale(0.94);
+  transition: transform 0.08s var(--ease-press);
+}
+
+.trip-header-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.trip-time-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--accent-bg);
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.trip-day-label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink-secondary);
+}
+
+.trip-stops-timeline .is-passed-trip-stop {
+  opacity: 0.56;
+}
+
+.trip-stops-timeline .is-current-trip-stop .timeline-btn {
+  background: var(--surface-muted);
+  border-radius: var(--radius-sm);
+}
+
+.trip-stop-time {
+  flex-shrink: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+  padding: 3px 9px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-muted);
+}
+
+.trip-stop-time.is-current {
+  background: var(--accent-bg);
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.trip-stop-time.is-missing {
+  background: transparent;
+  color: var(--ink-muted);
 }
 
 /* ===== Route Sheet ===== */

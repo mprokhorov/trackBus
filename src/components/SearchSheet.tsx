@@ -282,7 +282,8 @@ export function SearchSheet({
               ref={inputRef}
               type="search"
               className="search-input"
-              placeholder="Номер маршрута (113с, 22), ветка метро или остановка..."
+              placeholder=""
+              aria-label="Поиск маршрута или остановки"
               value={query}
               onFocus={expand}
               onChange={(e) => handleQueryChange(e.target.value)}

@@ -1,5 +1,5 @@
 import type { TransportType } from '../types/transport';
-import { TRANSPORT_META } from '../types/transport';
+import { TRANSPORT_META, normalizeTransportType } from '../types/transport';
 
 export type MinskMetroLineId = 'moskovskaya' | 'avtozavodskaya' | 'zelenoluzhskaya';
 
@@ -332,7 +332,7 @@ export interface RoutePillStyle {
  * - Classic mode: classic map scheme (green bus, blue trolleybus, red tram, orange minibus)
  */
 export function getRoutePillStyle(
-  type: TransportType,
+  type: TransportType | number | string | undefined | null,
   mode: 'figures' | 'classic' = 'figures',
   params?: {
     routeId?: string | number;
@@ -341,7 +341,9 @@ export function getRoutePillStyle(
     finishStopName?: string;
   }
 ): RoutePillStyle {
-  if (type === 4) {
+  const t = normalizeTransportType(type);
+
+  if (t === 4) {
     const line = params ? resolveMinskMetroLine(params) : null;
     const c = line?.color ?? TRANSPORT_META[4].minskColor;
     return {
@@ -353,7 +355,7 @@ export function getRoutePillStyle(
   }
 
   if (mode === 'figures') {
-    switch (type) {
+    switch (t) {
       case 0: // Yellow Minsk MAZ bus
         return {
           backgroundColor: '#F5C400',
@@ -387,7 +389,7 @@ export function getRoutePillStyle(
     }
   }
 
-  const classic = (TRANSPORT_META[type] ?? TRANSPORT_META[0]).classicColor;
+  const classic = (TRANSPORT_META[t] ?? TRANSPORT_META[0]).classicColor;
   return {
     backgroundColor: classic,
     color: '#FFFFFF',

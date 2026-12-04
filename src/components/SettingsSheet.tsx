@@ -408,6 +408,53 @@ export function SettingsSheet({
           </label>
         </div>
 
+        {/* 3b. Special Vehicle Badges (all off by default for clean minimalism) */}
+        <div className="settings-card">
+          <div className="settings-card-title">Особые отметки ТС</div>
+
+          <label className="switch-row">
+            <span>Низкопольный транспорт</span>
+            <NativeSwitch
+              checked={settings.showLowFloorBadge}
+              ariaLabel="Низкопольный транспорт"
+              onChange={(checked) =>
+                onChangeSettings({
+                  ...settings,
+                  showLowFloorBadge: checked,
+                })
+              }
+            />
+          </label>
+
+          <label className="switch-row">
+            <span>Безналичная оплата / Оплати</span>
+            <NativeSwitch
+              checked={settings.showPaymentBadge}
+              ariaLabel="Безналичная оплата"
+              onChange={(checked) =>
+                onChangeSettings({
+                  ...settings,
+                  showPaymentBadge: checked,
+                })
+              }
+            />
+          </label>
+
+          <label className="switch-row">
+            <span>Возраст GPS-сигнала</span>
+            <NativeSwitch
+              checked={settings.showGpsAgeBadge}
+              ariaLabel="Возраст GPS-сигнала"
+              onChange={(checked) =>
+                onChangeSettings({
+                  ...settings,
+                  showGpsAgeBadge: checked,
+                })
+              }
+            />
+          </label>
+        </div>
+
         {/* 4. Transport Types Filter */}
         <div className="settings-card">
           <div className="settings-card-title">Виды транспорта на карте</div>

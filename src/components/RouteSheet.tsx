@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import {
   IconBack,
   IconClose,
-  IconCompass,
   IconFitRoute,
   IconPin,
   IconSpeed,
@@ -21,7 +20,11 @@ import type {
   SelectedRouteState,
   VehicleIconMode,
 } from '../types/transport';
-import { formatStopAddress, makeFavoriteRouteKey } from '../types/transport';
+import {
+  formatEtaMinutes,
+  formatStopAddress,
+  makeFavoriteRouteKey,
+} from '../types/transport';
 import {
   getCachedRouteStops,
   getCachedRouteTrack,
@@ -31,7 +34,7 @@ import {
   resolveVehicleDirection,
 } from '../api/transportApi';
 import { getRoutePillStyle, resolveMinskMetroLine } from '../data/minskMetro';
-import { getVehicleFigureSvg, getVehicleMiniGlyph } from '../utils/vehicleSvg';
+import { getVehicleMiniGlyph } from '../utils/vehicleSvg';
 import { computeRouteStopsEtas, motionEngine } from '../utils/motionEngine';
 
 interface RouteSheetProps {
@@ -39,6 +42,9 @@ interface RouteSheetProps {
   activeVehicle: ApiVehicle | null;
   liveVehiclesCount: number;
   vehicleIconMode: VehicleIconMode;
+  showLowFloorBadge?: boolean;
+  showPaymentBadge?: boolean;
+  showGpsAgeBadge?: boolean;
   favoriteRoutes: FavoriteRoute[];
   closing?: boolean;
   expandSignal?: number;
@@ -57,6 +63,9 @@ export function RouteSheet({
   activeVehicle,
   liveVehiclesCount,
   vehicleIconMode,
+  showLowFloorBadge = false,
+  showPaymentBadge = false,
+  showGpsAgeBadge = false,
   favoriteRoutes,
   closing = false,
   expandSignal,
@@ -84,7 +93,7 @@ export function RouteSheet({
   const [flipCount, setFlipCount] = useState(0);
   const [tick, setTick] = useState(0);
 
-  const { sheetRef, isCollapsed, sheetStyle, dragBind } = useSheetDragClose(
+  const { sheetRef, isCollapsed, isExpanded, sheetStyle, dragBind } = useSheetDragClose(
     onClose,
     expandSignal,
     closing
@@ -93,7 +102,7 @@ export function RouteSheet({
   // Refresh per-stop ETAs & active vehicle telemetry smoothly every second (surface routes)
   useEffect(() => {
     if (route.type === 4) return;
-    const timer = window.setInterval(() => setTick((t) => t + 1), activeVehicle ? 1000 : 3000);
+    const timer = window.setInterval(() => setTick((t) => t + 1), activeVehicle ? 1000 : 2500);
     return () => window.clearInterval(timer);
   }, [activeVehicle, route.type]);
 
@@ -130,7 +139,7 @@ export function RouteSheet({
     };
   }, [route.routeId]);
 
-  // Fetch route track and poll live vehicles of this route for per-stop arrival ETAs
+  // Fetch route track and poll live vehicles of this route for per-stop arrival ETAs (chained 3s cadence)
   useEffect(() => {
     if (route.type === 4) {
       setRouteTrack(null);
@@ -141,6 +150,18 @@ export function RouteSheet({
     const ac = new AbortController();
     let trackLocal: ApiRouteTrack | null = getCachedRouteTrack(route.routeId) ?? null;
     setRouteTrack(trackLocal);
+    let nextTimer: number | null = null;
+    let disposed = false;
+
+    const scheduleNext = () => {
+      if (disposed || ac.signal.aborted) return;
+      if (nextTimer !== null) window.clearTimeout(nextTimer);
+      nextTimer = window.setTimeout(() => {
+        nextTimer = null;
+        if (!document.hidden) void pollRouteLive();
+        else scheduleNext();
+      }, 3000);
+    };
 
     const pollRouteLive = async () => {
       try {
@@ -164,22 +185,28 @@ export function RouteSheet({
         setRouteVehicles(mapped);
       } catch {
         // Keep last known ETAs on transient network blip
+      } finally {
+        scheduleNext();
       }
     };
 
     void pollRouteLive();
-    const timer = window.setInterval(() => {
-      if (!document.hidden) void pollRouteLive();
-    }, 5000);
     const onWake = () => {
-      if (!document.hidden) void pollRouteLive();
+      if (!document.hidden && !disposed) {
+        if (nextTimer !== null) {
+          window.clearTimeout(nextTimer);
+          nextTimer = null;
+        }
+        void pollRouteLive();
+      }
     };
     document.addEventListener('visibilitychange', onWake);
     window.addEventListener('focus', onWake);
     window.addEventListener('pageshow', onWake);
     return () => {
+      disposed = true;
       ac.abort();
-      window.clearInterval(timer);
+      if (nextTimer !== null) window.clearTimeout(nextTimer);
       document.removeEventListener('visibilitychange', onWake);
       window.removeEventListener('focus', onWake);
       window.removeEventListener('pageshow', onWake);
@@ -268,11 +295,6 @@ export function RouteSheet({
     : activeVehicle
     ? Math.round(Number(activeVehicle.Speed) || 0)
     : 0;
-  const liveBearing = liveRec
-    ? Math.round(liveRec.displayBearing)
-    : activeVehicle
-    ? Math.round(Number(activeVehicle.Bearing) || 0)
-    : 0;
   const gpsAgeSec = liveRec
     ? Math.max(0, Math.round((performance.now() - liveRec.lastGpsChangeAt) / 1000))
     : null;
@@ -322,7 +344,7 @@ export function RouteSheet({
       ref={sheetRef}
       className={`sheet ${navClass} ${closing ? 'is-closing' : ''} ${
         isCollapsed ? 'is-collapsed' : ''
-      }`}
+      } ${isExpanded ? 'is-expanded' : ''}`}
       style={sheetStyle}
       aria-label="Карточка маршрута"
     >
@@ -351,31 +373,23 @@ export function RouteSheet({
                 М
               </span>
             ) : (
-              <>
+              <span
+                className="route-pill route-pill-lg"
+                style={
+                  {
+                    backgroundColor: pill.backgroundColor,
+                    color: pill.color,
+                    borderColor: pill.borderColor,
+                    '--pill-cutout': pill.cutoutColor,
+                  } as CSSProperties
+                }
+              >
                 <span
-                  className="route-pill route-pill-lg"
-                  style={
-                    {
-                      backgroundColor: pill.backgroundColor,
-                      color: pill.color,
-                      borderColor: pill.borderColor,
-                      '--pill-cutout': pill.cutoutColor,
-                    } as CSSProperties
-                  }
-                >
-                  <span
-                    className="route-pill-glyph"
-                    dangerouslySetInnerHTML={{ __html: getVehicleMiniGlyph(route.type) }}
-                  />
-                  <span>{route.number}</span>
-                </span>
-                <div
-                  className="route-mini-figure"
-                  dangerouslySetInnerHTML={{
-                    __html: getVehicleFigureSvg(route.type, 0.56, accentColor),
-                  }}
+                  className="route-pill-glyph"
+                  dangerouslySetInnerHTML={{ __html: getVehicleMiniGlyph(route.type) }}
                 />
-              </>
+                <span>{route.number}</span>
+              </span>
             )}
           </div>
 
@@ -461,17 +475,16 @@ export function RouteSheet({
                 <IconSpeed size={13} />
                 {liveSpeedKmh > 1 ? `${liveSpeedKmh} км/ч` : 'Стоит'}
               </span>
-              <span className="telemetry-chip mono-num">
-                <IconCompass size={13} />
-                {liveBearing}°
-              </span>
-              {gpsAgeSec !== null && (
+              {showGpsAgeBadge && gpsAgeSec !== null && (
                 <span className="telemetry-chip mono-num" title="Время с последнего смещения по GPS">
                   GPS {gpsAgeSec < 60 ? `${gpsAgeSec}с` : '>1м'}
                 </span>
               )}
-              {(activeVehicle.Equipment & 1) !== 0 && (
+              {showLowFloorBadge && (activeVehicle.Equipment & 1) !== 0 && (
                 <span className="telemetry-chip">Низкопольный</span>
+              )}
+              {showPaymentBadge && (activeVehicle.PaymentSystems ?? 0) > 0 && (
+                <span className="telemetry-chip">Оплата QR / карта</span>
               )}
             </div>
           )}
@@ -479,14 +492,15 @@ export function RouteSheet({
       )}
 
       <AnimatedSheetBody
-        minHeight={180}
+        minHeight={148}
         resetScrollKey={`${route.routeId}-${effectiveDir}`}
         loading={isStopsLoading}
         preserveHeight={navMode !== 'open'}
+        expanded={isExpanded}
       >
         {isStopsLoading && (
           <div className="skeleton-timeline panel-fade" aria-label="Загрузка списка остановок">
-            {Array.from({ length: 6 }).map((_, idx) => (
+            {Array.from({ length: 5 }).map((_, idx) => (
               <div key={idx} className="skeleton-timeline-row">
                 <span className="skeleton-dot" />
                 <div className="skeleton-col">
@@ -536,7 +550,7 @@ export function RouteSheet({
                         title="Расчётное время до прибытия ближайшего ТС этого маршрута"
                       >
                         {eta.isArriving && <span className="live-pulse" />}
-                        {eta.isArriving ? '<1 мин' : `${eta.minutes} мин`}
+                        {formatEtaMinutes(eta.minutes, eta.isArriving)}
                       </span>
                     ) : (
                       <IconPin size={14} className="timeline-pin" />

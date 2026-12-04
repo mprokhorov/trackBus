@@ -1,11 +1,15 @@
-// Service Worker for Транспорт BY PWA:
+// Service Worker for trackBus PWA:
 // - App shell cache-first / stale-while-revalidate
-// - Map tile cache (OpenFreeMap / Esri / Google / Carto) with LRU cap for instant rendering
+// - Multi-zoom persistent map tile cache (3,500 tiles across OpenFreeMap / Esri / Google / Carto)
+//   with canonical Google mt0..mt3 keys and smart eviction preserving overview zooms (z <= 14)
+// - Dedicated font/glyph cache so map labels never compete with tile quota
 // - Network-only for live /api/* vehicle positions
 
-const SHELL_CACHE = 'tby-shell-v26';
-const TILE_CACHE = 'tby-tiles-v2';
-const MAX_TILES = 800;
+const SHELL_CACHE = 'tby-shell-v27';
+const TILE_CACHE = 'tby-tiles-v3';
+const FONT_CACHE = 'tby-fonts-v1';
+const MAX_TILES = 3500;
+const TRIM_EVERY_N_WRITES = 40;
 
 const TILE_HOSTS = [
   'tiles.openfreemap.org',
@@ -16,6 +20,13 @@ const TILE_HOSTS = [
   'mt2.google.com',
   'mt3.google.com',
 ];
+
+const FONT_HOSTS = [
+  'fonts.googleapis.com',
+  'fonts.gstatic.com',
+];
+
+let tileWritesSinceTrim = 0;
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
@@ -37,24 +48,58 @@ self.addEventListener('install', (event) => {
 });
 
 self.addEventListener('activate', (event) => {
+  const keep = new Set([SHELL_CACHE, TILE_CACHE, FONT_CACHE]);
   event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(
-        keys
-          .filter((k) => k !== SHELL_CACHE && k !== TILE_CACHE)
-          .map((k) => caches.delete(k))
+    caches
+      .keys()
+      .then((keys) =>
+        Promise.all(keys.filter((k) => !keep.has(k)).map((k) => caches.delete(k)))
       )
-    ).then(() => self.clients.claim())
+      .then(() => self.clients.claim())
   );
 });
+
+/**
+ * Normalizes Google satellite subdomain mirrors (mt0..mt3) to a single canonical URL
+ * so the same map tile hits cache 100% of the time instead of 25%.
+ */
+function canonicalTileKey(url) {
+  if (/^mt[0-3]\.google\.com$/i.test(url.hostname)) {
+    return `https://mt.google.com${url.pathname}${url.search}`;
+  }
+  return url.href;
+}
+
+/**
+ * Extracts zoom level from OpenFreeMap / Esri / Google tile URLs when present.
+ * Overview tiles (z <= 14) are preserved preferentially during LRU trim.
+ */
+function extractZoomFromUrl(urlStr) {
+  const qz = /[?&]z=(\d+)/.exec(urlStr);
+  if (qz) return Number(qz[1]);
+  const esri = /\/tile\/(\d+)\/\d+\/\d+/.exec(urlStr);
+  if (esri) return Number(esri[1]);
+  const zxy = /\/(\d+)\/\d+\/\d+(?:\.pbf|\.mvt|\.png|\.jpg|\.webp)?/.exec(urlStr);
+  if (zxy) return Number(zxy[1]);
+  return 99;
+}
 
 async function trimTileCache() {
   const cache = await caches.open(TILE_CACHE);
   const keys = await cache.keys();
-  if (keys.length > MAX_TILES) {
-    const drop = keys.slice(0, keys.length - MAX_TILES);
-    await Promise.all(drop.map((k) => cache.delete(k)));
+  if (keys.length <= MAX_TILES) return;
+
+  const excess = keys.length - MAX_TILES + 120;
+  // Evict oldest high-zoom detail tiles first; keep overview zooms (z <= 14) cached longer
+  const highZoom = [];
+  const lowZoom = [];
+  for (const k of keys) {
+    const z = extractZoomFromUrl(k.url);
+    if (z <= 14) lowZoom.push(k);
+    else highZoom.push(k);
   }
+  const drop = highZoom.concat(lowZoom).slice(0, excess);
+  await Promise.all(drop.map((k) => cache.delete(k)));
 }
 
 self.addEventListener('fetch', (event) => {
@@ -63,19 +108,66 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(req.url);
 
-  // Never cache live API
+  // Never cache live transport API
   if (url.pathname.includes('/api/')) return;
 
-  // Cache map tiles aggressively for zero-flicker pan/zoom
-  if (TILE_HOSTS.some((h) => url.hostname.endsWith(h))) {
+  // Permanent font & map-glyph cache (OpenFreeMap /fonts/* and Google Fonts)
+  const isMapFont =
+    (url.hostname.endsWith('tiles.openfreemap.org') && url.pathname.includes('/fonts/')) ||
+    FONT_HOSTS.some((h) => url.hostname.endsWith(h));
+
+  if (isMapFont) {
+    event.respondWith(
+      caches.open(FONT_CACHE).then(async (cache) => {
+        const cached = await cache.match(url.href, { ignoreVary: true });
+        if (cached) return cached;
+        const resp = await fetch(req);
+        if (resp.ok || resp.type === 'opaque') {
+          cache.put(url.href, resp.clone()).catch(() => {});
+        }
+        return resp;
+      })
+    );
+    return;
+  }
+
+  // OpenFreeMap TileJSON manifest (/planet): stale-while-revalidate so offline startup is instant
+  if (url.hostname.endsWith('tiles.openfreemap.org') && url.pathname === '/planet') {
     event.respondWith(
       caches.open(TILE_CACHE).then(async (cache) => {
-        const cached = await cache.match(req);
+        const cached = await cache.match(url.href, { ignoreVary: true });
+        const net = fetch(req)
+          .then((resp) => {
+            if (resp.ok) cache.put(url.href, resp.clone()).catch(() => {});
+            return resp;
+          })
+          .catch(() => cached);
+        return cached || net;
+      })
+    );
+    return;
+  }
+
+  // Multi-zoom map tiles: cache-first with canonical key for instant zero-square revisit
+  if (TILE_HOSTS.some((h) => url.hostname.endsWith(h))) {
+    const key = canonicalTileKey(url);
+    event.respondWith(
+      caches.open(TILE_CACHE).then(async (cache) => {
+        const cached = await cache.match(key, { ignoreVary: true });
         if (cached) return cached;
         try {
           const resp = await fetch(req);
           if (resp.ok || resp.type === 'opaque') {
-            cache.put(req, resp.clone()).then(trimTileCache).catch(() => {});
+            cache
+              .put(key, resp.clone())
+              .then(() => {
+                tileWritesSinceTrim += 1;
+                if (tileWritesSinceTrim >= TRIM_EVERY_N_WRITES) {
+                  tileWritesSinceTrim = 0;
+                  return trimTileCache();
+                }
+              })
+              .catch(() => {});
           }
           return resp;
         } catch (err) {

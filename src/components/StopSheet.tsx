@@ -53,7 +53,6 @@ import {
   type TripStopArrival,
 } from '../api/transportApi';
 import {
-  formatDistanceM,
   motionEngine,
   reconcileScoreboardItem,
 } from '../utils/motionEngine';
@@ -983,11 +982,6 @@ export function StopSheet({
                 );
               }
 
-              const distLabel =
-                rec.isLivePrimary && rec.distToStopM !== null
-                  ? formatDistanceM(rec.distToStopM)
-                  : null;
-
               return (
                 <button
                   key={`${item.RouteId}-${item.EndStop}`}
@@ -1022,16 +1016,13 @@ export function StopSheet({
                     <span>{item.Number}</span>
                   </span>
 
-                  <div className="scoreboard-main">
-                    <RouteEndpoints
-                      start={startStopName}
-                      finish={finishStopName}
-                      loadingStart={loadingRoutes && !startStopName}
-                      accentColor={pill.lineColor}
-                      size="md"
-                    />
-                    {distLabel && <div className="scoreboard-meta">{distLabel}</div>}
-                  </div>
+                  <RouteEndpoints
+                    start={startStopName}
+                    finish={finishStopName}
+                    loadingStart={loadingRoutes && !startStopName}
+                    accentColor={pill.lineColor}
+                    size="md"
+                  />
 
                   <div className="scoreboard-times">
                     {rec.primaryMinutes !== null && (

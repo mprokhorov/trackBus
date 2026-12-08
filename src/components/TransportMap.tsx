@@ -310,40 +310,53 @@ export function TransportMap({
       const ctx = canvas.getContext('2d');
       if (!ctx) return null;
       const c = size / 2;
-      const pad = 5;
-      const outerSide = size - pad * 2;
+      const pad = 7;
+      const side = size - pad * 2;
+      const radius = 10;
 
-      // Tight architectural shadow + crisp white outer square frame
+      // Soft natural elevation shadow (no white outer outline)
       ctx.save();
-      ctx.shadowColor = 'rgba(10, 14, 22, 0.38)';
-      ctx.shadowBlur = 4;
-      ctx.shadowOffsetY = 1.5;
-      drawRoundRect(ctx, pad, pad, outerSide, outerSide, 8);
-      ctx.fillStyle = '#FFFFFF';
+      ctx.shadowColor = 'rgba(8, 15, 28, 0.36)';
+      ctx.shadowBlur = 6.5;
+      ctx.shadowOffsetY = 2.2;
+      drawRoundRect(ctx, pad, pad, side, side, radius);
+      ctx.fillStyle = fill;
       ctx.fill();
       ctx.restore();
 
-      // Solid strict matte core square
-      const inset = 3;
-      const innerSide = outerSide - inset * 2;
-      drawRoundRect(ctx, pad + inset, pad + inset, innerSide, innerSide, 5.5);
-      ctx.fillStyle = fill;
-      ctx.fill();
+      // Clip to squircle for soft Liquid Glass pillow-bevel gradient & gentle top sheen
+      ctx.save();
+      drawRoundRect(ctx, pad, pad, side, side, radius);
+      ctx.clip();
 
-      // Subtle hairline inner rim for crisp definition on any map background
-      ctx.strokeStyle = 'rgba(0, 0, 0, 0.14)';
-      ctx.lineWidth = 1;
+      const bevelGrad = ctx.createLinearGradient(0, pad, 0, pad + side);
+      bevelGrad.addColorStop(0, 'rgba(255, 255, 255, 0.28)');
+      bevelGrad.addColorStop(0.42, 'rgba(255, 255, 255, 0.05)');
+      bevelGrad.addColorStop(0.78, 'rgba(0, 0, 0, 0)');
+      bevelGrad.addColorStop(1, 'rgba(0, 0, 0, 0.10)');
+      ctx.fillStyle = bevelGrad;
+      ctx.fillRect(pad, pad, side, side);
+
+      // Subtle inner top specular rim for light convexity
+      const rimGrad = ctx.createLinearGradient(0, pad, 0, pad + side);
+      rimGrad.addColorStop(0, 'rgba(255, 255, 255, 0.42)');
+      rimGrad.addColorStop(0.35, 'rgba(255, 255, 255, 0.06)');
+      rimGrad.addColorStop(1, 'rgba(0, 0, 0, 0.08)');
+      drawRoundRect(ctx, pad + 0.75, pad + 0.75, side - 1.5, side - 1.5, radius - 0.75);
+      ctx.strokeStyle = rimGrad;
+      ctx.lineWidth = 1.25;
       ctx.stroke();
 
       drawGlyph(ctx, c);
+      ctx.restore();
       return ctx.getImageData(0, 0, size, size);
     };
 
     if (!map.hasImage('ground-stop-pin')) {
-      const img = makeSquareBadge(52, '#0E9B56', (ctx, c) => {
+      // Vivid cool emerald-jade green that stands out clearly against satellite & park foliage
+      const img = makeSquareBadge(54, '#00B37E', (ctx, c) => {
         ctx.save();
-        // Map 24x24 shelter geometry cleanly into the 36x36 core square
-        const s = 1.16;
+        const s = 1.12;
         ctx.translate(c - 12 * s, c - 12 * s);
         ctx.scale(s, s);
 
@@ -390,7 +403,7 @@ export function TransportMap({
     }
 
     if (!map.hasImage('tram-stop-pin')) {
-      const img = makeSquareBadge(52, '#00A8B5', (ctx, c) => {
+      const img = makeSquareBadge(54, '#00A8B5', (ctx, c) => {
         // Overhead pantograph bar
         ctx.strokeStyle = '#FFFFFF';
         ctx.lineWidth = 2;
@@ -426,7 +439,7 @@ export function TransportMap({
       if (img) map.addImage('tram-stop-pin', img, { pixelRatio: 2 });
     }
 
-    // Stylized narrow red Metro "М" pin with crisp white halo & soft shadow
+    // Stylized narrow red Metro "М" pin with soft shadow and subtle pillow gradient (no white border)
     if (!map.hasImage('metro-pin')) {
       const w = 56;
       const h = 42;
@@ -452,31 +465,34 @@ export function TransportMap({
           ctx.closePath();
         };
 
-        // Crisp white contour halo with subtle architectural drop shadow
+        // Soft elevation shadow + solid vivid red fill
         ctx.save();
-        ctx.shadowColor = 'rgba(10, 14, 22, 0.36)';
-        ctx.shadowBlur = 4;
-        ctx.shadowOffsetY = 1.5;
-        ctx.strokeStyle = '#FFFFFF';
-        ctx.lineWidth = 6.2;
-        ctx.lineJoin = 'round';
-        traceMetroM();
-        ctx.stroke();
-        ctx.fillStyle = '#FFFFFF';
-        ctx.fill();
-        ctx.restore();
-
-        // Solid vivid red fill (never pink)
+        ctx.shadowColor = 'rgba(8, 15, 28, 0.42)';
+        ctx.shadowBlur = 5.5;
+        ctx.shadowOffsetY = 2;
         ctx.fillStyle = '#E02424';
         traceMetroM();
         ctx.fill();
+        ctx.restore();
+
+        // Gentle pillow-bevel sheen clipped to the "М" silhouette
+        ctx.save();
+        traceMetroM();
+        ctx.clip();
+        const mGrad = ctx.createLinearGradient(0, 10, 0, 34);
+        mGrad.addColorStop(0, 'rgba(255, 255, 255, 0.25)');
+        mGrad.addColorStop(0.45, 'rgba(255, 255, 255, 0.04)');
+        mGrad.addColorStop(1, 'rgba(0, 0, 0, 0.12)');
+        ctx.fillStyle = mGrad;
+        ctx.fillRect(8, 9, 40, 26);
+        ctx.restore();
 
         map.addImage('metro-pin', ctx.getImageData(0, 0, w, h), { pixelRatio: 2 });
       }
     }
 
     if (!map.hasImage('fav-stop-pin')) {
-      const img = makeSquareBadge(54, '#D97706', (ctx, c) => {
+      const img = makeSquareBadge(56, '#D97706', (ctx, c) => {
         ctx.fillStyle = '#FFFFFF';
         ctx.beginPath();
         for (let i = 0; i < 10; i++) {

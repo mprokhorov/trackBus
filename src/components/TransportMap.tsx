@@ -41,7 +41,7 @@ import {
   getSelectedSettlements,
   isPointInSettlements,
 } from '../data/settlements';
-import { getRouteDisplayColor } from '../data/minskMetro';
+import { getRouteDisplayColor, resolveMetroStationLine } from '../data/minskMetro';
 import { triggerHaptic } from '../utils/haptics';
 import {
   HOUSE_NUMBER_LAYER_IDS,
@@ -724,8 +724,14 @@ export function TransportMap({
                 ? [
                     'match',
                     ['get', 'category'],
+                    'metro-moskovskaya',
+                    '#5CB8FF',
+                    'metro-avtozavodskaya',
+                    '#FF7A85',
+                    'metro-zelenoluzhskaya',
+                    '#4ADE80',
                     'metro',
-                    '#F04438',
+                    '#FF7A85',
                     'tram',
                     '#67E8F9',
                     '#FFFFFF',
@@ -733,8 +739,14 @@ export function TransportMap({
                 : [
                     'match',
                     ['get', 'category'],
+                    'metro-moskovskaya',
+                    '#1163A3',
+                    'metro-avtozavodskaya',
+                    '#9C1423',
+                    'metro-zelenoluzhskaya',
+                    '#137C3A',
                     'metro',
-                    '#B91C1C',
+                    '#9C1423',
                     'tram',
                     '#0E7490',
                     '#0C4A2C',
@@ -884,8 +896,15 @@ export function TransportMap({
           .filter((st) => !favIds.has(String(st.StopId)) && !overlapsSelectedStop(st))
           .map((st) => {
             const isMetro = st.StopType === 2;
+            const metroLine = isMetro ? resolveMetroStationLine(st.StopName) : null;
             const isTram = !isMetro && tramIds.has(String(st.StopId));
-            const category = isMetro ? 'metro' : isTram ? 'tram' : 'ground';
+            const category = isMetro
+              ? metroLine
+                ? `metro-${metroLine.lineId}`
+                : 'metro'
+              : isTram
+                ? 'tram'
+                : 'ground';
             const icon = isMetro ? 'metro-pin' : isTram ? 'tram-stop-pin' : 'ground-stop-pin';
             const sortKey = isMetro ? 1 : isTram ? 2 : 3;
             return {

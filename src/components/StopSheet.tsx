@@ -220,6 +220,19 @@ type DayGroup = 'weekday' | 'sat' | 'sun';
 const TAB_ORDER: StopTab[] = ['scoreboard', 'schedule', 'routes'];
 const DAY_ORDER: DayGroup[] = ['weekday', 'sat', 'sun'];
 
+interface ExitingScoreboardRow {
+  key: string;
+  item: ApiScoreboardItem;
+  top: number;
+  width: number;
+  height: number;
+  expiresAt: number;
+}
+
+function getScoreboardRowKey(item: ApiScoreboardItem): string {
+  return `${item.RouteId}-${item.EndStop}`;
+}
+
 function normalizeStopRoutes(list: ApiRouteSummary[]): ApiRouteSummary[] {
   const seen = new Set<string>();
   const unique: ApiRouteSummary[] = [];
@@ -298,6 +311,18 @@ export function StopSheet({
   const [loadingRoutes, setLoadingRoutes] = useState(() => !initialRoutesCached);
   const [error, setError] = useState<string | null>(null);
   const boardReqSeqRef = useRef(0);
+  const scoreboardListRef = useRef<HTMLDivElement | null>(null);
+  const scoreboardRef = useRef<ApiScoreboardItem[]>(scoreboard);
+  const tabRef = useRef<StopTab>(tab);
+  const hasBoardRenderedRef = useRef<boolean>((initialBoardSnap?.items.length ?? 0) > 0);
+  const pendingFlipRef = useRef<{
+    rects: Map<string, number>;
+    prevKeys: Set<string>;
+  } | null>(null);
+  const [exitingRows, setExitingRows] = useState<ExitingScoreboardRow[]>([]);
+  const exitingTimersRef = useRef<number[]>([]);
+  scoreboardRef.current = scoreboard;
+  tabRef.current = tab;
 
   // Schedule state (seeded synchronously from session cache when available)
   const initialSchedRouteId = initialRoutesCached?.[0]?.RouteId ?? null;
@@ -461,6 +486,35 @@ export function StopSheet({
     []
   );
 
+  const clearExitingState = useCallback(() => {
+    for (const id of exitingTimersRef.current) {
+      window.clearTimeout(id);
+    }
+    exitingTimersRef.current = [];
+    pendingFlipRef.current = null;
+    setExitingRows([]);
+  }, []);
+
+  useEffect(() => {
+    clearExitingState();
+    hasBoardRenderedRef.current = false;
+  }, [stop.StopId, enabledTypes, clearExitingState]);
+
+  useEffect(() => {
+    if (tab !== 'scoreboard') {
+      clearExitingState();
+    }
+  }, [tab, clearExitingState]);
+
+  useEffect(() => {
+    return () => {
+      for (const id of exitingTimersRef.current) {
+        window.clearTimeout(id);
+      }
+      exitingTimersRef.current = [];
+    };
+  }, []);
+
   const loadScoreboard = useCallback(
     async (signal?: AbortSignal, silent = false) => {
       const seq = ++boardReqSeqRef.current;
@@ -471,9 +525,91 @@ export function StopSheet({
         items.sort((a, b) => {
           const sa = a.Info?.[0] ?? (a.InfoM?.[0] ?? 9999) * 60;
           const sb = b.Info?.[0] ?? (b.InfoM?.[0] ?? 9999) * 60;
-          return sa - sb;
+          if (sa !== sb) return sa - sb;
+          const numCmp = String(a.Number).localeCompare(String(b.Number), 'ru', { numeric: true });
+          if (numCmp !== 0) return numCmp;
+          return String(a.RouteId).localeCompare(String(b.RouteId));
         });
         const fetchedWallAt = Date.now();
+
+        // Capture current visual positions (First) before React commits the updated list
+        const prevItems = scoreboardRef.current;
+        const listEl = scoreboardListRef.current;
+        const reducedMotion =
+          typeof window !== 'undefined' &&
+          window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+        if (
+          !reducedMotion &&
+          tabRef.current === 'scoreboard' &&
+          listEl &&
+          prevItems.length > 0 &&
+          hasBoardRenderedRef.current
+        ) {
+          const listRect = listEl.getBoundingClientRect();
+          const prevRects = new Map<string, number>();
+          const prevBoxes = new Map<string, { top: number; width: number; height: number }>();
+
+          const rowNodes = listEl.querySelectorAll<HTMLElement>('[data-sb-key]:not(.is-exiting)');
+          rowNodes.forEach((node) => {
+            const k = node.dataset.sbKey;
+            if (!k) return;
+            const r = node.getBoundingClientRect();
+            const relTop = r.top - listRect.top;
+            prevRects.set(k, relTop);
+            prevBoxes.set(k, { top: relTop, width: r.width, height: r.height });
+          });
+
+          const nextKeySet = new Set(items.map(getScoreboardRowKey));
+          const newlyExiting: ExitingScoreboardRow[] = [];
+          const exitDurationMs = 450;
+
+          for (const prevItem of prevItems) {
+            const k = getScoreboardRowKey(prevItem);
+            if (!nextKeySet.has(k)) {
+              const box = prevBoxes.get(k);
+              if (box) {
+                newlyExiting.push({
+                  key: k,
+                  item: prevItem,
+                  top: box.top,
+                  width: box.width,
+                  height: box.height,
+                  expiresAt: fetchedWallAt + exitDurationMs,
+                });
+              }
+            }
+          }
+
+          if (newlyExiting.length > 0) {
+            const newlyKeys = new Set(newlyExiting.map((r) => r.key));
+            setExitingRows((prev) => [
+              ...prev.filter((r) => !nextKeySet.has(r.key) && !newlyKeys.has(r.key)),
+              ...newlyExiting,
+            ]);
+            const tid = window.setTimeout(() => {
+              const nowCleanup = Date.now();
+              setExitingRows((prev) => prev.filter((r) => r.expiresAt > nowCleanup));
+              exitingTimersRef.current = exitingTimersRef.current.filter((id) => id !== tid);
+            }, exitDurationMs + 30);
+            exitingTimersRef.current.push(tid);
+          } else {
+            // If a previously exiting route re-appeared, cancel its ghost immediately
+            setExitingRows((prev) =>
+              prev.some((r) => nextKeySet.has(r.key))
+                ? prev.filter((r) => !nextKeySet.has(r.key))
+                : prev
+            );
+          }
+
+          if (prevRects.size > 0) {
+            pendingFlipRef.current = {
+              rects: prevRects,
+              prevKeys: new Set(prevItems.map(getScoreboardRowKey)),
+            };
+          }
+        }
+
         setScoreboard(items);
         setBoardFetchedAt(fetchedWallAt);
         setNowTs(fetchedWallAt);
@@ -493,6 +629,128 @@ export function StopSheet({
     },
     [stop, enabledTypes, enrichApproachingVehicles]
   );
+
+  // FLIP animation after scoreboard updates:
+  // - Departed routes with a next trip glide down smoothly into their new lower slot
+  // - Remaining routes fill the vacated space with a subtle cascading spring bounce
+  // - Newly appearing routes fade/scale in gently
+  useLayoutEffect(() => {
+    if (tab !== 'scoreboard') {
+      pendingFlipRef.current = null;
+      return;
+    }
+    if (scoreboard.length > 0) {
+      hasBoardRenderedRef.current = true;
+    }
+
+    const pending = pendingFlipRef.current;
+    if (!pending) return;
+    pendingFlipRef.current = null;
+
+    const listEl = scoreboardListRef.current;
+    if (!listEl) return;
+
+    const rowNodes = Array.from(
+      listEl.querySelectorAll<HTMLElement>('[data-sb-key]:not(.is-exiting)')
+    );
+    if (rowNodes.length === 0) return;
+
+    // Cancel any in-flight FLIP animations so we measure clean final layout coordinates (Last)
+    for (const node of rowNodes) {
+      for (const anim of node.getAnimations()) {
+        if (anim.id === 'sb-flip') anim.cancel();
+      }
+      node.classList.remove('is-flip-up', 'is-flip-down');
+    }
+
+    const listRect = listEl.getBoundingClientRect();
+    let upCascadeIdx = 0;
+
+    for (const node of rowNodes) {
+      const k = node.dataset.sbKey;
+      if (!k) continue;
+
+      const prevTop = pending.rects.get(k);
+      if (prevTop === undefined) {
+        // Newly entered route while viewing live scoreboard
+        if (!pending.prevKeys.has(k)) {
+          const anim = node.animate(
+            [
+              { opacity: 0, transform: 'translate3d(0, 14px, 0) scale(0.95)' },
+              { opacity: 1, transform: 'translate3d(0, 0, 0) scale(1)' },
+            ],
+            {
+              duration: 380,
+              easing: 'cubic-bezier(0.22, 1.12, 0.36, 1)',
+            }
+          );
+          anim.id = 'sb-flip';
+        }
+        continue;
+      }
+
+      const nextTop = node.getBoundingClientRect().top - listRect.top;
+      const dy = prevTop - nextTop;
+      if (Math.abs(dy) < 2) continue;
+
+      const dist = Math.abs(dy);
+      if (dy < 0) {
+        // Moved DOWN (departed bus/tram/metro with a later trip taking a lower slot)
+        const duration = Math.min(740, Math.max(480, 410 + dist * 0.42));
+        const settleOvershoot = Math.min(6, Math.max(2.5, dist * 0.04));
+        node.classList.add('is-flip-down');
+        const anim = node.animate(
+          [
+            { transform: `translate3d(0, ${dy}px, 0) scale(1)`, opacity: 1, offset: 0 },
+            {
+              transform: `translate3d(0, ${dy * 0.72}px, 0) scale(0.955)`,
+              opacity: 0.78,
+              offset: 0.24,
+            },
+            {
+              transform: `translate3d(0, ${settleOvershoot}px, 0) scale(0.992)`,
+              opacity: 0.98,
+              offset: 0.82,
+            },
+            { transform: 'translate3d(0, 0, 0) scale(1)', opacity: 1, offset: 1 },
+          ],
+          {
+            duration,
+            easing: 'cubic-bezier(0.22, 0.88, 0.32, 1)',
+          }
+        );
+        anim.id = 'sb-flip';
+        const cleanup = () => node.classList.remove('is-flip-down');
+        anim.onfinish = cleanup;
+        anim.oncancel = cleanup;
+      } else {
+        // Moved UP (filling the vacated space with a subtle cascading bounce)
+        const delay = Math.min(upCascadeIdx * 20, 120);
+        upCascadeIdx += 1;
+        const duration = Math.min(560, Math.max(420, 370 + dist * 0.34));
+        const overshoot = Math.min(6, Math.max(2.5, dist * 0.065));
+        node.classList.add('is-flip-up');
+        const anim = node.animate(
+          [
+            { transform: `translate3d(0, ${dy}px, 0)`, offset: 0 },
+            { transform: `translate3d(0, ${-overshoot}px, 0)`, offset: 0.66 },
+            { transform: `translate3d(0, ${overshoot * 0.3}px, 0)`, offset: 0.86 },
+            { transform: 'translate3d(0, 0, 0)', offset: 1 },
+          ],
+          {
+            duration,
+            delay,
+            easing: 'cubic-bezier(0.24, 0.86, 0.34, 1)',
+            fill: 'backwards',
+          }
+        );
+        anim.id = 'sb-flip';
+        const cleanup = () => node.classList.remove('is-flip-up');
+        anim.onfinish = cleanup;
+        anim.oncancel = cleanup;
+      }
+    }
+  }, [scoreboard, tab]);
 
   const loadRoutes = useCallback(async () => {
     const cached = getCachedStopRoutes(stop.StopId, [0, 1, 2, 3, 4]);
@@ -851,7 +1109,11 @@ export function StopSheet({
         expanded={isExpanded}
       >
         {tab === 'scoreboard' && (
-          <div key="tab-scoreboard" className={`scoreboard-list tab-pane tab-pane-${tabDir}`}>
+          <div
+            key="tab-scoreboard"
+            ref={scoreboardListRef}
+            className={`scoreboard-list tab-pane tab-pane-${tabDir}`}
+          >
             {error && <div className="empty-box">{error}</div>}
 
             {loadingBoard && scoreboard.length === 0 && (
@@ -869,178 +1131,225 @@ export function StopSheet({
               </div>
             )}
 
-            {!loadingBoard && !error && scoreboard.length === 0 && (
+            {!loadingBoard && !error && scoreboard.length === 0 && exitingRows.length === 0 && (
               <div className="empty-box">
                 Нет ближайших рейсов по выбранным видам транспорта
               </div>
             )}
 
-            {scoreboard.map((item, idx) => {
-              const metroLine =
-                item.Type === 4
-                  ? resolveMinskMetroLine({
-                      routeId: item.RouteId,
-                      number: item.Number,
-                      finishStopName: item.EndStop,
-                    })
-                  : null;
-              const pill = getRoutePillStyle(item.Type, vehicleIconMode, {
-                routeId: item.RouteId,
-                number: item.Number,
-                finishStopName: item.EndStop,
-              });
-              const veh1 =
-                item.IdVehicle1 && Number(item.IdVehicle1) > 0
-                  ? item.IdVehicle1
+            {(() => {
+              const renderScoreboardCard = (
+                item: ApiScoreboardItem,
+                idx: number,
+                exitingMeta?: ExitingScoreboardRow
+              ) => {
+                const rowKey = getScoreboardRowKey(item);
+                const isExiting = Boolean(exitingMeta);
+                const useInitialEnter = !isExiting && !hasBoardRenderedRef.current;
+
+                const metroLine =
+                  item.Type === 4
+                    ? resolveMinskMetroLine({
+                        routeId: item.RouteId,
+                        number: item.Number,
+                        finishStopName: item.EndStop,
+                      })
+                    : null;
+                const pill = getRoutePillStyle(item.Type, vehicleIconMode, {
+                  routeId: item.RouteId,
+                  number: item.Number,
+                  finishStopName: item.EndStop,
+                });
+                const veh1 =
+                  item.IdVehicle1 && Number(item.IdVehicle1) > 0
+                    ? item.IdVehicle1
+                    : undefined;
+
+                // Match scoreboard route with stop's routes list to display full Start -> Finish
+                const candidates = routeEndpointsByRoute.get(String(item.RouteId)) ?? [];
+                const normEnd = (item.EndStop || '').trim().toLowerCase();
+                const matchedRoute =
+                  candidates.find(
+                    (c) => (c.FinishStopName || '').trim().toLowerCase() === normEnd
+                  ) ??
+                  candidates.find((c) => {
+                    const f = (c.FinishStopName || '').trim().toLowerCase();
+                    return f && normEnd && (f.includes(normEnd) || normEnd.includes(f));
+                  }) ??
+                  (candidates.length === 1 ? candidates[0] : undefined);
+
+                const startStopName =
+                  metroLine?.startStopName || matchedRoute?.StartStopName || '';
+                const finishStopName =
+                  item.EndStop ||
+                  matchedRoute?.FinishStopName ||
+                  metroLine?.finishStopName ||
+                  '';
+
+                const rec = reconcileScoreboardItem({
+                  item,
+                  stop,
+                  fetchedAt: boardFetchedAt,
+                  now: nowTs,
+                  track: getCachedRouteTrack(String(item.RouteId)),
+                });
+
+                const exitingPosStyle: CSSProperties | undefined = exitingMeta
+                  ? {
+                      top: `${exitingMeta.top}px`,
+                      width: `${exitingMeta.width}px`,
+                      height: `${exitingMeta.height}px`,
+                    }
                   : undefined;
 
-              // Match scoreboard route with stop's routes list to display full Start -> Finish
-              const candidates = routeEndpointsByRoute.get(String(item.RouteId)) ?? [];
-              const normEnd = (item.EndStop || '').trim().toLowerCase();
-              const matchedRoute =
-                candidates.find(
-                  (c) => (c.FinishStopName || '').trim().toLowerCase() === normEnd
-                ) ??
-                candidates.find((c) => {
-                  const f = (c.FinishStopName || '').trim().toLowerCase();
-                  return f && normEnd && (f.includes(normEnd) || normEnd.includes(f));
-                }) ??
-                (candidates.length === 1 ? candidates[0] : undefined);
-
-              const startStopName =
-                metroLine?.startStopName || matchedRoute?.StartStopName || '';
-              const finishStopName =
-                item.EndStop ||
-                matchedRoute?.FinishStopName ||
-                metroLine?.finishStopName ||
-                '';
-
-              const rec = reconcileScoreboardItem({
-                item,
-                stop,
-                fetchedAt: boardFetchedAt,
-                now: nowTs,
-                track: getCachedRouteTrack(String(item.RouteId)),
-              });
-
-              // Compact diagonal platform diagram on top for Minsk Metro directions
-              if (metroLine) {
-                const remainingStations = getRemainingMetroStations(metroLine, stop.StopName);
-                return (
-                  <div
-                    key={`${item.RouteId}-${item.EndStop}`}
-                    className="metro-direction-card list-item-enter"
-                    style={
-                      {
-                        '--metro-color': metroLine.color,
-                        '--stagger-i': Math.min(idx, 8),
-                      } as CSSProperties
-                    }
-                  >
-                    <MetroDiagonalStrip
-                      stations={remainingStations}
-                      color={metroLine.color}
-                    />
-                    <button
-                      type="button"
-                      className="metro-direction-head"
-                      onClick={() =>
-                        handleOpenRouteWithResolvedDir(
-                          item.RouteId,
-                          item.Number,
-                          item.Type,
-                          { finishStopName },
-                          veh1
-                        )
+                // Compact diagonal platform diagram on top for Minsk Metro directions
+                if (metroLine) {
+                  const remainingStations = getRemainingMetroStations(metroLine, stop.StopName);
+                  return (
+                    <div
+                      key={isExiting ? `exit-${rowKey}-${exitingMeta?.expiresAt}` : rowKey}
+                      data-sb-key={isExiting ? undefined : rowKey}
+                      aria-hidden={isExiting || undefined}
+                      className={`metro-direction-card ${useInitialEnter ? 'list-item-enter' : ''} ${
+                        isExiting ? 'is-exiting' : ''
+                      }`}
+                      style={
+                        {
+                          '--metro-color': metroLine.color,
+                          ...(useInitialEnter ? { '--stagger-i': Math.min(idx, 8) } : {}),
+                          ...exitingPosStyle,
+                        } as CSSProperties
                       }
                     >
-                      <span
-                        className="route-pill is-metro-pill"
-                        style={{
-                          backgroundColor: pill.backgroundColor,
-                          color: pill.color,
-                        }}
+                      <MetroDiagonalStrip
+                        stations={remainingStations}
+                        color={metroLine.color}
+                      />
+                      <button
+                        type="button"
+                        className="metro-direction-head"
+                        tabIndex={isExiting ? -1 : undefined}
+                        onClick={
+                          isExiting
+                            ? undefined
+                            : () =>
+                                handleOpenRouteWithResolvedDir(
+                                  item.RouteId,
+                                  item.Number,
+                                  item.Type,
+                                  { finishStopName },
+                                  veh1
+                                )
+                        }
                       >
-                        М
-                      </span>
-                      <div className="scoreboard-times">
-                        {rec.primaryMinutes !== null && (
-                          <span
-                            className={`eta-chip mono-num ${rec.isLivePrimary ? 'is-live' : 'is-sched'}`}
-                          >
-                            {formatEtaMinutes(rec.primaryMinutes, rec.isArriving)}
-                          </span>
-                        )}
-                        {rec.secondaryMinutes !== null && (
-                          <span className={`eta-sub mono-num ${rec.isLiveSecondary ? 'is-live-text' : ''}`}>
-                            {formatEtaMinutes(rec.secondaryMinutes, rec.secondaryMinutes <= 0)}
-                          </span>
-                        )}
-                      </div>
-                    </button>
-                  </div>
-                );
-              }
+                        <span
+                          className="route-pill is-metro-pill"
+                          style={{
+                            backgroundColor: pill.backgroundColor,
+                            color: pill.color,
+                          }}
+                        >
+                          М
+                        </span>
+                        <div className="scoreboard-times">
+                          {rec.primaryMinutes !== null && (
+                            <span
+                              className={`eta-chip mono-num ${rec.isLivePrimary ? 'is-live' : 'is-sched'}`}
+                            >
+                              {formatEtaMinutes(rec.primaryMinutes, rec.isArriving)}
+                            </span>
+                          )}
+                          {rec.secondaryMinutes !== null && (
+                            <span className={`eta-sub mono-num ${rec.isLiveSecondary ? 'is-live-text' : ''}`}>
+                              {formatEtaMinutes(rec.secondaryMinutes, rec.secondaryMinutes <= 0)}
+                            </span>
+                          )}
+                        </div>
+                      </button>
+                    </div>
+                  );
+                }
 
-              return (
-                <button
-                  key={`${item.RouteId}-${item.EndStop}`}
-                  type="button"
-                  className="scoreboard-row list-item-enter"
-                  style={{ '--stagger-i': Math.min(idx, 8) } as CSSProperties}
-                  onClick={() =>
-                    handleOpenRouteWithResolvedDir(
-                      item.RouteId,
-                      item.Number,
-                      item.Type,
-                      { finishStopName },
-                      veh1
-                    )
-                  }
-                >
-                  <span
-                    className="route-pill"
+                return (
+                  <button
+                    key={isExiting ? `exit-${rowKey}-${exitingMeta?.expiresAt}` : rowKey}
+                    data-sb-key={isExiting ? undefined : rowKey}
+                    type="button"
+                    aria-hidden={isExiting || undefined}
+                    tabIndex={isExiting ? -1 : undefined}
+                    className={`scoreboard-row ${useInitialEnter ? 'list-item-enter' : ''} ${
+                      isExiting ? 'is-exiting' : ''
+                    }`}
                     style={
                       {
-                        backgroundColor: pill.backgroundColor,
-                        color: pill.color,
-                        borderColor: pill.borderColor,
-                        '--pill-cutout': pill.cutoutColor,
+                        ...(useInitialEnter ? { '--stagger-i': Math.min(idx, 8) } : {}),
+                        ...exitingPosStyle,
                       } as CSSProperties
+                    }
+                    onClick={
+                      isExiting
+                        ? undefined
+                        : () =>
+                            handleOpenRouteWithResolvedDir(
+                              item.RouteId,
+                              item.Number,
+                              item.Type,
+                              { finishStopName },
+                              veh1
+                            )
                     }
                   >
                     <span
-                      className="route-pill-glyph"
-                      dangerouslySetInnerHTML={{ __html: getVehicleMiniGlyph(item.Type) }}
-                    />
-                    <span>{item.Number}</span>
-                  </span>
-
-                  <RouteEndpoints
-                    start={startStopName}
-                    finish={finishStopName}
-                    loadingStart={loadingRoutes && !startStopName}
-                    accentColor={pill.lineColor}
-                    size="md"
-                  />
-
-                  <div className="scoreboard-times">
-                    {rec.primaryMinutes !== null && (
+                      className="route-pill"
+                      style={
+                        {
+                          backgroundColor: pill.backgroundColor,
+                          color: pill.color,
+                          borderColor: pill.borderColor,
+                          '--pill-cutout': pill.cutoutColor,
+                        } as CSSProperties
+                      }
+                    >
                       <span
-                        className={`eta-chip mono-num ${rec.isLivePrimary ? 'is-live' : 'is-sched'}`}
-                      >
-                        {formatEtaMinutes(rec.primaryMinutes, rec.isArriving)}
-                      </span>
-                    )}
-                    {rec.secondaryMinutes !== null && (
-                      <span className={`eta-sub mono-num ${rec.isLiveSecondary ? 'is-live-text' : ''}`}>
-                        {formatEtaMinutes(rec.secondaryMinutes, rec.secondaryMinutes <= 0)}
-                      </span>
-                    )}
-                  </div>
-                </button>
+                        className="route-pill-glyph"
+                        dangerouslySetInnerHTML={{ __html: getVehicleMiniGlyph(item.Type) }}
+                      />
+                      <span>{item.Number}</span>
+                    </span>
+
+                    <RouteEndpoints
+                      start={startStopName}
+                      finish={finishStopName}
+                      loadingStart={loadingRoutes && !startStopName}
+                      accentColor={pill.lineColor}
+                      size="md"
+                    />
+
+                    <div className="scoreboard-times">
+                      {rec.primaryMinutes !== null && (
+                        <span
+                          className={`eta-chip mono-num ${rec.isLivePrimary ? 'is-live' : 'is-sched'}`}
+                        >
+                          {formatEtaMinutes(rec.primaryMinutes, rec.isArriving)}
+                        </span>
+                      )}
+                      {rec.secondaryMinutes !== null && (
+                        <span className={`eta-sub mono-num ${rec.isLiveSecondary ? 'is-live-text' : ''}`}>
+                          {formatEtaMinutes(rec.secondaryMinutes, rec.secondaryMinutes <= 0)}
+                        </span>
+                      )}
+                    </div>
+                  </button>
+                );
+              };
+
+              return (
+                <>
+                  {exitingRows.map((ex, idx) => renderScoreboardCard(ex.item, idx, ex))}
+                  {scoreboard.map((item, idx) => renderScoreboardCard(item, idx))}
+                </>
               );
-            })}
+            })()}
           </div>
         )}
 

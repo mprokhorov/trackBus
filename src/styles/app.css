@@ -2162,6 +2162,7 @@ input[type='range']::-webkit-slider-thumb {
 
 .scoreboard-list,
 .stop-routes-list {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 7px;
@@ -2183,6 +2184,49 @@ input[type='range']::-webkit-slider-thumb {
     background-color 0.2s var(--ease-fluid),
     border-color 0.2s var(--ease-fluid),
     transform 0.4s var(--ease-spring-snappy);
+}
+
+.scoreboard-row.is-flip-up,
+.metro-direction-card.is-flip-up {
+  position: relative;
+  z-index: 2;
+  will-change: transform;
+}
+
+.scoreboard-row.is-flip-down,
+.metro-direction-card.is-flip-down {
+  position: relative;
+  z-index: 1;
+  will-change: transform, opacity;
+}
+
+.scoreboard-row.is-exiting,
+.metro-direction-card.is-exiting {
+  position: absolute;
+  left: 0;
+  margin: 0;
+  pointer-events: none;
+  z-index: 0;
+  will-change: transform, opacity, filter;
+  animation: scoreboardRowDepart 0.45s var(--ease-fluid) forwards;
+}
+
+@keyframes scoreboardRowDepart {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+    filter: blur(0px);
+  }
+  28% {
+    opacity: 0.86;
+    transform: translate3d(10px, -2px, 0) scale(0.975);
+    filter: blur(0.4px);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(36px, -6px, 0) scale(0.91);
+    filter: blur(4px);
+  }
 }
 
 .scoreboard-row:hover {
@@ -3976,6 +4020,8 @@ input[type='range']::-webkit-slider-thumb {
   .tab-pane-left,
   .panel-fade,
   .list-item-enter,
+  .scoreboard-row.is-exiting,
+  .metro-direction-card.is-exiting,
   .ctrl-fade-in,
   .compass-slot,
   .collapsible-section,

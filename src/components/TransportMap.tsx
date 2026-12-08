@@ -1519,7 +1519,7 @@ export function TransportMap({
       }
 
       // Fire selected-route, favorite-routes, and viewport queries IN PARALLEL (cuts RTT 2-3x)
-      const [selectedList, favLists, rectList] = await Promise.all([
+      const [selectedResult, favResult, rectResult] = await Promise.allSettled([
         sel ? getRouteVehicles(sel.routeId, ac.signal) : Promise.resolve([] as ApiVehicle[]),
         favRouteIds.length > 0
           ? Promise.all(
@@ -1538,6 +1538,22 @@ export function TransportMap({
       ]);
 
       if (ac.signal.aborted) return;
+
+      const requiredResults = [
+        ...(sel ? [selectedResult] : []),
+        ...(rectQueryBounds ? [rectResult] : []),
+      ];
+      const failedResult = requiredResults.find((result) => result.status === 'rejected');
+      if (
+        failedResult &&
+        requiredResults.every((result) => result.status === 'rejected')
+      ) {
+        throw failedResult.reason;
+      }
+
+      const selectedList = selectedResult.status === 'fulfilled' ? selectedResult.value : [];
+      const favLists = favResult.status === 'fulfilled' ? favResult.value : [];
+      const rectList = rectResult.status === 'fulfilled' ? rectResult.value : [];
 
       // 1. Selected route vehicles
       let selectedCount = 0;

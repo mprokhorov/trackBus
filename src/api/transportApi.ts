@@ -85,20 +85,34 @@ async function postRaw(
 ): Promise<string> {
   const payload = JSON.stringify(body);
 
-  const response = await fetch(`${PROXY_API_BASE}/${method}`, {
-    method: 'POST',
-    cache: 'no-store',
-    headers: {
-      'Content-Type': 'application/json',
-      Accept: 'application/json, text/plain, */*',
-    },
-    body: payload,
-    signal,
-  });
-  if (!response.ok) {
-    throw new Error(`API ${method} failed (${response.status})`);
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const response = await fetch(`${PROXY_API_BASE}/${method}`, {
+        method: 'POST',
+        cache: 'no-store',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json, text/plain, */*',
+        },
+        body: payload,
+        signal,
+      });
+      if (response.ok) return response.text();
+      if (attempt === 0 && [502, 503, 504].includes(response.status)) {
+        await new Promise((resolve) => setTimeout(resolve, 250));
+        continue;
+      }
+      throw new Error(`API ${method} failed (${response.status})`);
+    } catch (err) {
+      if ((err as Error).name === 'AbortError') throw err;
+      if (attempt === 0 && err instanceof TypeError) {
+        await new Promise((resolve) => setTimeout(resolve, 250));
+        continue;
+      }
+      throw err;
+    }
   }
-  return response.text();
+  throw new Error(`API ${method} failed`);
 }
 
 async function postJson<T>(

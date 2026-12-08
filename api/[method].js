@@ -69,24 +69,33 @@ export default async function handler(req, res) {
 
   try {
     const body = await readBody(req);
-    const upstream = await fetch(`https://transport-by.app/api/${method}`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Accept: 'application/json, text/plain, */*',
-        'Accept-Language': req.headers['accept-language'] || 'ru-RU,ru;q=0.9',
-        Origin: 'https://transport-by.app',
-        Referer: 'https://transport-by.app/maps',
-        'User-Agent':
-          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36',
-        'Sec-Fetch-Dest': 'empty',
-        'Sec-Fetch-Mode': 'cors',
-        'Sec-Fetch-Site': 'same-origin',
-      },
-      body,
-      cache: 'no-store',
-      signal: AbortSignal.timeout(20_000),
-    });
+    let upstream;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        upstream = await fetch(`https://transport-by.app/api/${method}`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Accept: 'application/json, text/plain, */*',
+            'Accept-Language': req.headers['accept-language'] || 'ru-RU,ru;q=0.9',
+            Origin: 'https://transport-by.app',
+            Referer: 'https://transport-by.app/maps',
+            'User-Agent':
+              'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36',
+            'Sec-Fetch-Dest': 'empty',
+            'Sec-Fetch-Mode': 'cors',
+            'Sec-Fetch-Site': 'same-origin',
+          },
+          body,
+          cache: 'no-store',
+          signal: AbortSignal.timeout(8_000),
+        });
+        if (upstream.ok || attempt === 2 || ![502, 503, 504].includes(upstream.status)) break;
+      } catch (error) {
+        if (attempt === 2) throw error;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 150 * (attempt + 1)));
+    }
 
     const contentType = upstream.headers.get('Content-Type') || 'application/json; charset=utf-8';
     res.writeHead(upstream.status, {

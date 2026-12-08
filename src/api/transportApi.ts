@@ -18,6 +18,11 @@ import type {
 } from '../types/transport';
 import { normalizeTransportType, normalizeTypographyQuotes } from '../types/transport';
 import { getCombinedSearchCircle, isPointInSettlements } from '../data/settlements';
+import {
+  loadCachedTrack,
+  loadCachedTracksBatch,
+  saveCachedTrack,
+} from '../utils/trackCache';
 
 // Browsers cannot forge Origin/Referer/User-Agent, so production always uses the
 // VPS relay. The local Vite proxy provides the same behaviour in development.
@@ -30,6 +35,7 @@ const PROXY_API_BASE = (
 
 // In-memory caches for static/semi-static responses
 const routeTrackCache = new Map<string, ApiRouteTrack>();
+const inFlightRouteTracks = new Map<string, Promise<ApiRouteTrack>>();
 const routeStopsCache = new Map<string, ApiRouteStops>();
 const stopInfoCache = new Map<string, ApiStop>();
 
@@ -355,27 +361,91 @@ export async function getSchedule(
   return data;
 }
 
+function awaitWithSignal<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) return promise;
+  if (signal.aborted) {
+    return Promise.reject(new DOMException('Aborted', 'AbortError'));
+  }
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(new DOMException('Aborted', 'AbortError'));
+    signal.addEventListener('abort', onAbort, { once: true });
+    promise.then(
+      (val) => {
+        signal.removeEventListener('abort', onAbort);
+        resolve(val);
+      },
+      (err) => {
+        signal.removeEventListener('abort', onAbort);
+        reject(err);
+      }
+    );
+  });
+}
+
+/**
+ * Hydrates in-memory routeTrackCache from IndexedDB in a single batch transaction
+ * for any requested routeIds not yet loaded in RAM.
+ */
+export async function hydrateRouteTracksFromStorage(routeIds: string[]): Promise<void> {
+  const missing: string[] = [];
+  for (const rawId of routeIds) {
+    const key = String(rawId);
+    if (!routeTrackCache.has(key) && !missing.includes(key)) {
+      missing.push(key);
+    }
+  }
+  if (missing.length === 0) return;
+
+  const cached = await loadCachedTracksBatch(missing);
+  for (const [key, track] of cached.entries()) {
+    if (!routeTrackCache.has(key)) {
+      routeTrackCache.set(key, track);
+    }
+  }
+}
+
 /**
  * Route geometry track for both directions (PointsA and PointsB).
+ * Uses in-memory cache, IndexedDB persistence (7d TTL), and in-flight deduplication.
  */
 export async function getRouteTrack(
   routeId: string | number,
   signal?: AbortSignal
 ): Promise<ApiRouteTrack> {
   const key = String(routeId);
-  if (routeTrackCache.has(key)) return routeTrackCache.get(key)!;
-  const numId = Number(routeId);
-  const data = await postJson<ApiRouteTrack>(
-    'GetRouteTrack',
-    { RouteId: Number.isFinite(numId) ? numId : routeId },
-    signal
-  );
-  const normalized: ApiRouteTrack = {
-    PointsA: Array.isArray(data?.PointsA) ? data.PointsA : [],
-    PointsB: Array.isArray(data?.PointsB) ? data.PointsB : [],
-  };
-  routeTrackCache.set(key, normalized);
-  return normalized;
+  const mem = routeTrackCache.get(key);
+  if (mem) return mem;
+
+  let pending = inFlightRouteTracks.get(key);
+  if (!pending) {
+    const numId = Number(routeId);
+    pending = (async () => {
+      try {
+        const persisted = await loadCachedTrack(key);
+        if (persisted) {
+          routeTrackCache.set(key, persisted);
+          return persisted;
+        }
+
+        const data = await postJson<ApiRouteTrack>('GetRouteTrack', {
+          RouteId: Number.isFinite(numId) ? numId : routeId,
+        });
+        const normalized: ApiRouteTrack = {
+          PointsA: Array.isArray(data?.PointsA) ? data.PointsA : [],
+          PointsB: Array.isArray(data?.PointsB) ? data.PointsB : [],
+        };
+        routeTrackCache.set(key, normalized);
+        saveCachedTrack(key, normalized);
+        return normalized;
+      } finally {
+        inFlightRouteTracks.delete(key);
+      }
+    })();
+
+    inFlightRouteTracks.set(key, pending);
+  }
+
+  return awaitWithSignal(pending, signal);
 }
 
 /**

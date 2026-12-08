@@ -33,6 +33,7 @@ import {
   getRouteTrack,
   getRouteVehicles,
   getStopsInRectangle,
+  hydrateRouteTracksFromStorage,
   resolveVehicleDirection,
 } from '../api/transportApi';
 import {
@@ -111,6 +112,8 @@ interface ManagedMarker {
   tier: 'regular' | 'fav' | 'selected';
   missedPolls: number;
   removeTimer: number | null;
+  awaitingTrack: boolean;
+  revealTimer: number | null;
 }
 
 type GeoFeature = {
@@ -132,6 +135,7 @@ const EMPTY_FC: GeoFeatureCollection = {
 };
 
 const POLL_INTERVAL_MS = 3000;
+const TRACK_REVEAL_TIMEOUT_MS = 1200;
 
 // Crisp binary zoom thresholds: objects are strictly 100% visible or 0% hidden (never stuck half-faded),
 // dissolving smoothly over THRESHOLD_FADE_MS (480ms) whenever zoom crosses a threshold.
@@ -1080,22 +1084,82 @@ export function TransportMap({
   // Track in-flight background route-track fetches so regular buses snap to real roads
   const prefetchingRoutesRef = useRef<Set<string>>(new Set());
 
+  const revealMarker = useCallback((entry: ManagedMarker) => {
+    if (!entry.awaitingTrack) return;
+    entry.awaitingTrack = false;
+    if (entry.revealTimer !== null) {
+      window.clearTimeout(entry.revealTimer);
+      entry.revealTimer = null;
+    }
+    const id = String(entry.vehicle.VehicleId);
+    if (markersRef.current.get(id) !== entry || entry.removeTimer !== null) return;
+
+    const mapBrg = mapRef.current ? mapRef.current.getBearing() : mapBearingRef.current;
+    mapBearingRef.current = mapBrg;
+    const pose = motionEngine.evaluatePosition(
+      id,
+      performance.now(),
+      settingsRef.current.motionPrediction
+    );
+    if (pose) {
+      entry.lastLng = pose.lng;
+      entry.lastLat = pose.lat;
+      entry.marker.setLngLat([pose.lng, pose.lat]);
+      entry.lastGeoBearing = pose.bearing;
+      if (entry.rotatorEl) {
+        const screenBrg = (((pose.bearing - mapBrg) % 360) + 360) % 360;
+        const brgStr = screenBrg.toFixed(3);
+        entry.lastBearingStr = brgStr;
+        entry.rotatorEl.style.transform = `rotate(${brgStr}deg)`;
+      }
+      if (pose.isLayover !== entry.lastLayover) {
+        entry.lastLayover = pose.isLayover;
+        entry.el.classList.toggle('is-layover', pose.isLayover);
+      }
+    }
+
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        if (
+          !entry.awaitingTrack &&
+          entry.removeTimer === null &&
+          markersRef.current.get(id) === entry
+        ) {
+          entry.el.classList.remove('is-entering');
+        }
+      });
+    });
+  }, []);
+
   const prefetchTracksForVehicles = useCallback(
     (items: Array<{ vehicle: ApiVehicle; resolvedDir: RouteDirection; isFav: boolean }>) => {
-      const missingIds: string[] = [];
-      for (const { vehicle } of items) {
+      const center = mapRef.current?.getCenter() ?? null;
+      const selRouteId = selectedRouteRef.current?.routeId ?? null;
+      const candidates = new Map<string, { rid: string; priority: number; dist2: number }>();
+
+      for (const { vehicle, isFav } of items) {
         const rid = String(vehicle.RouteId);
         if (getCachedRouteTrack(rid) || prefetchingRoutesRef.current.has(rid)) continue;
-        if (!missingIds.includes(rid)) {
-          missingIds.push(rid);
-          if (missingIds.length >= 24) break;
+        const prio = selRouteId === rid ? 0 : isFav ? 1 : 2;
+        const dLat = center ? vehicle.Point.Latitude - center.lat : 0;
+        const dLng = center ? vehicle.Point.Longitude - center.lng : 0;
+        const dist2 = dLat * dLat + dLng * dLng;
+        const prev = candidates.get(rid);
+        if (!prev || prio < prev.priority || (prio === prev.priority && dist2 < prev.dist2)) {
+          candidates.set(rid, { rid, priority: prio, dist2 });
         }
       }
-      if (missingIds.length === 0) return;
+
+      if (candidates.size === 0) return;
+
+      const missingIds = Array.from(candidates.values())
+        .sort((a, b) => a.priority - b.priority || a.dist2 - b.dist2)
+        .slice(0, 64)
+        .map((c) => c.rid);
 
       for (const rid of missingIds) prefetchingRoutesRef.current.add(rid);
 
-      const CONCURRENCY = 3;
+      const CONCURRENCY = 6;
       let cursor = 0;
       async function worker() {
         while (cursor < missingIds.length) {
@@ -1111,11 +1175,21 @@ export function TransportMap({
                   motionEngine.getDirectionHint(String(entry.vehicle.VehicleId))
                 );
                 entry.resolvedDir = dir;
-                motionEngine.ingestVehicle(entry.vehicle, dir, track, now);
+                motionEngine.ingestVehicle(entry.vehicle, dir, track, now, {
+                  snapImmediately: entry.awaitingTrack,
+                });
+                if (entry.awaitingTrack) {
+                  revealMarker(entry);
+                }
               }
             }
           } catch {
-            // ignore transient track fetch failures
+            // Release any markers waiting on this failed track so they still appear promptly
+            for (const entry of markersRef.current.values()) {
+              if (String(entry.vehicle.RouteId) === rid && entry.awaitingTrack) {
+                revealMarker(entry);
+              }
+            }
           } finally {
             prefetchingRoutesRef.current.delete(rid);
           }
@@ -1126,7 +1200,7 @@ export function TransportMap({
         Array.from({ length: Math.min(CONCURRENCY, missingIds.length) }, worker)
       );
     },
-    []
+    [revealMarker]
   );
 
   const syncMarkerRotations = useCallback((currentMapBearing: number) => {
@@ -1156,6 +1230,7 @@ export function TransportMap({
       mapBearingRef.current = mapBrg;
 
       for (const [id, m] of markersRef.current.entries()) {
+        if (m.awaitingTrack) continue;
         const pose = motionEngine.evaluatePosition(id, now, predEnabled);
         if (!pose) continue;
         if (
@@ -1221,7 +1296,11 @@ export function TransportMap({
           favTracksRef.current.get(rid) ??
           getCachedRouteTrack(rid);
 
-        motionEngine.ingestVehicle(vehicle, resolvedDir, track, now);
+        const existing = markersRef.current.get(id);
+
+        motionEngine.ingestVehicle(vehicle, resolvedDir, track, now, {
+          snapImmediately: existing?.awaitingTrack,
+        });
         const pose = motionEngine.evaluatePosition(id, now, predEnabled);
         const initLng = pose ? pose.lng : vehicle.Point.Longitude;
         const initLat = pose ? pose.lat : vehicle.Point.Latitude;
@@ -1243,7 +1322,6 @@ export function TransportMap({
             : 'is-regular';
 
         const sig = `${mode}|${vehicle.Type}|${vehicle.Number}|${isFav ? 1 : 0}|${isSelected ? 1 : 0}`;
-        const existing = markersRef.current.get(id);
 
         if (existing) {
           if (existing.removeTimer !== null) {
@@ -1279,7 +1357,11 @@ export function TransportMap({
             existing.lastBearingStr = initScreenBearing.toFixed(3);
           }
           existing.el.style.zIndex = isSelected ? '30' : isFav ? '20' : '10';
+          if (existing.awaitingTrack && track) {
+            revealMarker(existing);
+          }
         } else {
+          const needsTrack = !track && vehicle.Type !== 4;
           const el = document.createElement('div');
           el.className = `vehicle-marker-shell ${tierClass} is-entering${initLayover ? ' is-layover' : ''}`;
           el.style.zIndex = isSelected ? '30' : isFav ? '20' : '10';
@@ -1317,20 +1399,31 @@ export function TransportMap({
             tier,
             missedPolls: 0,
             removeTimer: null,
+            awaitingTrack: needsTrack,
+            revealTimer: null,
           };
 
           el.addEventListener('click', (ev) => {
-            if (entry.removeTimer !== null) return;
+            if (entry.removeTimer !== null || entry.awaitingTrack) return;
             ev.stopPropagation();
             onSelectVehicleRef.current(entry.vehicle, entry.resolvedDir);
           });
 
           markersRef.current.set(id, entry);
-          requestAnimationFrame(() => {
+          if (needsTrack) {
+            entry.revealTimer = window.setTimeout(() => {
+              entry.revealTimer = null;
+              revealMarker(entry);
+            }, TRACK_REVEAL_TIMEOUT_MS);
+          } else {
             requestAnimationFrame(() => {
-              el.classList.remove('is-entering');
+              requestAnimationFrame(() => {
+                if (entry.removeTimer === null && markersRef.current.get(id) === entry) {
+                  el.classList.remove('is-entering');
+                }
+              });
             });
-          });
+          }
         }
       }
 
@@ -1375,6 +1468,17 @@ export function TransportMap({
             continue;
           }
 
+          if (entry.revealTimer !== null) {
+            window.clearTimeout(entry.revealTimer);
+            entry.revealTimer = null;
+          }
+          if (entry.awaitingTrack) {
+            entry.awaitingTrack = false;
+            entry.marker.remove();
+            markersRef.current.delete(id);
+            continue;
+          }
+
           entry.el.classList.add('is-leaving');
           entry.removeTimer = window.setTimeout(() => {
             entry.marker.remove();
@@ -1391,7 +1495,7 @@ export function TransportMap({
         startAnimationLoop();
       }
     },
-    [prefetchTracksForVehicles, startAnimationLoop]
+    [prefetchTracksForVehicles, revealMarker, startAnimationLoop]
   );
 
   // Fetch regular stops in viewport when above REG_STOPS_ZOOM; keep existing stops intact while 480ms GPU fade-out runs
@@ -1557,10 +1661,27 @@ export function TransportMap({
       const favLists = favResult.status === 'fulfilled' ? favResult.value : [];
       const rectList = rectResult.status === 'fulfilled' ? rectResult.value : [];
 
+      // Hydrate persisted route tracks from IndexedDB in one fast batch (~5-15ms)
+      // BEFORE resolving directions or creating markers so repeat launches snap on frame 1.
+      const neededRouteIds: string[] = [];
+      const addNeededRoute = (rawId: string | number) => {
+        const rid = String(rawId);
+        if (!getCachedRouteTrack(rid)) neededRouteIds.push(rid);
+      };
+      if (sel) addNeededRoute(sel.routeId);
+      for (const rid of favRouteIds) addNeededRoute(rid);
+      for (const v of rectList) {
+        if (enabledSet.has(v.Type)) addNeededRoute(v.RouteId);
+      }
+      if (neededRouteIds.length > 0) {
+        await hydrateRouteTracksFromStorage(neededRouteIds);
+        if (ac.signal.aborted) return;
+      }
+
       // 1. Selected route vehicles
       let selectedCount = 0;
       if (sel) {
-        const track = selectedTrackRef.current;
+        const track = selectedTrackRef.current ?? getCachedRouteTrack(sel.routeId);
         for (const v of selectedList) {
           const dir = resolveVehicleDirection(
             v,
@@ -1582,7 +1703,10 @@ export function TransportMap({
       // 2. Favorite route vehicles
       for (let idx = 0; idx < favRouteIds.length; idx++) {
         const rid = favRouteIds[idx];
-        const track = favTracksRef.current.get(rid);
+        const track = favTracksRef.current.get(rid) ?? getCachedRouteTrack(rid);
+        if (track && !favTracksRef.current.has(rid)) {
+          favTracksRef.current.set(rid, track);
+        }
         for (const v of favLists[idx] ?? []) {
           const dir = resolveVehicleDirection(
             v,
@@ -2118,6 +2242,7 @@ export function TransportMap({
       stopsAbortRef.current?.abort();
       for (const m of markersRef.current.values()) {
         if (m.removeTimer !== null) window.clearTimeout(m.removeTimer);
+        if (m.revealTimer !== null) window.clearTimeout(m.revealTimer);
         m.marker.remove();
       }
       markersRef.current.clear();

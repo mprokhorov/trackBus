@@ -546,7 +546,8 @@ class VehicleMotionEngine {
     vehicle: ApiVehicle,
     direction: RouteDirection,
     track: ApiRouteTrack | null | undefined,
-    now = performance.now()
+    now = performance.now(),
+    options?: { snapImmediately?: boolean }
   ): void {
     const id = String(vehicle.VehicleId);
     const routeId = String(vehicle.RouteId);
@@ -599,8 +600,8 @@ class VehicleMotionEngine {
         terminalPoints,
         isLayover: false,
 
-        displayLng: vehicle.Point.Longitude,
-        displayLat: vehicle.Point.Latitude,
+        displayLng: snapped && proj ? proj.lng : vehicle.Point.Longitude,
+        displayLat: snapped && proj ? proj.lat : vehicle.Point.Latitude,
         displayBearing: initialBearing,
         displayTrackDistM: snapped && proj ? proj.distM : null,
         backwardStreak: 0,
@@ -613,6 +614,7 @@ class VehicleMotionEngine {
 
     // Check if route or direction switched (e.g., terminal turnaround A <-> B)
     const routeChanged = existing.routeId !== routeId || existing.direction !== direction;
+    const snapImmediately = Boolean(options?.snapImmediately);
     const prevRawPt: GeoPoint = { Latitude: existing.rawLat, Longitude: existing.rawLng };
     const rawMovedM = distanceMeters(prevRawPt, vehicle.Point);
     const bearingChanged = rawBearingReliable && angularDiffDeg(existing.rawBearing, rawBearing) > 12;
@@ -633,7 +635,7 @@ class VehicleMotionEngine {
 
     // Filter out-of-order / stale backward GPS regressions (e.g. GetRectangleVehicles returning a
     // slightly older cached snapshot than GetRouteVehicles, or GPS multipath bounce at a stop).
-    if (!routeChanged) {
+    if (!routeChanged && !snapImmediately) {
       let isBackwardRegression = false;
       if (snapped && proj && existing.rawTrackDistM !== null) {
         const rawTrackDelta = proj.distM - existing.rawTrackDistM;
@@ -705,10 +707,10 @@ class VehicleMotionEngine {
       existing.observedSpeedMs = null;
       existing.observedHeadingDeg = null;
       existing.displayTrackDistM = snapped && proj ? proj.distM : null;
-      existing.displayLng = vehicle.Point.Longitude;
-      existing.displayLat = vehicle.Point.Latitude;
+      existing.displayLng = snapped && proj ? proj.lng : vehicle.Point.Longitude;
+      existing.displayLat = snapped && proj ? proj.lat : vehicle.Point.Latitude;
       existing.displayBearing =
-        snapped && proj && geom ? sampleRoadBearingAt(geom, proj.distM) : rawBearing;
+        snapped && proj && geom ? sampleRoadBearingAt(geom, proj.distM, 16) : rawBearing;
     }
 
     // Track stationary / traffic-light state
@@ -740,7 +742,13 @@ class VehicleMotionEngine {
     if (snapped && proj && geom) {
       const hadTrack = existing.trackGeom !== null;
       const roadHeading = sampleRoadBearingAt(geom, proj.distM, 16);
-      if (!hadTrack && !rawBearingReliable && existing.observedHeadingDeg === null) {
+      if (snapImmediately) {
+        existing.displayBearing = roadHeading;
+        existing.displayTrackDistM = proj.distM;
+        existing.displayLat = proj.lat;
+        existing.displayLng = proj.lng;
+        existing.lastEvalAt = now;
+      } else if (!hadTrack && !rawBearingReliable && existing.observedHeadingDeg === null) {
         existing.displayBearing = roadHeading;
       }
       existing.lastValidMovingBearing = roadHeading;

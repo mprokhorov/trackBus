@@ -1,0 +1,36 @@
+services:
+  proxy:
+    image: node:22-alpine
+    working_dir: /app
+    command: ['node', 'server.js']
+    volumes:
+      - ./server.js:/app/server.js:ro
+    environment:
+      ALLOWED_ORIGIN: https://track-bus-seven.vercel.app
+    expose:
+      - '3000'
+    restart: unless-stopped
+    healthcheck:
+      test: ['CMD', 'wget', '-qO-', 'http://127.0.0.1:3000/healthz']
+      interval: 30s
+      timeout: 5s
+      retries: 3
+  caddy:
+    image: caddy:2-alpine
+    depends_on:
+      proxy:
+        condition: service_healthy
+    environment:
+      API_DOMAIN: ${API_DOMAIN:?Set API_DOMAIN to the DNS name pointing to this VPS}
+    ports:
+      - '80:80'
+      - '443:443'
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    restart: unless-stopped
+
+volumes:
+  caddy_data:
+  caddy_config:

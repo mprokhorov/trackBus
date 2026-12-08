@@ -378,6 +378,12 @@ export default function App() {
     [closeOverlay, focusPoint]
   );
 
+  const handleMapBlankClick = useCallback(() => {
+    if (overlayRef.current.kind === 'none') return;
+    triggerHaptic('light');
+    closeOverlay(true);
+  }, [closeOverlay]);
+
   const [iosBlurSettled, setIosBlurSettled] = useState(false);
 
   useEffect(() => {
@@ -416,6 +422,7 @@ export default function App() {
           onSelectStop={handleSelectStopFromMap}
           onSelectVehicle={handleSelectVehicle}
           onActiveRouteVehiclesCount={setActiveRouteVehiclesCount}
+          onMapBlankClick={handleMapBlankClick}
         />
 
         {/* Bottom Floating Mobile Dock (smoothly fades out while a sheet is open) */}

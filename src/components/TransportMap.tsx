@@ -95,6 +95,7 @@ interface TransportMapProps {
   onSelectStop: (stop: ApiStop) => void;
   onSelectVehicle: (vehicle: ApiVehicle, resolvedDir: RouteDirection) => void;
   onActiveRouteVehiclesCount: (count: number) => void;
+  onMapBlankClick?: () => void;
 }
 
 interface ManagedMarker {
@@ -201,6 +202,7 @@ export function TransportMap({
   onSelectStop,
   onSelectVehicle,
   onActiveRouteVehiclesCount,
+  onMapBlankClick,
 }: TransportMapProps) {
   const stageRef = useRef<HTMLDivElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -256,6 +258,8 @@ export function TransportMap({
   onSelectVehicleRef.current = onSelectVehicle;
   const onActiveRouteVehiclesCountRef = useRef(onActiveRouteVehiclesCount);
   onActiveRouteVehiclesCountRef.current = onActiveRouteVehiclesCount;
+  const onMapBlankClickRef = useRef(onMapBlankClick);
+  onMapBlankClickRef.current = onMapBlankClick;
 
   // Data caches for map layers
   const regularStopsRef = useRef<ApiStop[]>([]);
@@ -2068,7 +2072,10 @@ export function TransportMap({
 
       map.on('click', (e) => {
         const f = queryNearbyStop(e.point, 20);
-        if (!f || !f.properties || f.geometry.type !== 'Point') return;
+        if (!f || !f.properties || f.geometry.type !== 'Point') {
+          onMapBlankClickRef.current?.();
+          return;
+        }
         const [lng, lat] = f.geometry.coordinates;
         onSelectStopRef.current({
           StopId: String(f.properties.stopId),

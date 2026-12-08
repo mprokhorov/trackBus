@@ -2,7 +2,7 @@
 // This intentionally uses a different egress provider than the Cloudflare Pages Function.
 
 export const config = {
-  regions: ['fra1'],
+  regions: ['cdg1'],
   maxDuration: 30,
 };
 

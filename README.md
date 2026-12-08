@@ -52,4 +52,4 @@ VITE_API_PROXY_URL=https://<ваш-проект>.pages.dev/api npm run build
 
 ## Основной прокси на Vercel
 
-`api/[method].js` — Node.js Serverless Function для Vercel (`fra1`) с браузерными заголовками и CORS. Она используется потому, что upstream обрывает большинство соединений из сети Cloudflare с ошибкой 520. Production-адрес: `https://track-bus-seven.vercel.app/api`. Cloudflare Function остаётся в репозитории как резервная реализация, но клиент по умолчанию её не вызывает.
+`api/[method].js` — Node.js Serverless Function для Vercel (`cdg1`) с браузерными заголовками и CORS. Она используется потому, что upstream обрывает большинство соединений из сети Cloudflare с ошибкой 520. Production-адрес: `https://track-bus-seven.vercel.app/api`. Cloudflare Function остаётся в репозитории как резервная реализация, но клиент по умолчанию её не вызывает.

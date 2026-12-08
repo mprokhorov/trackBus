@@ -294,6 +294,145 @@ export function sampleRoadBearingAt(
   );
 }
 
+/**
+ * Fast local-window projection onto a contiguous slice [minDistM, maxDistM] of a route polyline.
+ * Prevents jumping onto opposite lanes or overlapping loops during kinematic bicycle stepping.
+ */
+function projectPointOntoTrackWindow(
+  point: GeoPoint,
+  geom: TrackGeometry,
+  minDistM: number,
+  maxDistM: number
+): TrackProjection | null {
+  const verts = geom.vertices;
+  if (verts.length < 2) return null;
+
+  const clampedMin = Math.max(0, minDistM);
+  const clampedMax = Math.min(geom.totalLengthM, maxDistM);
+
+  let lo = 0;
+  let hi = verts.length - 1;
+  while (lo + 1 < hi) {
+    const mid = (lo + hi) >> 1;
+    if (verts[mid].cumDistM <= clampedMin) lo = mid;
+    else hi = mid;
+  }
+
+  const mPerLng = metersPerDegLng(point.Latitude);
+  let bestCross = Infinity;
+  let best: TrackProjection | null = null;
+
+  for (let i = lo; i < verts.length - 1; i++) {
+    const a = verts[i];
+    const b = verts[i + 1];
+    if (a.cumDistM > clampedMax) break;
+    const segLen = b.cumDistM - a.cumDistM;
+    if (segLen < 0.01) continue;
+
+    const abx = (b.lng - a.lng) * mPerLng;
+    const aby = (b.lat - a.lat) * METERS_PER_DEG_LAT;
+    const apx = (point.Longitude - a.lng) * mPerLng;
+    const apy = (point.Latitude - a.lat) * METERS_PER_DEG_LAT;
+    const len2 = abx * abx + aby * aby;
+    const t = len2 > 0 ? clamp((apx * abx + apy * aby) / len2, 0, 1) : 0;
+
+    const crossTrackM = Math.hypot(apx - abx * t, apy - aby * t);
+    const distM = a.cumDistM + segLen * t;
+    if (distM < clampedMin - 0.5 || distM > clampedMax + 0.5) continue;
+
+    if (crossTrackM < bestCross) {
+      bestCross = crossTrackM;
+      best = {
+        distM,
+        crossTrackM,
+        lat: a.lat + (b.lat - a.lat) * t,
+        lng: a.lng + (b.lng - a.lng) * t,
+        bearingDeg: a.segBearingDeg,
+      };
+    }
+  }
+
+  return best;
+}
+
+/**
+ * Computes exact two-bogie rail pose for a tram of bogie wheelbase `wheelbaseM`:
+ * front and rear bogies both ride on the track rails while the body spans their chord.
+ */
+function sampleRailBogiePose(
+  geom: TrackGeometry,
+  centerDistM: number,
+  wheelbaseM: number
+): { lat: number; lng: number; bearingDeg: number } {
+  const halfL = wheelbaseM * 0.5;
+  const maxD = geom.totalLengthM;
+  if (maxD < 1) {
+    const p = sampleTrackAt(geom, 0);
+    return { lat: p.lat, lng: p.lng, bearingDeg: p.bearingDeg };
+  }
+  const dRear = clamp(centerDistM - halfL, 0, maxD);
+  const dFront = clamp(centerDistM + halfL, 0, maxD);
+  const pRear = sampleTrackAt(geom, dRear);
+  const pFront = sampleTrackAt(geom, dFront);
+
+  if (dFront - dRear < Math.min(wheelbaseM * 0.6, maxD * 0.5)) {
+    const mid = sampleTrackAt(geom, clamp(centerDistM, 0, maxD));
+    const brg = sampleRoadBearingAt(geom, clamp(centerDistM, 0, maxD), halfL);
+    return { lat: mid.lat, lng: mid.lng, bearingDeg: brg };
+  }
+
+  return {
+    lat: 0.5 * (pRear.lat + pFront.lat),
+    lng: 0.5 * (pRear.lng + pFront.lng),
+    bearingDeg: bearingDegrees(
+      { Latitude: pRear.lat, Longitude: pRear.lng },
+      { Latitude: pFront.lat, Longitude: pFront.lng }
+    ),
+  };
+}
+
+/**
+ * Estimates peak upcoming road curvature (rad/m) within `lookaheadSpanM` ahead of `distM`
+ * so vehicles naturally ease off throttle and brake before sharp intersections and curves.
+ */
+function estimateUpcomingCurvature(
+  geom: TrackGeometry,
+  distM: number,
+  lookaheadSpanM = 28
+): number {
+  const maxD = geom.totalLengthM;
+  if (maxD < 12) return 0;
+
+  const stepM = 7;
+  const nSamples = Math.max(2, Math.floor(lookaheadSpanM / stepM));
+  let maxKappa = 0;
+  let prevD = clamp(distM, 0, maxD);
+  let prevBrg = sampleRoadBearingAt(geom, prevD, 4.5);
+
+  for (let i = 1; i <= nSamples; i++) {
+    const nextD = clamp(distM + i * stepM, 0, maxD);
+    const segM = nextD - prevD;
+    if (segM < 2) break;
+    const nextBrg = sampleRoadBearingAt(geom, nextD, 4.5);
+    const dAngleRad = angularDiffDeg(prevBrg, nextBrg) * DEG_TO_RAD;
+    const kappa = dAngleRad / segM;
+    if (kappa > maxKappa) maxKappa = kappa;
+    prevD = nextD;
+    prevBrg = nextBrg;
+  }
+
+  const dA = clamp(distM + 2, 0, maxD);
+  const dB = clamp(distM + 18, 0, maxD);
+  if (dB - dA >= 6) {
+    const brgA = sampleRoadBearingAt(geom, dA, 4.5);
+    const brgB = sampleRoadBearingAt(geom, dB, 4.5);
+    const wideKappa = (angularDiffDeg(brgA, brgB) * DEG_TO_RAD) / (dB - dA);
+    if (wideKappa > maxKappa) maxKappa = wideKappa;
+  }
+
+  return maxKappa;
+}
+
 function findNextStopDist(geom: TrackGeometry, currentDistM: number): number | null {
   for (const s of geom.stops) {
     if (s.cumDistM > currentDistM + 8) {
@@ -391,13 +530,109 @@ interface VehicleMotionRecord {
   terminalPoints: GeoPoint[];
   isLayover: boolean;
 
-  // Rendered display state (60fps/120fps smooth monotonic pursuit without backward jumps)
+  // Rendered display state (60fps/120fps ICE longitudinal inertia + wheeled Ackermann kinematics)
   displayLng: number;
   displayLat: number;
   displayBearing: number;
   displayTrackDistM: number | null;
+  displaySpeedMs: number;
+  displayAccelMs2: number;
+  rearLng: number;
+  rearLat: number;
+  steerAngleRad: number;
   backwardStreak: number;
   lastEvalAt: number;
+}
+
+interface VehiclePhysicsProfile {
+  wheelbaseM: number;              // Distance between front and rear axles / tram bogies (m)
+  anchorAheadOfRearRatio: number;  // Visual marker anchor ahead of rear axle as fraction of wheelbase
+  maxSteerRad: number;             // Max front-wheel steering lock angle (rad)
+  maxSteerRateRadS: number;        // Max front-wheel angular steering speed (rad/s)
+  maxAccelMs2: number;             // Peak low-end ICE/traction acceleration (m/s^2)
+  comfortBrakeMs2: number;         // Smooth service braking deceleration (m/s^2)
+  firmBrakeMs2: number;            // Firmer braking on sudden red light / target freeze (m/s^2)
+  accelJerkMs3: number;            // Throttle tip-in & brake application smoothness (m/s^3)
+  releaseJerkMs3: number;          // Throttle lift & brake release smoothness (m/s^3)
+  lateralAccelComfortMs2: number;  // Comfortable cornering lateral acceleration (m/s^2)
+  isRailBogie: boolean;            // True for two-bogie trams riding fixed steel rails
+}
+
+const VEHICLE_PHYSICS: Record<TransportType, VehiclePhysicsProfile> = {
+  // Bus (MAZ-203, 12.0m): heavy diesel ICE torque taper, ~6.0m wheelbase
+  0: {
+    wheelbaseM: 6.0,
+    anchorAheadOfRearRatio: 0.5,
+    maxSteerRad: 43 * DEG_TO_RAD,
+    maxSteerRateRadS: 2.3,
+    maxAccelMs2: 1.45,
+    comfortBrakeMs2: 1.85,
+    firmBrakeMs2: 3.3,
+    accelJerkMs3: 2.1,
+    releaseJerkMs3: 3.0,
+    lateralAccelComfortMs2: 2.1,
+    isRailBogie: false,
+  },
+  // Trolleybus (BKM-321 / Vitovt, 12.3m + trailing poles): anchor sits slightly behind body midpoint
+  1: {
+    wheelbaseM: 6.2,
+    anchorAheadOfRearRatio: 0.36,
+    maxSteerRad: 43 * DEG_TO_RAD,
+    maxSteerRateRadS: 2.3,
+    maxAccelMs2: 1.6,
+    comfortBrakeMs2: 1.95,
+    firmBrakeMs2: 3.4,
+    accelJerkMs3: 2.4,
+    releaseJerkMs3: 3.2,
+    lateralAccelComfortMs2: 2.15,
+    isRailBogie: false,
+  },
+  // Tram (BKM-62103 / T811, 16.0m): heavy rail traction + exact two-bogie rail guidance
+  2: {
+    wheelbaseM: 8.4,
+    anchorAheadOfRearRatio: 0.5,
+    maxSteerRad: 35 * DEG_TO_RAD,
+    maxSteerRateRadS: 1.8,
+    maxAccelMs2: 1.25,
+    comfortBrakeMs2: 1.6,
+    firmBrakeMs2: 2.8,
+    accelJerkMs3: 1.7,
+    releaseJerkMs3: 2.4,
+    lateralAccelComfortMs2: 1.85,
+    isRailBogie: true,
+  },
+  // Minibus (Mercedes Sprinter, 7.0m): nimble diesel van, tight 4.3m wheelbase
+  3: {
+    wheelbaseM: 4.3,
+    anchorAheadOfRearRatio: 0.5,
+    maxSteerRad: 45 * DEG_TO_RAD,
+    maxSteerRateRadS: 2.9,
+    maxAccelMs2: 2.25,
+    comfortBrakeMs2: 2.55,
+    firmBrakeMs2: 4.2,
+    accelJerkMs3: 3.3,
+    releaseJerkMs3: 4.2,
+    lateralAccelComfortMs2: 2.9,
+    isRailBogie: false,
+  },
+  // Metro (fallback profile)
+  4: {
+    wheelbaseM: 8.4,
+    anchorAheadOfRearRatio: 0.5,
+    maxSteerRad: 35 * DEG_TO_RAD,
+    maxSteerRateRadS: 2.0,
+    maxAccelMs2: 1.5,
+    comfortBrakeMs2: 1.8,
+    firmBrakeMs2: 3.0,
+    accelJerkMs3: 2.0,
+    releaseJerkMs3: 2.8,
+    lateralAccelComfortMs2: 2.0,
+    isRailBogie: true,
+  },
+};
+
+function getVehiclePhysicsProfile(type: TransportType): VehiclePhysicsProfile {
+  return VEHICLE_PHYSICS[type] ?? VEHICLE_PHYSICS[0];
 }
 
 const MAX_SNAP_CROSS_TRACK_M = 85;
@@ -427,6 +662,359 @@ function smoothCoastDistanceM(
   const effSec =
     0.5 * (t + (coastWindowSec / Math.PI) * Math.sin((Math.PI * t) / coastWindowSec));
   return Math.min(speedMs * effSec, maxCoastM);
+}
+
+/**
+ * Analytical instantaneous velocity (derivative of smoothCoastDistanceM) at `ageSec`.
+ * Drops cleanly to 0 once the coast window ends or distance hits `maxCoastM`.
+ */
+function smoothCoastSpeedMs(
+  speedMs: number,
+  ageSec: number,
+  coastWindowSec: number,
+  maxCoastM: number
+): number {
+  if (speedMs <= 0 || ageSec < 0 || ageSec >= coastWindowSec || maxCoastM <= 0) return 0;
+  const effSec =
+    0.5 * (ageSec + (coastWindowSec / Math.PI) * Math.sin((Math.PI * ageSec) / coastWindowSec));
+  if (speedMs * effSec >= maxCoastM - 0.1) return 0;
+  return speedMs * 0.5 * (1 + Math.cos((Math.PI * ageSec) / coastWindowSec));
+}
+
+function computeRearAxleFromCenter(
+  centerLat: number,
+  centerLng: number,
+  bearingDeg: number,
+  profile: VehiclePhysicsProfile
+): { rearLat: number; rearLng: number } {
+  const offsetM = profile.wheelbaseM * profile.anchorAheadOfRearRatio;
+  const rad = bearingDeg * DEG_TO_RAD;
+  return {
+    rearLat: centerLat - (Math.cos(rad) * offsetM) / METERS_PER_DEG_LAT,
+    rearLng: centerLng - (Math.sin(rad) * offsetM) / metersPerDegLng(centerLat),
+  };
+}
+
+function initialCruiseSpeedForRecord(rawSpeedKmh: number, isLayover: boolean): number {
+  if (isLayover || rawSpeedKmh < 4) return 0;
+  return clamp((rawSpeedKmh / 3.6) * SPEED_CONSERVATISM * 0.72, 0, 12);
+}
+
+/**
+ * Anchors a vehicle's visual pose, rear axle, and steering directly onto `geom` at `distM`.
+ */
+function anchorKinematicsToTrack(
+  rec: VehicleMotionRecord,
+  geom: TrackGeometry,
+  distM: number,
+  resetMotion: boolean
+): void {
+  const profile = getVehiclePhysicsProfile(rec.type);
+  const clampedD = clamp(distM, 0, geom.totalLengthM);
+
+  if (profile.isRailBogie) {
+    const pose = sampleRailBogiePose(geom, clampedD, profile.wheelbaseM);
+    rec.displayLat = pose.lat;
+    rec.displayLng = pose.lng;
+    rec.displayBearing = pose.bearingDeg;
+  } else {
+    const pt = sampleTrackAt(geom, clampedD);
+    const halfChord = Math.max(profile.wheelbaseM * 0.55, 3.0);
+    rec.displayLat = pt.lat;
+    rec.displayLng = pt.lng;
+    rec.displayBearing = sampleRoadBearingAt(geom, clampedD, halfChord);
+  }
+
+  const rear = computeRearAxleFromCenter(
+    rec.displayLat,
+    rec.displayLng,
+    rec.displayBearing,
+    profile
+  );
+  rec.rearLat = rear.rearLat;
+  rec.rearLng = rear.rearLng;
+  rec.steerAngleRad = 0;
+  rec.displayTrackDistM = clampedD;
+
+  if (resetMotion) {
+    rec.displaySpeedMs = initialCruiseSpeedForRecord(rec.rawSpeedKmh, rec.isLayover);
+    rec.displayAccelMs2 = 0;
+  }
+}
+
+/**
+ * Advances longitudinal velocity and acceleration with ICE torque taper,
+ * finite jerk (inertia), and stopping-distance braking (strictly non-negative, zero reverse).
+ */
+function stepIceLongitudinal(
+  rec: VehicleMotionRecord,
+  profile: VehiclePhysicsProfile,
+  diffM: number,
+  targetVelMs: number,
+  maxSpeedMs: number,
+  cornerSpeedMs: number,
+  dtSec: number
+): number {
+  const v = rec.displaySpeedMs;
+  let a = rec.displayAccelMs2;
+
+  let vDesired = 0;
+  if (diffM <= 0.05 && targetVelMs <= 0.05) {
+    vDesired = 0;
+  } else if (diffM <= 0) {
+    // Slightly ahead of moving target: ease off throttle smoothly instead of slamming brakes
+    vDesired = Math.max(0, targetVelMs * clamp(1 + diffM / 6, 0, 1));
+  } else {
+    const vApproach = Math.sqrt(
+      targetVelMs * targetVelMs + 2 * profile.comfortBrakeMs2 * diffM
+    );
+    // Ease brake pressure in the final 1.8m for a soft, passenger-friendly bus stop
+    const vFinal =
+      targetVelMs < 0.25 && diffM < 1.8 ? Math.min(vApproach, diffM * 1.45) : vApproach;
+    const effectiveCorner = diffM > 32 ? cornerSpeedMs * 1.35 : cornerSpeedMs;
+    const effectiveMax = diffM > 32 ? Math.max(maxSpeedMs, 19) : maxSpeedMs;
+    vDesired = Math.min(vFinal, effectiveMax, effectiveCorner);
+  }
+
+  const dv = vDesired - v;
+  let desiredAccel: number;
+  if (dv >= 0) {
+    // Realistic ICE low-end torque with gentle high-speed taper
+    const torqueFactor = clamp(1.08 - 0.022 * v, 0.58, 1.08);
+    const maxA = profile.maxAccelMs2 * torqueFactor * (diffM > 35 ? 1.3 : 1.0);
+    desiredAccel = clamp(dv / 0.62, 0, maxA);
+  } else if (diffM <= 0) {
+    desiredAccel = clamp(dv / 0.34, -profile.firmBrakeMs2, 0);
+  } else if (vDesired <= 0.15 && v > 0.2) {
+    const exactBrake = -(v * v) / (2 * Math.max(diffM, 0.35));
+    desiredAccel = clamp(
+      Math.min(dv / 0.42, exactBrake),
+      -profile.firmBrakeMs2,
+      0
+    );
+  } else {
+    desiredAccel = clamp(dv / 0.46, -profile.comfortBrakeMs2 * 1.25, 0);
+  }
+
+  // Smooth jerk-limited throttle & brake response (heavy chassis / drivetrain inertia)
+  const increasingEffort =
+    Math.sign(desiredAccel) === Math.sign(a)
+      ? Math.abs(desiredAccel) > Math.abs(a)
+      : Math.abs(desiredAccel) > 0.05;
+  const jerkLimit = increasingEffort ? profile.accelJerkMs3 : profile.releaseJerkMs3;
+  const maxDa = jerkLimit * dtSec;
+  a += clamp(desiredAccel - a, -maxDa, maxDa);
+
+  let nextV = v + a * dtSec;
+  if (nextV <= 0.04 && vDesired <= 0.05) {
+    nextV = 0;
+    a = 0;
+  } else {
+    nextV = Math.max(0, nextV);
+  }
+
+  let ds = 0.5 * (v + nextV) * dtSec;
+  if (targetVelMs <= 0.05 && diffM >= 0 && ds > diffM + 0.02 && nextV < 0.9) {
+    ds = diffM;
+    nextV = 0;
+    a = 0;
+  }
+
+  rec.displaySpeedMs = nextV;
+  rec.displayAccelMs2 = a;
+  return ds;
+}
+
+/**
+ * Exact non-holonomic Ackermann bicycle step with Pure Pursuit front-wheel steering:
+ * - Rear axle rolls strictly along body heading (zero sideways skidding)
+ * - Front wheels steer with bounded lock angle and smooth driver steering-wheel turn rate
+ * - Exact circular-arc integration keeps heading and position physically coupled to wheel roll
+ */
+function stepBicycleOnTrack(
+  rec: VehicleMotionRecord,
+  geom: TrackGeometry,
+  profile: VehiclePhysicsProfile,
+  dsM: number,
+  dtSec: number
+): void {
+  if (dsM < 1e-4) return;
+
+  const L = profile.wheelbaseM;
+  const anchorOffset = L * profile.anchorAheadOfRearRatio;
+  let thetaRad = rec.displayBearing * DEG_TO_RAD;
+  const curDist = rec.displayTrackDistM ?? 0;
+
+  const lookaheadM = clamp(L * 1.18 + rec.displaySpeedMs * 0.22, L * 1.0, L * 2.0);
+  const targetDist = clamp(curDist + lookaheadM, 0, geom.totalLengthM);
+  const lookPt = sampleTrackAt(geom, targetDist);
+
+  // Extend virtual tangent past the final vertex so vehicles straighten cleanly into terminals
+  let targetLat = lookPt.lat;
+  let targetLng = lookPt.lng;
+  const remainingToEnd = geom.totalLengthM - curDist;
+  if (remainingToEnd < lookaheadM) {
+    const extM = lookaheadM - remainingToEnd;
+    const endRad = lookPt.bearingDeg * DEG_TO_RAD;
+    targetLat += (Math.cos(endRad) * extM) / METERS_PER_DEG_LAT;
+    targetLng += (Math.sin(endRad) * extM) / metersPerDegLng(lookPt.lat);
+  }
+
+  const mPerLng = metersPerDegLng(rec.rearLat);
+  const dx = (targetLng - rec.rearLng) * mPerLng;
+  const dy = (targetLat - rec.rearLat) * METERS_PER_DEG_LAT;
+  const ld = Math.hypot(dx, dy);
+
+  if (ld > 0.25) {
+    const targetBrgDeg = ((Math.atan2(dx, dy) * 180) / Math.PI + 360) % 360;
+    const alphaRad = shortestAngleDeltaDeg(rec.displayBearing, targetBrgDeg) * DEG_TO_RAD;
+
+    let deltaCmd: number;
+    if (Math.abs(alphaRad) >= Math.PI * 0.48) {
+      deltaCmd = Math.sign(alphaRad) * profile.maxSteerRad;
+    } else {
+      const effLd = Math.max(ld, L * 0.75);
+      deltaCmd = clamp(
+        Math.atan((2 * L * Math.sin(alphaRad)) / effLd),
+        -profile.maxSteerRad,
+        profile.maxSteerRad
+      );
+    }
+
+    // Real front-wheel caster self-centering unwinds steering briskly when exiting a turn
+    const unwinding = Math.abs(deltaCmd) < Math.abs(rec.steerAngleRad);
+    const steerRate =
+      profile.maxSteerRateRadS * (unwinding ? 1.45 : 1.0) * (1 + 0.06 * rec.displaySpeedMs);
+    const maxSteerStep = steerRate * dtSec;
+    rec.steerAngleRad += clamp(deltaCmd - rec.steerAngleRad, -maxSteerStep, maxSteerStep);
+  }
+
+  // Exact circular-arc rear-axle integration
+  const curvature = Math.tan(rec.steerAngleRad) / L;
+  const dTheta = curvature * dsM;
+  let stepX: number;
+  let stepY: number;
+
+  if (Math.abs(dTheta) < 1e-5) {
+    stepX = dsM * Math.sin(thetaRad);
+    stepY = dsM * Math.cos(thetaRad);
+  } else {
+    const R = 1 / curvature;
+    stepX = R * (Math.cos(thetaRad) - Math.cos(thetaRad + dTheta));
+    stepY = R * (Math.sin(thetaRad + dTheta) - Math.sin(thetaRad));
+    thetaRad += dTheta;
+  }
+
+  rec.rearLat += stepY / METERS_PER_DEG_LAT;
+  rec.rearLng += stepX / metersPerDegLng(rec.rearLat);
+  rec.displayBearing = (((thetaRad * 180) / Math.PI) % 360 + 360) % 360;
+
+  rec.displayLat = rec.rearLat + (Math.cos(thetaRad) * anchorOffset) / METERS_PER_DEG_LAT;
+  rec.displayLng = rec.rearLng + (Math.sin(thetaRad) * anchorOffset) / metersPerDegLng(rec.rearLat);
+
+  const localProj = projectPointOntoTrackWindow(
+    { Latitude: rec.displayLat, Longitude: rec.displayLng },
+    geom,
+    curDist - 2,
+    curDist + Math.max(dsM * 2.5, 16)
+  );
+  if (localProj) {
+    rec.displayTrackDistM = Math.max(curDist, localProj.distM);
+
+    // Gentle recovery only if extreme GIS anomaly pushes vehicle > 14m off track
+    if (localProj.crossTrackM > 14) {
+      const pull = clamp((localProj.crossTrackM - 14) / 14, 0, 1) * 0.25;
+      rec.displayLat += (localProj.lat - rec.displayLat) * pull;
+      rec.displayLng += (localProj.lng - rec.displayLng) * pull;
+      const rear = computeRearAxleFromCenter(
+        rec.displayLat,
+        rec.displayLng,
+        rec.displayBearing,
+        profile
+      );
+      rec.rearLat = rear.rearLat;
+      rec.rearLng = rear.rearLng;
+    }
+  } else {
+    rec.displayTrackDistM = clamp(curDist + dsM, 0, geom.totalLengthM);
+  }
+}
+
+/**
+ * Ackermann bicycle step for vehicles without a loaded route track:
+ * steers smoothly toward target point + heading while moving strictly forward on wheels.
+ */
+function stepBicycleOffTrack(
+  rec: VehicleMotionRecord,
+  profile: VehiclePhysicsProfile,
+  targetLat: number,
+  targetLng: number,
+  targetHeadingDeg: number,
+  dsM: number,
+  dtSec: number
+): void {
+  if (dsM < 1e-4) return;
+
+  const L = profile.wheelbaseM;
+  const anchorOffset = L * profile.anchorAheadOfRearRatio;
+  let thetaRad = rec.displayBearing * DEG_TO_RAD;
+
+  const mPerLng = metersPerDegLng(rec.rearLat);
+  const dx = (targetLng - rec.rearLng) * mPerLng;
+  const dy = (targetLat - rec.rearLat) * METERS_PER_DEG_LAT;
+  const distToTarget = Math.hypot(dx, dy);
+
+  // When close to the target point, aim slightly past it along targetHeadingDeg to align smoothly
+  let aimX = dx;
+  let aimY = dy;
+  if (distToTarget < L * 1.4) {
+    const extM = L * 1.4 - distToTarget;
+    const hRad = targetHeadingDeg * DEG_TO_RAD;
+    aimX += Math.sin(hRad) * extM;
+    aimY += Math.cos(hRad) * extM;
+  }
+
+  const ld = Math.hypot(aimX, aimY);
+  if (ld > 0.25) {
+    const aimBrgDeg = ((Math.atan2(aimX, aimY) * 180) / Math.PI + 360) % 360;
+    const alphaRad = shortestAngleDeltaDeg(rec.displayBearing, aimBrgDeg) * DEG_TO_RAD;
+    let deltaCmd: number;
+    if (Math.abs(alphaRad) >= Math.PI * 0.48) {
+      deltaCmd = Math.sign(alphaRad) * profile.maxSteerRad;
+    } else {
+      const effLd = Math.max(ld, L * 0.85);
+      deltaCmd = clamp(
+        Math.atan((2 * L * Math.sin(alphaRad)) / effLd),
+        -profile.maxSteerRad,
+        profile.maxSteerRad
+      );
+    }
+    const steerRate = profile.maxSteerRateRadS * (1 + 0.06 * rec.displaySpeedMs);
+    const maxSteerStep = steerRate * dtSec;
+    rec.steerAngleRad += clamp(deltaCmd - rec.steerAngleRad, -maxSteerStep, maxSteerStep);
+  }
+
+  const curvature = Math.tan(rec.steerAngleRad) / L;
+  const dTheta = curvature * dsM;
+  let stepX: number;
+  let stepY: number;
+
+  if (Math.abs(dTheta) < 1e-5) {
+    stepX = dsM * Math.sin(thetaRad);
+    stepY = dsM * Math.cos(thetaRad);
+  } else {
+    const R = 1 / curvature;
+    stepX = R * (Math.cos(thetaRad) - Math.cos(thetaRad + dTheta));
+    stepY = R * (Math.sin(thetaRad + dTheta) - Math.sin(thetaRad));
+    thetaRad += dTheta;
+  }
+
+  rec.rearLat += stepY / METERS_PER_DEG_LAT;
+  rec.rearLng += stepX / metersPerDegLng(rec.rearLat);
+  rec.displayBearing = (((thetaRad * 180) / Math.PI) % 360 + 360) % 360;
+
+  rec.displayLat = rec.rearLat + (Math.cos(thetaRad) * anchorOffset) / METERS_PER_DEG_LAT;
+  rec.displayLng = rec.rearLng + (Math.sin(thetaRad) * anchorOffset) / metersPerDegLng(rec.rearLat);
 }
 
 function extractTerminalPoints(track?: ApiRouteTrack | null): GeoPoint[] {
@@ -562,12 +1150,18 @@ class VehicleMotionEngine {
     const rawBearingReliable = rawSpeedKmh >= 5;
 
     if (!existing) {
+      const profile = getVehiclePhysicsProfile(vehicle.Type);
       const proj = geom
         ? projectPointOntoTrack(vehicle.Point, rawBearing, rawBearingReliable, geom, null)
         : null;
       const snapped = proj !== null && proj.crossTrackM <= MAX_SNAP_CROSS_TRACK_M;
-      const roadBearing = snapped && proj && geom ? sampleRoadBearingAt(geom, proj.distM, 16) : null;
+      const halfChord = Math.max(profile.wheelbaseM * 0.55, 3.0);
+      const roadBearing =
+        snapped && proj && geom ? sampleRoadBearingAt(geom, proj.distM, halfChord) : null;
       const initialBearing = roadBearing ?? rawBearing;
+      const initLat = snapped && proj ? proj.lat : vehicle.Point.Latitude;
+      const initLng = snapped && proj ? proj.lng : vehicle.Point.Longitude;
+      const rear = computeRearAxleFromCenter(initLat, initLng, initialBearing, profile);
 
       const fresh: VehicleMotionRecord = {
         vehicleId: id,
@@ -600,14 +1194,24 @@ class VehicleMotionEngine {
         terminalPoints,
         isLayover: false,
 
-        displayLng: snapped && proj ? proj.lng : vehicle.Point.Longitude,
-        displayLat: snapped && proj ? proj.lat : vehicle.Point.Latitude,
+        displayLng: initLng,
+        displayLat: initLat,
         displayBearing: initialBearing,
         displayTrackDistM: snapped && proj ? proj.distM : null,
+        displaySpeedMs: 0,
+        displayAccelMs2: 0,
+        rearLng: rear.rearLng,
+        rearLat: rear.rearLat,
+        steerAngleRad: 0,
         backwardStreak: 0,
         lastEvalAt: now,
       };
       fresh.isLayover = evaluateLayoverState(fresh, now);
+      if (snapped && proj && geom) {
+        anchorKinematicsToTrack(fresh, geom, proj.distM, true);
+      } else {
+        fresh.displaySpeedMs = initialCruiseSpeedForRecord(rawSpeedKmh, fresh.isLayover);
+      }
       this.records.set(id, fresh);
       return;
     }
@@ -706,11 +1310,6 @@ class VehicleMotionEngine {
       existing.lastGpsChangeAt = now;
       existing.observedSpeedMs = null;
       existing.observedHeadingDeg = null;
-      existing.displayTrackDistM = snapped && proj ? proj.distM : null;
-      existing.displayLng = snapped && proj ? proj.lng : vehicle.Point.Longitude;
-      existing.displayLat = snapped && proj ? proj.lat : vehicle.Point.Latitude;
-      existing.displayBearing =
-        snapped && proj && geom ? sampleRoadBearingAt(geom, proj.distM, 16) : rawBearing;
     }
 
     // Track stationary / traffic-light state
@@ -739,21 +1338,25 @@ class VehicleMotionEngine {
       existing.terminalPoints = terminalPoints;
     }
 
+    const profile = getVehiclePhysicsProfile(existing.type);
+
     if (snapped && proj && geom) {
       const hadTrack = existing.trackGeom !== null;
-      const roadHeading = sampleRoadBearingAt(geom, proj.distM, 16);
-      if (snapImmediately) {
-        existing.displayBearing = roadHeading;
-        existing.displayTrackDistM = proj.distM;
-        existing.displayLat = proj.lat;
-        existing.displayLng = proj.lng;
+      const halfChord = Math.max(profile.wheelbaseM * 0.55, 3.0);
+      const roadHeading = sampleRoadBearingAt(geom, proj.distM, halfChord);
+      existing.lastValidMovingBearing = roadHeading;
+      existing.routeKey = routeKey;
+      existing.rawTrackDistM = proj.distM;
+      existing.crossTrackM = proj.crossTrackM;
+      existing.nextStopDistM = findNextStopDist(geom, proj.distM);
+      existing.trackGeom = geom;
+
+      if (routeChanged || snapImmediately) {
+        anchorKinematicsToTrack(existing, geom, proj.distM, routeChanged || !hadTrack);
         existing.lastEvalAt = now;
       } else if (!hadTrack && !rawBearingReliable && existing.observedHeadingDeg === null) {
-        existing.displayBearing = roadHeading;
-      }
-      existing.lastValidMovingBearing = roadHeading;
-      // If we just acquired a track for the first time, initialize displayTrackDistM cleanly
-      if (existing.displayTrackDistM === null) {
+        anchorKinematicsToTrack(existing, geom, proj.distM, false);
+      } else if (existing.displayTrackDistM === null) {
         const curDisplayProj = projectPointOntoTrack(
           { Latitude: existing.displayLat, Longitude: existing.displayLng },
           roadHeading,
@@ -765,12 +1368,15 @@ class VehicleMotionEngine {
           curDisplayProj && curDisplayProj.crossTrackM <= MAX_SNAP_CROSS_TRACK_M
             ? curDisplayProj.distM
             : proj.distM;
+        const rear = computeRearAxleFromCenter(
+          existing.displayLat,
+          existing.displayLng,
+          existing.displayBearing,
+          profile
+        );
+        existing.rearLat = rear.rearLat;
+        existing.rearLng = rear.rearLng;
       }
-      existing.routeKey = routeKey;
-      existing.rawTrackDistM = proj.distM;
-      existing.crossTrackM = proj.crossTrackM;
-      existing.nextStopDistM = findNextStopDist(geom, proj.distM);
-      existing.trackGeom = geom;
     } else {
       existing.routeKey = null;
       existing.rawTrackDistM = null;
@@ -778,6 +1384,22 @@ class VehicleMotionEngine {
       existing.nextStopDistM = null;
       existing.trackGeom = null;
       existing.displayTrackDistM = null;
+      if (routeChanged) {
+        existing.displayLng = vehicle.Point.Longitude;
+        existing.displayLat = vehicle.Point.Latitude;
+        existing.displayBearing = rawBearing;
+        const rear = computeRearAxleFromCenter(
+          existing.displayLat,
+          existing.displayLng,
+          existing.displayBearing,
+          profile
+        );
+        existing.rearLat = rear.rearLat;
+        existing.rearLng = rear.rearLng;
+        existing.steerAngleRad = 0;
+        existing.displaySpeedMs = initialCruiseSpeedForRecord(rawSpeedKmh, false);
+        existing.displayAccelMs2 = 0;
+      }
     }
 
     if (rawMovedM > 16) {
@@ -836,7 +1458,8 @@ class VehicleMotionEngine {
 
   /**
    * Evaluates the conservative expected current pose of a vehicle at timestamp `now` (ms).
-   * Designed to be called at 60/120fps from TransportMap's requestAnimationFrame loop.
+   * Combines ICE longitudinal dynamics (acceleration, torque taper, inertia, smooth braking)
+   * with non-holonomic Ackermann wheel steering (and two-bogie rail guidance for trams).
    */
   evaluatePosition(
     vehicleId: string,
@@ -859,6 +1482,7 @@ class VehicleMotionEngine {
 
     rec.isLayover = evaluateLayoverState(rec, now);
     const isLayover = rec.isLayover;
+    const profile = getVehiclePhysicsProfile(rec.type);
 
     // 1. Compute conservative predicted speed (m/s)
     const reportedMs = rec.rawSpeedKmh / 3.6;
@@ -883,10 +1507,11 @@ class VehicleMotionEngine {
     const trackCoastWindowSec = clamp(rec.typicalCadenceSec * 0.56, 5.0, 7.5);
     let isPredicted = false;
 
-    // 3A. Track-snapped prediction (follows real Belarus road geometry + obeys stops & scoreboard!)
+    // 3A. Track-snapped ICE + Ackermann / two-bogie kinematics
     if (rec.trackGeom && rec.rawTrackDistM !== null) {
       const geom = rec.trackGeom;
       let targetDistM = rec.rawTrackDistM;
+      let targetVelMs = 0;
 
       if (conservativeSpeedMs > 0) {
         const maxHorizonM = rec.rawSpeedKmh > 60 ? 60 : 42;
@@ -897,11 +1522,20 @@ class VehicleMotionEngine {
           maxHorizonM
         );
         targetDistM = rec.rawTrackDistM + advanceM;
+        targetVelMs = smoothCoastSpeedMs(
+          conservativeSpeedMs,
+          gpsAgeSec,
+          trackCoastWindowSec,
+          maxHorizonM
+        );
 
         // RULE 1 (Stop barrier): Never show bus reaching/passing next stop before real GPS confirms
         if (rec.nextStopDistM !== null) {
           const stopCeiling = Math.max(rec.rawTrackDistM, rec.nextStopDistM - STOP_SAFETY_BUFFER_M);
-          targetDistM = Math.min(targetDistM, stopCeiling);
+          if (targetDistM >= stopCeiling) {
+            targetDistM = stopCeiling;
+            targetVelMs = 0;
+          }
         }
 
         // RULE 2 (Scoreboard ETA ceiling): Never advance faster than 85% of the scoreboard's implied pace to the target stop
@@ -917,49 +1551,97 @@ class VehicleMotionEngine {
               trackCoastWindowSec,
               maxHorizonM
             );
-            targetDistM = Math.min(targetDistM, rec.rawTrackDistM + sbAdvanceM);
+            const sbCeiling = rec.rawTrackDistM + sbAdvanceM;
+            if (sbCeiling < targetDistM) {
+              targetDistM = sbCeiling;
+              targetVelMs = smoothCoastSpeedMs(
+                sbImpliedSpeedMs * 0.85,
+                gpsAgeSec,
+                trackCoastWindowSec,
+                maxHorizonM
+              );
+            }
           }
         }
 
-        targetDistM = clamp(targetDistM, 0, geom.totalLengthM);
+        if (targetDistM >= geom.totalLengthM) {
+          targetDistM = geom.totalLengthM;
+          targetVelMs = 0;
+        } else if (targetDistM < 0) {
+          targetDistM = 0;
+          targetVelMs = 0;
+        }
+
         if (targetDistM > rec.rawTrackDistM + 1.5) {
           isPredicted = true;
         }
       }
 
-      // Strictly monotonic forward pursuit along track:
-      // NEVER reverse on red lights, sudden stops, or GPS timeouts.
-      let curDistM = isLongPause ? targetDistM : (rec.displayTrackDistM ?? targetDistM);
-      const diffM = targetDistM - curDistM;
+      const initialCurDist = rec.displayTrackDistM ?? targetDistM;
+      const initialDiffM = targetDistM - initialCurDist;
 
-      if (diffM >= 0) {
-        // Crisp, smooth forward catch-up without sluggish lag behind fresh GPS fixes
-        const catchupTau = 0.28 + 0.27 * clamp((diffM - 8) / 30, 0, 1);
-        const step = diffM * (1 - Math.exp(-frameDtSec / catchupTau));
-        // Cap visual catch-up speed so it never teleports unrealistically
-        const maxVisualStep = Math.max(conservativeSpeedMs * 2.6, 26) * frameDtSec;
-        curDistM += Math.min(step, maxVisualStep);
-      } else if (-diffM <= MAX_HOLD_OVERSHOOT_M) {
-        // Overshoot or GPS dropout timeout (<= 120m): hold calmly in place until real GPS passes ahead!
-      } else if (rec.backwardStreak >= 3) {
-        // Confirmed major relocation (> 120m across >= 3 polls, e.g. new trip on same leg): re-anchor directly
-        curDistM = targetDistM;
-      }
-
-      rec.displayTrackDistM = curDistM;
-      const sampled = sampleTrackAt(geom, curDistM);
-      rec.displayLat = sampled.lat;
-      rec.displayLng = sampled.lng;
-
-      // Pure road-aligned steering along smoothed ±16m road chord (zero GPS compass wobble)
-      const targetBearing = sampleRoadBearingAt(geom, curDistM, 16);
-
-      if (isLongPause) {
-        rec.displayBearing = targetBearing;
+      if (
+        isLongPause ||
+        rec.displayTrackDistM === null ||
+        (-initialDiffM > MAX_HOLD_OVERSHOOT_M && rec.backwardStreak >= 3)
+      ) {
+        // Long tab background pause or confirmed major relocation (> 120m across >= 3 polls): re-anchor cleanly
+        anchorKinematicsToTrack(rec, geom, targetDistM, true);
       } else {
-        const bDelta = shortestAngleDeltaDeg(rec.displayBearing, targetBearing);
-        rec.displayBearing =
-          (rec.displayBearing + bDelta * (1 - Math.exp(-frameDtSec / 0.22)) + 360) % 360;
+        // Natural cornering speed awareness: ease off throttle before sharp intersections & curves
+        const upcomingKappa = estimateUpcomingCurvature(geom, initialCurDist, 28);
+        const cornerSpeedMs =
+          upcomingKappa > 1e-4
+            ? Math.max(3.2, Math.sqrt(profile.lateralAccelComfortMs2 / upcomingKappa))
+            : Infinity;
+        const maxVisualSpeedMs = Math.max(
+          conservativeSpeedMs * 1.65,
+          rec.rawSpeedKmh > 60 ? 19.5 : 14.5
+        );
+
+        // Sub-step physics at <= 20ms for rock-solid Ackermann arc integration at any frame rate
+        const subSteps = clamp(Math.ceil(frameDtSec / 0.02), 1, 14);
+        const subDt = frameDtSec / subSteps;
+
+        for (let s = 0; s < subSteps; s++) {
+          const curD = rec.displayTrackDistM ?? targetDistM;
+          const subDiffM = targetDistM - curD;
+
+          // If deeply behind target (> 120m hold zone), smoothly brake to 0 and hold (never reverse!)
+          const effDiffM = subDiffM < -MAX_HOLD_OVERSHOOT_M ? -1 : subDiffM;
+          const effTargetVel = subDiffM < -MAX_HOLD_OVERSHOOT_M ? 0 : targetVelMs;
+
+          const ds = stepIceLongitudinal(
+            rec,
+            profile,
+            effDiffM,
+            effTargetVel,
+            maxVisualSpeedMs,
+            cornerSpeedMs,
+            subDt
+          );
+
+          if (ds > 1e-4) {
+            if (profile.isRailBogie) {
+              const nextD = clamp(curD + ds, 0, geom.totalLengthM);
+              const railPose = sampleRailBogiePose(geom, nextD, profile.wheelbaseM);
+              rec.displayTrackDistM = nextD;
+              rec.displayLat = railPose.lat;
+              rec.displayLng = railPose.lng;
+              rec.displayBearing = railPose.bearingDeg;
+              const rear = computeRearAxleFromCenter(
+                railPose.lat,
+                railPose.lng,
+                railPose.bearingDeg,
+                profile
+              );
+              rec.rearLat = rear.rearLat;
+              rec.rearLng = rear.rearLng;
+            } else {
+              stepBicycleOnTrack(rec, geom, profile, ds, subDt);
+            }
+          }
+        }
       }
 
       return {
@@ -972,13 +1654,13 @@ class VehicleMotionEngine {
         isLayover,
         isPredicted,
         isSnapped: true,
-        trackDistM: curDistM,
+        trackDistM: rec.displayTrackDistM,
         routeKey: rec.routeKey,
       };
     }
 
     // 3B. Fallback when route track is not yet loaded:
-    // Use observed displacement heading or last valid moving bearing so stopped buses don't spin sideways.
+    // Same ICE inertia + Ackermann wheel steering so off-track vehicles never snap or crab sideways.
     let trustedOffTrackBearing = rec.displayBearing;
     if (rec.rawSpeedKmh >= 5) {
       if (
@@ -995,10 +1677,12 @@ class VehicleMotionEngine {
 
     let targetLat = rec.rawLat;
     let targetLng = rec.rawLng;
+    let offTrackTargetVelMs = 0;
 
     if (predictionEnabled && !isStopped && !isLayover && rec.rawSpeedKmh >= 5) {
       // Smoothly coasts up to 28m over 5.5s and stays flat — NO 14s cliff snap-back!
       const linearAdvanceM = smoothCoastDistanceM(conservativeSpeedMs * 0.85, gpsAgeSec, 5.5, 28);
+      offTrackTargetVelMs = smoothCoastSpeedMs(conservativeSpeedMs * 0.85, gpsAgeSec, 5.5, 28);
       if (linearAdvanceM > 1.0) {
         const rad = trustedOffTrackBearing * DEG_TO_RAD;
         targetLat = rec.rawLat + (Math.cos(rad) * linearAdvanceM) / METERS_PER_DEG_LAT;
@@ -1015,28 +1699,63 @@ class VehicleMotionEngine {
     const radHead = trustedOffTrackBearing * DEG_TO_RAD;
     const forwardDotM = dxM * Math.sin(radHead) + dyM * Math.cos(radHead);
 
-    if (isLongPause) {
+    if (
+      isLongPause ||
+      (forwardDotM < -0.5 && targetDistFromDisplayM > MAX_OFFTRACK_HOLD_M && rec.backwardStreak >= 3)
+    ) {
       rec.displayLat = targetLat;
       rec.displayLng = targetLng;
-    } else if (forwardDotM < -0.5 && targetDistFromDisplayM <= MAX_OFFTRACK_HOLD_M) {
-      // Target lies behind the displayed vehicle (minor overshoot or GPS timeout):
-      // hold steady instead of sliding backwards!
-    } else if (forwardDotM < -0.5 && targetDistFromDisplayM > MAX_OFFTRACK_HOLD_M) {
-      // Major backward relocation (> 95m): only re-anchor once confirmed across multiple polls
-      if (rec.backwardStreak >= 3) {
-        rec.displayLat = targetLat;
-        rec.displayLng = targetLng;
-      }
+      rec.displayBearing = trustedOffTrackBearing;
+      const rear = computeRearAxleFromCenter(
+        targetLat,
+        targetLng,
+        trustedOffTrackBearing,
+        profile
+      );
+      rec.rearLat = rear.rearLat;
+      rec.rearLng = rear.rearLng;
+      rec.steerAngleRad = 0;
+      rec.displaySpeedMs = initialCruiseSpeedForRecord(rec.rawSpeedKmh, isLayover);
+      rec.displayAccelMs2 = 0;
     } else {
-      const lerpAlpha = 1 - Math.exp(-frameDtSec / 0.34);
-      rec.displayLat += (targetLat - rec.displayLat) * lerpAlpha;
-      rec.displayLng += (targetLng - rec.displayLng) * lerpAlpha;
-    }
+      const maxVisualSpeedMs = Math.max(
+        conservativeSpeedMs * 1.5,
+        rec.rawSpeedKmh > 60 ? 18 : 13.5
+      );
+      const subSteps = clamp(Math.ceil(frameDtSec / 0.02), 1, 14);
+      const subDt = frameDtSec / subSteps;
 
-    const bDelta = shortestAngleDeltaDeg(rec.displayBearing, trustedOffTrackBearing);
-    rec.displayBearing = isLongPause
-      ? trustedOffTrackBearing
-      : (rec.displayBearing + bDelta * (1 - Math.exp(-frameDtSec / 0.3)) + 360) % 360;
+      for (let s = 0; s < subSteps; s++) {
+        const sDx = (targetLng - rec.displayLng) * metersPerDegLng(rec.displayLat);
+        const sDy = (targetLat - rec.displayLat) * METERS_PER_DEG_LAT;
+        const sDist = Math.hypot(sDx, sDy);
+        const sForwardDot = sDx * Math.sin(radHead) + sDy * Math.cos(radHead);
+        const signedGap = sForwardDot < -0.5 ? sForwardDot : sDist;
+        const effTargetVel = sForwardDot < -0.5 ? 0 : offTrackTargetVelMs;
+
+        const ds = stepIceLongitudinal(
+          rec,
+          profile,
+          signedGap,
+          effTargetVel,
+          maxVisualSpeedMs,
+          Infinity,
+          subDt
+        );
+
+        if (ds > 1e-4) {
+          stepBicycleOffTrack(
+            rec,
+            profile,
+            targetLat,
+            targetLng,
+            trustedOffTrackBearing,
+            ds,
+            subDt
+          );
+        }
+      }
+    }
 
     return {
       lng: rec.displayLng,

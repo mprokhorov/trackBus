@@ -9,6 +9,7 @@ import {
   IconSyncArrows,
 } from './Icons';
 import { RouteEndpoints } from './RouteEndpoints';
+import { RoutePill } from './RoutePill';
 import { AnimatedSheetBody, useSheetDragClose, type SheetNavMode } from './SheetMotion';
 import type {
   ApiRouteStops,
@@ -34,7 +35,6 @@ import {
   resolveVehicleDirection,
 } from '../api/transportApi';
 import { getRoutePillStyle, resolveMinskMetroLine } from '../data/minskMetro';
-import { getVehicleMiniGlyph } from '../utils/vehicleSvg';
 import { triggerHaptic } from '../utils/haptics';
 import { computeRouteStopsEtas, motionEngine } from '../utils/motionEngine';
 
@@ -368,33 +368,14 @@ export function RouteSheet({
             </button>
           )}
           <div className="route-sheet-badge-wrap">
-            {metroLine ? (
-              <span
-                className="route-pill route-pill-lg is-metro-pill"
-                style={{ backgroundColor: pill.backgroundColor, color: pill.color }}
-                aria-label={metroLine.lineName}
-              >
-                М
-              </span>
-            ) : (
-              <span
-                className="route-pill route-pill-lg"
-                style={
-                  {
-                    backgroundColor: pill.backgroundColor,
-                    color: pill.color,
-                    borderColor: pill.borderColor,
-                    '--pill-cutout': pill.cutoutColor,
-                  } as CSSProperties
-                }
-              >
-                <span
-                  className="route-pill-glyph"
-                  dangerouslySetInnerHTML={{ __html: getVehicleMiniGlyph(route.type) }}
-                />
-                <span>{route.number}</span>
-              </span>
-            )}
+            <RoutePill
+              type={route.type}
+              number={route.number}
+              pill={pill}
+              size="lg"
+              isMetro={Boolean(metroLine)}
+              ariaLabel={metroLine?.lineName}
+            />
           </div>
 
           <div

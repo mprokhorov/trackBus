@@ -10,6 +10,7 @@ import {
   IconStopShelter,
 } from './Icons';
 import { RouteEndpoints } from './RouteEndpoints';
+import { RoutePill } from './RoutePill';
 import { AnimatedSheetBody, useSheetDragClose, type SheetNavMode } from './SheetMotion';
 import type {
   ApiStop,
@@ -37,7 +38,6 @@ import {
   getRoutePillStyle,
 } from '../data/minskMetro';
 import { loadCachedCatalog, saveCachedCatalog } from '../utils/storage';
-import { getVehicleMiniGlyph } from '../utils/vehicleSvg';
 
 interface SearchSheetProps {
   settings: AppSettings;
@@ -473,23 +473,7 @@ export function SearchSheet({
                   style={{ '--stagger-i': Math.min(idx, 8) } as CSSProperties}
                 >
                   <div className="search-route-head">
-                    <span
-                      className="route-pill"
-                      style={
-                        {
-                          backgroundColor: pill.backgroundColor,
-                          color: pill.color,
-                          borderColor: pill.borderColor,
-                          '--pill-cutout': pill.cutoutColor,
-                        } as CSSProperties
-                      }
-                    >
-                      <span
-                        className="route-pill-glyph"
-                        dangerouslySetInnerHTML={{ __html: getVehicleMiniGlyph(r.type) }}
-                      />
-                      <span>{r.number}</span>
-                    </span>
+                    <RoutePill type={r.type} number={r.number} pill={pill} />
                   </div>
 
                   <div className="search-route-dirs">

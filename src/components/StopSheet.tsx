@@ -18,6 +18,7 @@ import {
   IconStopShelter,
 } from './Icons';
 import { RouteEndpoints } from './RouteEndpoints';
+import { FitChipText, RoutePill } from './RoutePill';
 import { AnimatedSheetBody, useSheetDragClose, type SheetNavMode } from './SheetMotion';
 import type {
   ApiRouteSummary,
@@ -61,7 +62,6 @@ import {
   getRoutePillStyle,
   resolveMinskMetroLine,
 } from '../data/minskMetro';
-import { getVehicleMiniGlyph } from '../utils/vehicleSvg';
 import { triggerHaptic } from '../utils/haptics';
 
 /**
@@ -1299,23 +1299,7 @@ export function StopSheet({
                             )
                     }
                   >
-                    <span
-                      className="route-pill"
-                      style={
-                        {
-                          backgroundColor: pill.backgroundColor,
-                          color: pill.color,
-                          borderColor: pill.borderColor,
-                          '--pill-cutout': pill.cutoutColor,
-                        } as CSSProperties
-                      }
-                    >
-                      <span
-                        className="route-pill-glyph"
-                        dangerouslySetInnerHTML={{ __html: getVehicleMiniGlyph(item.Type) }}
-                      />
-                      <span>{item.Number}</span>
-                    </span>
+                    <RoutePill type={item.Type} number={item.Number} pill={pill} />
 
                     <RouteEndpoints
                       start={startStopName}
@@ -1419,15 +1403,7 @@ export function StopSheet({
                           })
                         }
                       >
-                        <span
-                          className="route-pill is-metro-pill"
-                          style={{
-                            backgroundColor: pill.backgroundColor,
-                            color: pill.color,
-                          }}
-                        >
-                          М
-                        </span>
+                        <RoutePill type={r.Type} number={r.Number} pill={pill} isMetro />
                       </button>
                       <button
                         type="button"
@@ -1459,23 +1435,7 @@ export function StopSheet({
                       })
                     }
                   >
-                    <span
-                      className="route-pill"
-                      style={
-                        {
-                          backgroundColor: pill.backgroundColor,
-                          color: pill.color,
-                          borderColor: pill.borderColor,
-                          '--pill-cutout': pill.cutoutColor,
-                        } as CSSProperties
-                      }
-                    >
-                      <span
-                        className="route-pill-glyph"
-                        dangerouslySetInnerHTML={{ __html: getVehicleMiniGlyph(r.Type) }}
-                      />
-                      <span>{r.Number}</span>
-                    </span>
+                    <RoutePill type={r.Type} number={r.Number} pill={pill} />
                     <div className="route-row-text">
                       <RouteEndpoints
                         start={r.StartStopName}
@@ -1525,7 +1485,7 @@ export function StopSheet({
                     <button
                       key={`${r.RouteId}-${r.FinishStopName}`}
                       type="button"
-                      className={`schedule-route-chip ${metroLine ? '' : 'mono-num'} ${active ? 'is-active' : ''}`}
+                      className={`schedule-route-chip ${metroLine ? 'is-metro-chip' : 'mono-num'} ${active ? 'is-active' : ''}`}
                       style={{
                         backgroundColor: pill.backgroundColor,
                         borderColor: pill.borderColor ?? pill.backgroundColor,
@@ -1546,7 +1506,7 @@ export function StopSheet({
                           </span>
                         </span>
                       ) : (
-                        r.Number
+                        <FitChipText text={r.Number} />
                       )}
                     </button>
                   );

@@ -9,6 +9,7 @@ import {
   IconTrash,
 } from './Icons';
 import { RouteEndpoints } from './RouteEndpoints';
+import { RoutePill } from './RoutePill';
 import { AnimatedSheetBody, useSheetDragClose, type SheetNavMode } from './SheetMotion';
 import type {
   ApiStop,
@@ -22,7 +23,6 @@ import {
   getRoutePillStyle,
   resolveMinskMetroLine,
 } from '../data/minskMetro';
-import { getVehicleMiniGlyph } from '../utils/vehicleSvg';
 
 interface FavoritesSheetProps {
   favoriteStops: FavoriteStop[];
@@ -225,25 +225,12 @@ export function FavoritesSheet({
                         {metroLine.lineName}
                       </div>
                     )}
-                    <span
-                      className={`route-pill ${metroLine ? 'is-metro-pill' : ''}`}
-                      style={
-                        {
-                          backgroundColor: pill.backgroundColor,
-                          color: pill.color,
-                          borderColor: pill.borderColor,
-                          '--pill-cutout': pill.cutoutColor,
-                        } as CSSProperties
-                      }
-                    >
-                      {!metroLine && (
-                        <span
-                          className="route-pill-glyph"
-                          dangerouslySetInnerHTML={{ __html: getVehicleMiniGlyph(r.type) }}
-                        />
-                      )}
-                      <span>{metroLine ? 'М' : r.number}</span>
-                    </span>
+                    <RoutePill
+                      type={r.type}
+                      number={r.number}
+                      pill={pill}
+                      isMetro={Boolean(metroLine)}
+                    />
                     <div className="fav-card-text">
                       <RouteEndpoints
                         start={startName}

@@ -3343,8 +3343,8 @@ input[type='range']::-webkit-slider-thumb {
   width: 34px;
   height: 34px;
   border-radius: 12px;
-  background: var(--accent-bg);
-  color: var(--accent);
+  background: #3f4652;
+  color: #ffffff;
   display: flex;
   align-items: center;
   justify-content: center;

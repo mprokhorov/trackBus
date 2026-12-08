@@ -303,32 +303,38 @@ export function TransportMap({
       ctx.closePath();
     };
 
+    // Match native display DPR (2x or 3x) instead of oversampling to 4x:
+    // MapLibre symbol atlases sample with gl.LINEAR without mipmaps, so >2x downsampling causes Nyquist pixelation.
+    const spriteDpr = Math.min(
+      3,
+      Math.max(2, Math.round(typeof window !== 'undefined' ? window.devicePixelRatio || 2 : 2))
+    );
+
     const makeSquareBadge = (
-      size: number,
+      logicalSize: number,
       fill: string,
       drawGlyph: (ctx: CanvasRenderingContext2D, c: number) => void
     ) => {
-      // Render at 2x logical canvas (pixelRatio: 4 total) for razor-sharp SVG-grade edges on 3x Retina displays
-      const ss = 2;
+      const px = Math.round(logicalSize * spriteDpr);
       const canvas = document.createElement('canvas');
-      canvas.width = size * ss;
-      canvas.height = size * ss;
+      canvas.width = px;
+      canvas.height = px;
       const ctx = canvas.getContext('2d');
       if (!ctx) return null;
-      ctx.scale(ss, ss);
+      ctx.scale(spriteDpr, spriteDpr);
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = 'high';
 
-      const c = size / 2;
-      const pad = 7;
-      const side = size - pad * 2;
-      const radius = 10;
+      const c = logicalSize / 2;
+      const pad = 3.5;
+      const side = logicalSize - pad * 2;
+      const radius = 5.2;
 
       // Soft natural elevation shadow (no white outer outline)
       ctx.save();
-      ctx.shadowColor = 'rgba(8, 15, 28, 0.34)';
-      ctx.shadowBlur = 6.2;
-      ctx.shadowOffsetY = 2.1;
+      ctx.shadowColor = 'rgba(8, 15, 28, 0.36)';
+      ctx.shadowBlur = 3.1;
+      ctx.shadowOffsetY = 1.05;
       drawRoundRect(ctx, pad, pad, side, side, radius);
       ctx.fillStyle = fill;
       ctx.fill();
@@ -340,28 +346,29 @@ export function TransportMap({
       ctx.clip();
 
       const bevelGrad = ctx.createLinearGradient(0, pad, 0, pad + side);
-      bevelGrad.addColorStop(0, 'rgba(255, 255, 255, 0.28)');
+      bevelGrad.addColorStop(0, 'rgba(255, 255, 255, 0.26)');
       bevelGrad.addColorStop(0.42, 'rgba(255, 255, 255, 0.05)');
       bevelGrad.addColorStop(0.78, 'rgba(0, 0, 0, 0)');
-      bevelGrad.addColorStop(1, 'rgba(0, 0, 0, 0.10)');
+      bevelGrad.addColorStop(1, 'rgba(0, 0, 0, 0.12)');
       ctx.fillStyle = bevelGrad;
       ctx.fillRect(pad, pad, side, side);
 
-      // Subtle inner top specular rim for light convexity
+      // Subtle inner top specular rim for light convexity (keeps dark graphite pins crisp even on dark maps)
       const rimGrad = ctx.createLinearGradient(0, pad, 0, pad + side);
       rimGrad.addColorStop(0, 'rgba(255, 255, 255, 0.44)');
-      rimGrad.addColorStop(0.35, 'rgba(255, 255, 255, 0.06)');
-      rimGrad.addColorStop(1, 'rgba(0, 0, 0, 0.08)');
-      drawRoundRect(ctx, pad + 0.75, pad + 0.75, side - 1.5, side - 1.5, radius - 0.75);
+      rimGrad.addColorStop(0.38, 'rgba(255, 255, 255, 0.08)');
+      rimGrad.addColorStop(1, 'rgba(0, 0, 0, 0.10)');
+      drawRoundRect(ctx, pad + 0.4, pad + 0.4, side - 0.8, side - 0.8, radius - 0.4);
       ctx.strokeStyle = rimGrad;
-      ctx.lineWidth = 1.2;
+      ctx.lineWidth = 0.7;
       ctx.stroke();
 
       drawGlyph(ctx, c);
       ctx.restore();
-      return ctx.getImageData(0, 0, size * ss, size * ss);
+      return ctx.getImageData(0, 0, px, px);
     };
 
+    // Bold, crisp architectural shelter glyph (thick strokes >= 1.6 CSS px so it stays razor-sharp at every zoom)
     const drawStopShelterGlyph = (
       ctx: CanvasRenderingContext2D,
       c: number,
@@ -369,126 +376,116 @@ export function TransportMap({
       glassColor: string
     ) => {
       ctx.save();
-      const s = 1.15;
+      const s = 15.5 / 24;
       ctx.translate(c - 12 * s, c - 12 * s);
       ctx.scale(s, s);
 
-      // Crisp back glass panel matching IconStopShelter SVG
+      // Clean tinted glass back wall
       ctx.fillStyle = glassColor;
-      drawRoundRect(ctx, 4.9, 9.2, 14.2, 8.2, 0.7);
+      drawRoundRect(ctx, 6.2, 8.6, 11.6, 6.0, 0.8);
       ctx.fill();
 
       ctx.fillStyle = inkColor;
 
-      // Arched pavilion canopy roof
-      ctx.beginPath();
-      ctx.moveTo(2.0, 6.2);
-      ctx.bezierCurveTo(2.0, 4.25, 3.45, 3.0, 5.4, 3.0);
-      ctx.lineTo(18.6, 3.0);
-      ctx.bezierCurveTo(20.55, 3.0, 22.0, 4.25, 22.0, 6.2);
-      ctx.bezierCurveTo(22.0, 7.1, 21.35, 7.75, 20.5, 7.75);
-      ctx.lineTo(3.5, 7.75);
-      ctx.bezierCurveTo(2.65, 7.75, 2.0, 7.1, 2.0, 6.2);
-      ctx.closePath();
+      // Bold cantilevered modern pavilion canopy roof
+      drawRoundRect(ctx, 2.0, 3.6, 20.0, 3.8, 1.7);
       ctx.fill();
 
-      // Left & right vertical pillars
-      ctx.fillRect(3.1, 7.45, 1.75, 12.35);
-      ctx.fillRect(19.15, 7.45, 1.75, 12.35);
-
-      // Rounded pillar base feet
-      drawRoundRect(ctx, 2.35, 19.3, 3.2, 1.65, 0.82);
+      // Sturdy symmetric left & right pillars
+      drawRoundRect(ctx, 3.6, 6.8, 2.6, 13.6, 1.0);
       ctx.fill();
-      drawRoundRect(ctx, 18.45, 19.3, 3.2, 1.65, 0.82);
+      drawRoundRect(ctx, 17.8, 6.8, 2.6, 13.6, 1.0);
       ctx.fill();
 
-      // Waiting bench seat & twin legs
-      drawRoundRect(ctx, 6.4, 15.65, 11.2, 1.75, 0.85);
+      // Clean horizontal bench seat & twin sturdy legs
+      drawRoundRect(ctx, 7.8, 14.8, 8.4, 2.4, 1.0);
       ctx.fill();
-      drawRoundRect(ctx, 7.65, 17.0, 1.65, 3.9, 0.6);
+      drawRoundRect(ctx, 9.0, 16.6, 2.0, 3.8, 0.8);
       ctx.fill();
-      drawRoundRect(ctx, 14.7, 17.0, 1.65, 3.9, 0.6);
+      drawRoundRect(ctx, 13.0, 16.6, 2.0, 3.8, 0.8);
       ctx.fill();
 
       ctx.restore();
     };
 
     if (!map.hasImage('ground-stop-pin')) {
-      // Vivid cool emerald-jade green that stands out clearly against satellite & park foliage
-      const img = makeSquareBadge(54, '#00B37E', (ctx, c) =>
-        drawStopShelterGlyph(ctx, c, '#FFFFFF', 'rgba(255, 255, 255, 0.26)')
+      // Modern Minsk dark graphite stop pavilion (#3F4652)
+      const img = makeSquareBadge(28, '#3F4652', (ctx, c) =>
+        drawStopShelterGlyph(ctx, c, '#FFFFFF', 'rgba(255, 255, 255, 0.24)')
       );
-      if (img) map.addImage('ground-stop-pin', img, { pixelRatio: 4 });
+      if (img) map.addImage('ground-stop-pin', img, { pixelRatio: spriteDpr });
     }
 
     // Selected-route ground stop pins in canonical transport colors (same shape & crisp shelter glyph)
     if (!map.hasImage('route-stop-bus')) {
-      const img = makeSquareBadge(54, TRANSPORT_META[0].minskColor, (ctx, c) =>
+      const img = makeSquareBadge(28, TRANSPORT_META[0].minskColor, (ctx, c) =>
         drawStopShelterGlyph(ctx, c, TRANSPORT_META[0].inkOnColor, 'rgba(23, 20, 0, 0.16)')
       );
-      if (img) map.addImage('route-stop-bus', img, { pixelRatio: 4 });
+      if (img) map.addImage('route-stop-bus', img, { pixelRatio: spriteDpr });
     }
     if (!map.hasImage('route-stop-trolley')) {
-      const img = makeSquareBadge(54, TRANSPORT_META[1].minskColor, (ctx, c) =>
-        drawStopShelterGlyph(ctx, c, TRANSPORT_META[1].inkOnColor, 'rgba(15, 41, 26, 0.16)')
+      const img = makeSquareBadge(28, TRANSPORT_META[1].minskColor, (ctx, c) =>
+        drawStopShelterGlyph(ctx, c, TRANSPORT_META[1].inkOnColor, 'rgba(11, 38, 20, 0.16)')
       );
-      if (img) map.addImage('route-stop-trolley', img, { pixelRatio: 4 });
+      if (img) map.addImage('route-stop-trolley', img, { pixelRatio: spriteDpr });
     }
     if (!map.hasImage('route-stop-minibus')) {
-      const img = makeSquareBadge(54, TRANSPORT_META[3].minskColor, (ctx, c) =>
-        drawStopShelterGlyph(ctx, c, TRANSPORT_META[3].inkOnColor, 'rgba(31, 41, 55, 0.14)')
+      const img = makeSquareBadge(28, TRANSPORT_META[3].minskColor, (ctx, c) =>
+        drawStopShelterGlyph(ctx, c, TRANSPORT_META[3].inkOnColor, 'rgba(31, 41, 55, 0.15)')
       );
-      if (img) map.addImage('route-stop-minibus', img, { pixelRatio: 4 });
+      if (img) map.addImage('route-stop-minibus', img, { pixelRatio: spriteDpr });
     }
 
     if (!map.hasImage('tram-stop-pin')) {
-      const img = makeSquareBadge(54, '#00BAC9', (ctx, c) => {
+      const img = makeSquareBadge(28, '#00BAC9', (ctx, c) => {
         // Overhead pantograph bar
         ctx.strokeStyle = '#FFFFFF';
-        ctx.lineWidth = 2;
-        ctx.lineCap = 'square';
+        ctx.lineWidth = 1.1;
+        ctx.lineCap = 'round';
         ctx.beginPath();
-        ctx.moveTo(c - 5.2, c - 9.8);
-        ctx.lineTo(c + 5.2, c - 9.8);
-        ctx.moveTo(c, c - 9.8);
-        ctx.lineTo(c, c - 6.8);
+        ctx.moveTo(c - 2.8, c - 5.1);
+        ctx.lineTo(c + 2.8, c - 5.1);
+        ctx.moveTo(c, c - 5.1);
+        ctx.lineTo(c, c - 3.5);
         ctx.stroke();
 
-        // Strict tram body
-        drawRoundRect(ctx, c - 7.2, c - 6.8, 14.4, 12.8, 2.2);
+        // Crisp tram body
+        drawRoundRect(ctx, c - 3.8, c - 3.5, 7.6, 6.8, 1.3);
         ctx.fillStyle = '#FFFFFF';
         ctx.fill();
 
         // Windshield & central headlamp
         ctx.fillStyle = '#00BAC9';
-        ctx.fillRect(c - 5.0, c - 4.7, 10, 5.0);
-        ctx.fillRect(c - 1.5, c + 2.0, 3.0, 2.3);
+        drawRoundRect(ctx, c - 2.6, c - 2.4, 5.2, 2.6, 0.5);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(c, c + 1.6, 0.85, 0, Math.PI * 2);
+        ctx.fill();
 
         // Rails
         ctx.strokeStyle = '#FFFFFF';
-        ctx.lineWidth = 1.9;
-        ctx.lineCap = 'square';
+        ctx.lineWidth = 1.1;
+        ctx.lineCap = 'round';
         ctx.beginPath();
-        ctx.moveTo(c - 4.2, c + 6.2);
-        ctx.lineTo(c - 6.4, c + 9.4);
-        ctx.moveTo(c + 4.2, c + 6.2);
-        ctx.lineTo(c + 6.4, c + 9.4);
+        ctx.moveTo(c - 2.2, c + 3.4);
+        ctx.lineTo(c - 3.4, c + 5.0);
+        ctx.moveTo(c + 2.2, c + 3.4);
+        ctx.lineTo(c + 3.4, c + 5.0);
         ctx.stroke();
       });
-      if (img) map.addImage('tram-stop-pin', img, { pixelRatio: 4 });
+      if (img) map.addImage('tram-stop-pin', img, { pixelRatio: spriteDpr });
     }
 
     // Stylized narrow red Metro "М" pin with soft shadow and subtle pillow gradient (no white border)
     if (!map.hasImage('metro-pin')) {
-      const ss = 2;
-      const w = 56;
-      const h = 42;
+      const w = 28;
+      const h = 21;
       const canvas = document.createElement('canvas');
-      canvas.width = w * ss;
-      canvas.height = h * ss;
+      canvas.width = Math.round(w * spriteDpr);
+      canvas.height = Math.round(h * spriteDpr);
       const ctx = canvas.getContext('2d');
       if (ctx) {
-        ctx.scale(ss, ss);
+        ctx.scale(spriteDpr * 0.5, spriteDpr * 0.5);
         ctx.imageSmoothingEnabled = true;
         ctx.imageSmoothingQuality = 'high';
 
@@ -531,17 +528,21 @@ export function TransportMap({
         ctx.fillRect(8, 9, 40, 26);
         ctx.restore();
 
-        map.addImage('metro-pin', ctx.getImageData(0, 0, w * ss, h * ss), { pixelRatio: 4 });
+        map.addImage(
+          'metro-pin',
+          ctx.getImageData(0, 0, canvas.width, canvas.height),
+          { pixelRatio: spriteDpr }
+        );
       }
     }
 
     if (!map.hasImage('fav-stop-pin')) {
-      const img = makeSquareBadge(56, '#D97706', (ctx, c) => {
+      const img = makeSquareBadge(29, '#D97706', (ctx, c) => {
         ctx.fillStyle = '#FFFFFF';
         ctx.beginPath();
         for (let i = 0; i < 10; i++) {
           const rad = (i * Math.PI) / 5 - Math.PI / 2;
-          const dist = i % 2 === 0 ? 10.5 : 4.6;
+          const dist = i % 2 === 0 ? 5.6 : 2.5;
           const x = c + Math.cos(rad) * dist;
           const y = c + Math.sin(rad) * dist;
           if (i === 0) ctx.moveTo(x, y);
@@ -550,7 +551,7 @@ export function TransportMap({
         ctx.closePath();
         ctx.fill();
       });
-      if (img) map.addImage('fav-stop-pin', img, { pixelRatio: 4 });
+      if (img) map.addImage('fav-stop-pin', img, { pixelRatio: spriteDpr });
     }
 
     // Crisp rounded forward chevrons (pointing +X / East along LineString vertex direction)
@@ -793,7 +794,7 @@ export function TransportMap({
                     '#9E1420',
                     'tram',
                     '#007F8C',
-                    '#0C4A2C',
+                    '#2C323B',
                   ],
               'text-halo-color': haloColor,
               'text-halo-width': ['interpolate', ['linear'], ['zoom'], 13.4, 0.7, 17.5, 1.15],

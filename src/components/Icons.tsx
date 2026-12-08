@@ -83,31 +83,25 @@ export function IconStopShelter({ size = 22, className, style }: IconProps) {
       style={style}
       aria-hidden="true"
     >
-      {/* Subtle monochrome back glass panel */}
+      {/* Clean tinted glass back panel */}
       <rect
-        x="4.8"
-        y="9.4"
-        width="14.4"
-        height="8.2"
-        rx="0.6"
+        x="6.2"
+        y="8.6"
+        width="11.6"
+        height="6.0"
+        rx="0.8"
         fill="currentColor"
         fillOpacity="0.24"
       />
-      {/* Arched pavilion canopy roof */}
-      <path
-        d="M2.0 6.3C2.0 4.35 3.45 3.1 5.4 3.1H18.6C20.55 3.1 22.0 4.35 22.0 6.3C22.0 7.15 21.35 7.75 20.5 7.75H3.5C2.65 7.75 2.0 7.15 2.0 6.3Z"
-        fill="currentColor"
-      />
-      {/* Left & right vertical pillars */}
-      <rect x="3.15" y="7.5" width="1.65" height="12.3" fill="currentColor" />
-      <rect x="19.2" y="7.5" width="1.65" height="12.3" fill="currentColor" />
-      {/* Rounded pillar base feet */}
-      <rect x="2.45" y="19.35" width="3.05" height="1.55" rx="0.775" fill="currentColor" />
-      <rect x="18.5" y="19.35" width="3.05" height="1.55" rx="0.775" fill="currentColor" />
-      {/* Waiting bench seat & twin legs */}
-      <rect x="6.5" y="15.8" width="11.0" height="1.65" rx="0.825" fill="currentColor" />
-      <rect x="7.7" y="17.1" width="1.55" height="3.8" rx="0.55" fill="currentColor" />
-      <rect x="14.75" y="17.1" width="1.55" height="3.8" rx="0.55" fill="currentColor" />
+      {/* Bold cantilevered modern pavilion canopy roof */}
+      <rect x="2.0" y="3.6" width="20.0" height="3.8" rx="1.7" fill="currentColor" />
+      {/* Sturdy symmetric left & right pillars */}
+      <rect x="3.6" y="6.8" width="2.6" height="13.6" rx="1.0" fill="currentColor" />
+      <rect x="17.8" y="6.8" width="2.6" height="13.6" rx="1.0" fill="currentColor" />
+      {/* Clean waiting bench seat & twin legs */}
+      <rect x="7.8" y="14.8" width="8.4" height="2.4" rx="1.0" fill="currentColor" />
+      <rect x="9.0" y="16.6" width="2.0" height="3.8" rx="0.8" fill="currentColor" />
+      <rect x="13.0" y="16.6" width="2.0" height="3.8" rx="0.8" fill="currentColor" />
     </svg>
   );
 }

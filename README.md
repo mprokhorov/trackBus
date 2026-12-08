@@ -49,3 +49,7 @@ npm run dev
 ```bash
 VITE_API_PROXY_URL=https://<ваш-проект>.pages.dev/api npm run build
 ```
+
+## Резервный прокси на Vercel
+
+`api/[method].js` — независимая Node.js Serverless Function для Vercel (`fra1`) с теми же браузерными заголовками и CORS. Она нужна потому, что upstream может обрывать соединения из сети Cloudflare с ошибкой 520. Для публикации подключите этот репозиторий к Vercel как Vite-проект с командой `npm run build` и каталогом `dist`. После проверки `https://<project>.vercel.app/api/GetStops` адрес Vercel-прокси можно передать в существующую переменную `VITE_API_PROXY_URL`.

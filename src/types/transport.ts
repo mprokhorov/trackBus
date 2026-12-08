@@ -356,17 +356,44 @@ export function normalizeTypographyQuotes(raw?: string | null): string {
   return s;
 }
 
+const ADDRESS_ABBREVIATIONS: ReadonlyArray<[RegExp, string]> = [
+  [/(^|[\s,(«\-–—])(?:улица|вуліца)(?=$|[\s,.)»\-–—])/giu, '$1ул.'],
+  [/(^|[\s,(«\-–—])(?:проспект|праспект)(?=$|[\s,.)»\-–—])/giu, '$1пр.'],
+  [/(^|[\s,(«\-–—])(?:переулок|завулак)(?=$|[\s,.)»\-–—])/giu, '$1пер.'],
+  [/(^|[\s,(«\-–—])(?:бульвар)(?=$|[\s,.)»\-–—])/giu, '$1бул.'],
+  [/(^|[\s,(«\-–—])(?:площадь|плошча)(?=$|[\s,.)»\-–—])/giu, '$1пл.'],
+  [/(^|[\s,(«\-–—])(?:проезд|праезд)(?=$|[\s,.)»\-–—])/giu, '$1пр-д'],
+  [/(^|[\s,(«\-–—])(?:шоссе|шаша)(?=$|[\s,.)»\-–—])/giu, '$1ш.'],
+  [/(^|[\s,(«\-–—])(?:набережная|набярэжная)(?=$|[\s,.)»\-–—])/giu, '$1наб.'],
+  [/(^|[\s,(«\-–—])(?:тупик)(?=$|[\s,.)»\-–—])/giu, '$1туп.'],
+  [/(^|[\s,(«\-–—])(?:аллея|алея)(?=$|[\s,.)»\-–—])/giu, '$1ал.'],
+  [/(^|[\s,(«\-–—])(?:микрорайон|мікрараён)(?=$|[\s,.)»\-–—])/giu, '$1мкр.'],
+];
+
 /**
- * Strips leading/trailing commas and collapses empty segments from upstream stop
- * address descriptors (e.g., ", Лесной" -> "Лесной") with normalized guillemet quotes.
+ * Abbreviates street/thoroughfare words ("улица" -> "ул.", "проспект" -> "пр.", etc.)
+ * without adding "г." before city names.
+ */
+export function abbreviateAddressTerms(text: string): string {
+  let out = text;
+  for (const [pattern, replacement] of ADDRESS_ABBREVIATIONS) {
+    out = out.replace(pattern, replacement);
+  }
+  return out.replace(/\.\.(?=\s|$|,)/g, '.');
+}
+
+/**
+ * Strips leading/trailing commas, collapses empty segments, normalizes guillemet quotes,
+ * and abbreviates street terms (e.g., "улица Некрасова, Минск" -> "ул. Некрасова, Минск").
  */
 export function formatStopAddress(raw?: string | null): string {
   if (!raw) return '';
-  return normalizeTypographyQuotes(
+  const cleaned = normalizeTypographyQuotes(
     raw
       .split(',')
       .map((part) => part.replace(/^[\s;·–—-]+|[\s;·–—-]+$/g, '').trim())
       .filter(Boolean)
       .join(', ')
   );
+  return abbreviateAddressTerms(cleaned);
 }

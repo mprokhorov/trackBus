@@ -16,7 +16,11 @@ import type {
   Settlement,
   TransportType,
 } from '../types/transport';
-import { normalizeTransportType, normalizeTypographyQuotes } from '../types/transport';
+import {
+  abbreviateAddressTerms,
+  normalizeTransportType,
+  normalizeTypographyQuotes,
+} from '../types/transport';
 import { getCombinedSearchCircle, isPointInSettlements } from '../data/settlements';
 import {
   loadCachedTrack,
@@ -545,9 +549,13 @@ export async function searchStopsAndPlaces(
           if (!isPointInSettlements(lat, lng, settlements)) continue;
           addresses.push({
             id: String(f?.properties?.id ?? `${lng},${lat}`),
-            name: normalizeTypographyQuotes(String(f?.properties?.name ?? '')),
-            label: normalizeTypographyQuotes(
-              String(f?.properties?.label ?? f?.properties?.name ?? '')
+            name: abbreviateAddressTerms(
+              normalizeTypographyQuotes(String(f?.properties?.name ?? ''))
+            ),
+            label: abbreviateAddressTerms(
+              normalizeTypographyQuotes(
+                String(f?.properties?.label ?? f?.properties?.name ?? '')
+              )
             ),
             lat,
             lng,

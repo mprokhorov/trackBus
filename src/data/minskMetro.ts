@@ -31,9 +31,9 @@ export interface MinskMetroLineGroup {
 
 /**
  * Official Minsk Metro lines, names, ordered stations (2026: 36 stations), and official scheme colors:
- *  - Московская линия (1-я): синяя #383084 (Уручье ↔ Малиновка, 15 станций)
- *  - Автозаводская линия (2-я): красная #E01C24 (Каменная Горка ↔ Могилёвская, 14 станций)
- *  - Зеленолужская линия (3-я): зелёная #009444 (Юбилейная площадь ↔ Слуцкий Гостинец, 7 станций)
+ *  - Московская линия (1-я): синяя #393186 / RGB(57,49,134) (Уручье ↔ Малиновка, 15 станций)
+ *  - Автозаводская линия (2-я): красная #E31E25 / RGB(227,30,37) (Каменная Горка ↔ Могилёвская, 14 станций)
+ *  - Зеленолужская линия (3-я): зелёная #009746 / RGB(0,151,70) (Юбилейная площадь ↔ Слуцкий Гостинец, 7 станций)
  *
  * Each direction of the 3 non-circular lines is encoded upstream as a separate one-way RouteId
  * numbered 1..6. We never display those raw internal numbers to users — we always display the line name.
@@ -43,7 +43,7 @@ export const MINSK_METRO_LINES: MinskMetroLineGroup[] = [
     lineId: 'moskovskaya',
     lineName: 'Московская линия',
     shortName: 'Московская',
-    color: '#383084',
+    color: '#393186',
     stations: [
       'Уручье',
       'Борисовский тракт',
@@ -80,7 +80,7 @@ export const MINSK_METRO_LINES: MinskMetroLineGroup[] = [
     lineId: 'avtozavodskaya',
     lineName: 'Автозаводская линия',
     shortName: 'Автозаводская',
-    color: '#E01C24',
+    color: '#E31E25',
     stations: [
       'Каменная Горка',
       'Кунцевщина',
@@ -116,7 +116,7 @@ export const MINSK_METRO_LINES: MinskMetroLineGroup[] = [
     lineId: 'zelenoluzhskaya',
     lineName: 'Зеленолужская линия',
     shortName: 'Зеленолужская',
-    color: '#009444',
+    color: '#009746',
     stations: [
       'Юбилейная площадь',
       'Площадь Франтишка Богушевича',
@@ -367,9 +367,9 @@ export interface RoutePillStyle {
 
 /**
  * Returns consistent pill/badge colors across the entire UI:
- * - Metro (4): official Minsk Metro line colors (#383084, #E01C24, #009444)
+ * - Metro (4): official Minsk Metro line colors (#393186, #E31E25, #009746)
  * - Unified canonical palette for both Models and Icons modes:
- *   yellow bus (#FFDD00), vivid lime-salat trolleybus (#8EE038), vivid turquoise tram (#00B0D8), white-gray minibus (#E5E7EB)
+ *   yellow bus (#FFDD00), rich mint-pistachio trolleybus (#64DC85), rich turquoise tram (#00BAC9), white-gray minibus (#E5E7EB)
  */
 export function getRoutePillStyle(
   type: TransportType | number | string | undefined | null,
@@ -403,21 +403,21 @@ export function getRoutePillStyle(
         cutoutColor: '#FFF59D',
         lineColor: '#F7CE00',
       };
-    case 1: // Vivid Lime-Salat Minsk Trolleybus
+    case 1: // Rich Mint-Pistachio Minsk Trolleybus
       return {
-        backgroundColor: '#8EE038',
-        color: '#132600',
-        borderColor: '#63AD1B',
-        cutoutColor: '#E4FAAD',
-        lineColor: '#7DD426',
+        backgroundColor: '#64DC85',
+        color: '#0B2614',
+        borderColor: '#3CA85C',
+        cutoutColor: '#CEF7D9',
+        lineColor: '#4BD172',
       };
-    case 2: // Vivid Turquoise Tram
+    case 2: // Rich Turquoise Tram
       return {
-        backgroundColor: '#00B0D8',
+        backgroundColor: '#00BAC9',
         color: '#FFFFFF',
-        borderColor: '#0084A6',
-        cutoutColor: '#084C61',
-        lineColor: '#00B0D8',
+        borderColor: '#008F9C',
+        cutoutColor: '#0E4B52',
+        lineColor: '#00BAC9',
       };
     case 3: // White-Gray Marshrutka
     default:

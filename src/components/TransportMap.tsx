@@ -442,7 +442,7 @@ export function TransportMap({
     }
 
     if (!map.hasImage('tram-stop-pin')) {
-      const img = makeSquareBadge(54, '#00B0D8', (ctx, c) => {
+      const img = makeSquareBadge(54, '#00BAC9', (ctx, c) => {
         // Overhead pantograph bar
         ctx.strokeStyle = '#FFFFFF';
         ctx.lineWidth = 2;
@@ -460,7 +460,7 @@ export function TransportMap({
         ctx.fill();
 
         // Windshield & central headlamp
-        ctx.fillStyle = '#00B0D8';
+        ctx.fillStyle = '#00BAC9';
         ctx.fillRect(c - 5.0, c - 4.7, 10, 5.0);
         ctx.fillRect(c - 1.5, c + 2.0, 3.0, 2.3);
 
@@ -750,8 +750,8 @@ export function TransportMap({
               'icon-ignore-placement': true,
               'symbol-sort-key': ['get', 'sortKey'],
               'text-field': ['get', 'stopName'],
-              'text-font': ['Open Sans Bold'],
-              'text-letter-spacing': -0.02,
+              'text-font': ['Open Sans Semibold'],
+              'text-letter-spacing': -0.035,
               'text-size': ['interpolate', ['exponential', 1.24], ['zoom'], 13.4, 7.6, 18.0, 14.2],
               'text-offset': [0, 1.26],
               'text-anchor': 'top',
@@ -769,30 +769,30 @@ export function TransportMap({
                     'match',
                     ['get', 'category'],
                     'metro-moskovskaya',
-                    '#928BF5',
+                    '#8F88F0',
                     'metro-avtozavodskaya',
                     '#FF7B86',
                     'metro-zelenoluzhskaya',
-                    '#3CE288',
+                    '#38E086',
                     'metro',
                     '#FF7B86',
                     'tram',
-                    '#5CE1FA',
+                    '#67F0FA',
                     '#FFFFFF',
                   ]
                 : [
                     'match',
                     ['get', 'category'],
                     'metro-moskovskaya',
-                    '#383084',
+                    '#393186',
                     'metro-avtozavodskaya',
                     '#9E1420',
                     'metro-zelenoluzhskaya',
-                    '#00883E',
+                    '#009746',
                     'metro',
                     '#9E1420',
                     'tram',
-                    '#007FA3',
+                    '#007F8C',
                     '#0C4A2C',
                   ],
               'text-halo-color': haloColor,
@@ -833,8 +833,8 @@ export function TransportMap({
             source: 'selected-route-stops-src',
             layout: {
               'text-field': ['get', 'stopName'],
-              'text-font': ['Open Sans Bold'],
-              'text-letter-spacing': -0.02,
+              'text-font': ['Open Sans Semibold'],
+              'text-letter-spacing': -0.035,
               'text-size': ['interpolate', ['exponential', 1.24], ['zoom'], 12.0, 7.8, 18.0, 13.8],
               'text-offset': [0, 1.26],
               'text-anchor': 'top',
@@ -876,8 +876,8 @@ export function TransportMap({
               'icon-allow-overlap': true,
               'icon-ignore-placement': true,
               'text-field': ['get', 'stopName'],
-              'text-font': ['Open Sans Bold'],
-              'text-letter-spacing': -0.02,
+              'text-font': ['Open Sans Semibold'],
+              'text-letter-spacing': -0.035,
               'text-size': ['interpolate', ['exponential', 1.22], ['zoom'], 10.0, 8.0, 18.0, 14.2],
               'text-offset': [0, 1.32],
               'text-anchor': 'top',

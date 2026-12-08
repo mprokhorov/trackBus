@@ -15,7 +15,7 @@ import { TRANSPORT_META, normalizeTransportType } from '../types/transport';
 export function getVehicleFigureSvg(
   type: TransportType,
   scale = 1,
-  metroColor = '#383084'
+  metroColor = '#393186'
 ): string {
   switch (normalizeTransportType(type)) {
     case 0: {
@@ -51,7 +51,7 @@ export function getVehicleFigureSvg(
     }
 
     case 1: {
-      // Vivid Lime-Salat Minsk BKM Trolleybus (12.3 m x 2.50 m -> body 49 x 19.6 + twin poles)
+      // Rich Mint-Pistachio Minsk BKM Vitovt Trolleybus (12.3 m x 2.50 m -> body 49 x 19.6 + twin poles)
       const w = Math.round(24 * scale);
       const h = Math.round(62 * scale);
       return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 24 62">
@@ -59,9 +59,9 @@ export function getVehicleFigureSvg(
         <rect x="0.4" y="6" width="2.4" height="4" rx="1" fill="#1E293B"/>
         <rect x="21.2" y="6" width="2.4" height="4" rx="1" fill="#1E293B"/>
         <!-- Main body (49 x 19.6) -->
-        <rect x="2.2" y="2" width="19.6" height="49" rx="5.5" fill="#8EE038" stroke="#467A12" stroke-width="1.5"/>
-        <!-- Fresh lime-salat roof panel -->
-        <rect x="4.5" y="12" width="15" height="34" rx="2.5" fill="#C5F28A"/>
+        <rect x="2.2" y="2" width="19.6" height="49" rx="5.5" fill="#64DC85" stroke="#2B7A43" stroke-width="1.5"/>
+        <!-- Fresh mint-pistachio roof panel -->
+        <rect x="4.5" y="12" width="15" height="34" rx="2.5" fill="#A8F0BC"/>
         <!-- Front windshield -->
         <path d="M4.5 10.8 C4.5 5.8, 6.4 4, 12 4 C17.6 4, 19.5 5.8, 19.5 10.8 Z" fill="#0F172A"/>
         <path d="M6.8 7.2 Q12 5.4 17.2 7.2" fill="none" stroke="#94A3B8" stroke-width="1" stroke-linecap="round" opacity="0.7"/>
@@ -71,7 +71,7 @@ export function getVehicleFigureSvg(
         <!-- Traction electronics box on roof -->
         <rect x="6.5" y="14.5" width="11" height="9.5" rx="2" fill="#F1F5F9" stroke="#475569" stroke-width="0.9"/>
         <!-- Pole turret base -->
-        <rect x="7.2" y="27.5" width="9.6" height="6.5" rx="1.8" fill="#58961B"/>
+        <rect x="7.2" y="27.5" width="9.6" height="6.5" rx="1.8" fill="#388C51"/>
         <circle cx="9.8" cy="30.8" r="1.5" fill="#E2E8F0"/>
         <circle cx="14.2" cy="30.8" r="1.5" fill="#E2E8F0"/>
         <!-- Rear lights -->
@@ -83,32 +83,32 @@ export function getVehicleFigureSvg(
         <line x1="9.8" y1="31.5" x2="6.2" y2="59.2" stroke="#CBD5E1" stroke-width="0.75" stroke-linecap="round"/>
         <line x1="14.2" y1="31.5" x2="17.8" y2="59.2" stroke="#CBD5E1" stroke-width="0.75" stroke-linecap="round"/>
         <!-- Collector shoes at tips -->
-        <rect x="4.4" y="58" width="3.6" height="2.2" rx="0.9" fill="#63AD1B" stroke="#0F172A" stroke-width="0.7"/>
-        <rect x="16" y="58" width="3.6" height="2.2" rx="0.9" fill="#63AD1B" stroke="#0F172A" stroke-width="0.7"/>
+        <rect x="4.4" y="58" width="3.6" height="2.2" rx="0.9" fill="#3CA85C" stroke="#0F172A" stroke-width="0.7"/>
+        <rect x="16" y="58" width="3.6" height="2.2" rx="0.9" fill="#3CA85C" stroke="#0F172A" stroke-width="0.7"/>
       </svg>`;
     }
 
     case 2: {
-      // Vivid Turquoise BKM-62103 / T811 Tram (16.0 m x 2.50 m -> body 64 x 19)
+      // Rich Turquoise BKM-62103 / T811 Tram (16.0 m x 2.50 m -> body 64 x 19)
       const w = Math.round(22 * scale);
       const h = Math.round(68 * scale);
       return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 22 68">
         <!-- Rear section -->
-        <rect x="1.6" y="36" width="18.8" height="30" rx="5" fill="#00B0D8" stroke="#007896" stroke-width="1.4"/>
+        <rect x="1.6" y="36" width="18.8" height="30" rx="5" fill="#00BAC9" stroke="#007C87" stroke-width="1.4"/>
         <!-- Central bellows -->
         <rect x="3" y="31.8" width="16" height="5.6" rx="1" fill="#334155"/>
         <line x1="3" y1="33.6" x2="19" y2="33.6" stroke="#64748B" stroke-width="0.9"/>
         <line x1="3" y1="35.6" x2="19" y2="35.6" stroke="#64748B" stroke-width="0.9"/>
         <!-- Front section -->
-        <rect x="1.6" y="2" width="18.8" height="30.6" rx="5" fill="#00B0D8" stroke="#007896" stroke-width="1.4"/>
+        <rect x="1.6" y="2" width="18.8" height="30.6" rx="5" fill="#00BAC9" stroke="#007C87" stroke-width="1.4"/>
         <!-- Bright turquoise accent side trim -->
-        <rect x="2.6" y="10" width="1.7" height="20" rx="0.7" fill="#5CE1FA"/>
-        <rect x="17.7" y="10" width="1.7" height="20" rx="0.7" fill="#5CE1FA"/>
-        <rect x="2.6" y="38.5" width="1.7" height="20" rx="0.7" fill="#5CE1FA"/>
-        <rect x="17.7" y="38.5" width="1.7" height="20" rx="0.7" fill="#5CE1FA"/>
+        <rect x="2.6" y="10" width="1.7" height="20" rx="0.7" fill="#67F0FA"/>
+        <rect x="17.7" y="10" width="1.7" height="20" rx="0.7" fill="#67F0FA"/>
+        <rect x="2.6" y="38.5" width="1.7" height="20" rx="0.7" fill="#67F0FA"/>
+        <rect x="17.7" y="38.5" width="1.7" height="20" rx="0.7" fill="#67F0FA"/>
         <!-- Light turquoise roof decks -->
-        <rect x="5.2" y="10.5" width="11.6" height="19.5" rx="2" fill="#E8FAFF"/>
-        <rect x="5.2" y="39" width="11.6" height="19" rx="2" fill="#E8FAFF"/>
+        <rect x="5.2" y="10.5" width="11.6" height="19.5" rx="2" fill="#ECFEFF"/>
+        <rect x="5.2" y="39" width="11.6" height="19" rx="2" fill="#ECFEFF"/>
         <!-- Tapered front windshield -->
         <path d="M4.2 9.5 C4.2 4.8, 6.4 3.5, 11 3.5 C15.6 3.5, 17.8 4.8, 17.8 9.5 Z" fill="#0F172A"/>
         <!-- Rear cab window -->
@@ -118,7 +118,7 @@ export function getVehicleFigureSvg(
         <circle cx="15.8" cy="3.2" r="1.3" fill="#FEF9C3"/>
         <!-- Diamond Pantograph on roof -->
         <polygon points="11,13 15.8,19.5 11,26 6.2,19.5" fill="none" stroke="#1E293B" stroke-width="1.5" stroke-linejoin="round"/>
-        <line x1="5" y1="19.5" x2="17" y2="19.5" stroke="#007896" stroke-width="1.9" stroke-linecap="round"/>
+        <line x1="5" y1="19.5" x2="17" y2="19.5" stroke="#007C87" stroke-width="1.9" stroke-linecap="round"/>
         <circle cx="11" cy="19.5" r="1.4" fill="#0F172A"/>
         <!-- Rear roof equipment -->
         <rect x="7" y="44" width="8" height="9" rx="1.4" fill="#CBD5E1" stroke="#64748B" stroke-width="0.8"/>
@@ -250,9 +250,9 @@ export function renderVehicleMarkerHtml(params: {
     type === 0
       ? '#FFF59D'
       : type === 1
-      ? '#E4FAAD'
+      ? '#CEF7D9'
       : type === 2
-      ? '#084C61'
+      ? '#0E4B52'
       : type === 3
       ? '#F8FAFC'
       : '#0F172A';

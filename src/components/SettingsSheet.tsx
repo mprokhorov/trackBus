@@ -375,7 +375,7 @@ export function SettingsSheet({
                 t === 0
                   ? '#D4B000'
                   : t === 1
-                  ? '#5FA675'
+                  ? '#63AD1B'
                   : t === 3
                   ? '#94A3B8'
                   : p.backgroundColor;
@@ -383,7 +383,7 @@ export function SettingsSheet({
                 t === 0
                   ? 'rgba(255, 221, 0, 0.22)'
                   : t === 1
-                  ? 'rgba(149, 213, 166, 0.24)'
+                  ? 'rgba(142, 224, 56, 0.24)'
                   : t === 3
                   ? 'rgba(148, 163, 184, 0.2)'
                   : `${p.backgroundColor}24`;

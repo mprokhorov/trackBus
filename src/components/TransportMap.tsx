@@ -442,7 +442,7 @@ export function TransportMap({
     }
 
     if (!map.hasImage('tram-stop-pin')) {
-      const img = makeSquareBadge(54, '#00A8B5', (ctx, c) => {
+      const img = makeSquareBadge(54, '#00B0D8', (ctx, c) => {
         // Overhead pantograph bar
         ctx.strokeStyle = '#FFFFFF';
         ctx.lineWidth = 2;
@@ -460,7 +460,7 @@ export function TransportMap({
         ctx.fill();
 
         // Windshield & central headlamp
-        ctx.fillStyle = '#00A8B5';
+        ctx.fillStyle = '#00B0D8';
         ctx.fillRect(c - 5.0, c - 4.7, 10, 5.0);
         ctx.fillRect(c - 1.5, c + 2.0, 3.0, 2.3);
 
@@ -769,30 +769,30 @@ export function TransportMap({
                     'match',
                     ['get', 'category'],
                     'metro-moskovskaya',
-                    '#5CB8FF',
+                    '#928BF5',
                     'metro-avtozavodskaya',
-                    '#FF7A85',
+                    '#FF7B86',
                     'metro-zelenoluzhskaya',
-                    '#4ADE80',
+                    '#3CE288',
                     'metro',
-                    '#FF7A85',
+                    '#FF7B86',
                     'tram',
-                    '#67E8F9',
+                    '#5CE1FA',
                     '#FFFFFF',
                   ]
                 : [
                     'match',
                     ['get', 'category'],
                     'metro-moskovskaya',
-                    '#1163A3',
+                    '#383084',
                     'metro-avtozavodskaya',
-                    '#9C1423',
+                    '#9E1420',
                     'metro-zelenoluzhskaya',
-                    '#137C3A',
+                    '#00883E',
                     'metro',
-                    '#9C1423',
+                    '#9E1420',
                     'tram',
-                    '#0E7490',
+                    '#007FA3',
                     '#0C4A2C',
                   ],
               'text-halo-color': haloColor,

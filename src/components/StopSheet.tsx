@@ -6,6 +6,7 @@ import {
   useCallback,
   useMemo,
   type CSSProperties,
+  type PointerEvent,
 } from 'react';
 import {
   IconBack,
@@ -117,7 +118,7 @@ function MetroDiagonalStrip({
     });
 
     const nextTop = Math.max(36, Math.ceil(maxAboveSlot + 8));
-    const nextRight = Math.max(16, Math.ceil(maxPastRight + 10));
+    const nextRight = Math.max(10, Math.ceil(maxPastRight + 10));
     setMeasuredPad((prev) =>
       Math.abs(prev.top - nextTop) <= 1 && Math.abs(prev.right - nextRight) <= 1
         ? prev
@@ -125,15 +126,18 @@ function MetroDiagonalStrip({
     );
   }, [isTerminusOnly, stationKey]);
 
+  const handleScrollPointerDown = (e: PointerEvent<HTMLDivElement>) => {
+    const el = e.currentTarget;
+    if (el.scrollWidth > el.clientWidth + 2) {
+      e.stopPropagation();
+    }
+  };
+
   if (stations.length === 0) return null;
 
   if (isTerminusOnly) {
     return (
-      <div
-        className="metro-diagonal-scroll"
-        onClick={(e) => e.stopPropagation()}
-        onPointerDown={(e) => e.stopPropagation()}
-      >
+      <div className="metro-diagonal-scroll">
         <div
           className="metro-diagonal-strip is-single"
           style={{ '--metro-color': color } as CSSProperties}
@@ -155,8 +159,7 @@ function MetroDiagonalStrip({
   return (
     <div
       className="metro-diagonal-scroll"
-      onClick={(e) => e.stopPropagation()}
-      onPointerDown={(e) => e.stopPropagation()}
+      onPointerDown={handleScrollPointerDown}
     >
       <div
         ref={stripRef}
@@ -1220,6 +1223,18 @@ export function StopSheet({
                           ...exitingPosStyle,
                         } as CSSProperties
                       }
+                      onClick={
+                        isExiting
+                          ? undefined
+                          : () =>
+                              handleOpenRouteWithResolvedDir(
+                                item.RouteId,
+                                item.Number,
+                                item.Type,
+                                { finishStopName },
+                                veh1
+                              )
+                      }
                     >
                       <MetroDiagonalStrip
                         stations={remainingStations}
@@ -1232,25 +1247,18 @@ export function StopSheet({
                         onClick={
                           isExiting
                             ? undefined
-                            : () =>
+                            : (e) => {
+                                e.stopPropagation();
                                 handleOpenRouteWithResolvedDir(
                                   item.RouteId,
                                   item.Number,
                                   item.Type,
                                   { finishStopName },
                                   veh1
-                                )
+                                );
+                              }
                         }
                       >
-                        <span
-                          className="route-pill is-metro-pill"
-                          style={{
-                            backgroundColor: pill.backgroundColor,
-                            color: pill.color,
-                          }}
-                        >
-                          М
-                        </span>
                         <div className="scoreboard-times">
                           {rec.primaryMinutes !== null && (
                             <span
@@ -1387,6 +1395,12 @@ export function StopSheet({
                         '--stagger-i': Math.min(idx, 8),
                       } as CSSProperties
                     }
+                    onClick={() =>
+                      handleOpenRouteWithResolvedDir(r.RouteId, r.Number, r.Type, {
+                        finishStopName: r.FinishStopName,
+                        upstreamDirection: r.Direction,
+                      })
+                    }
                   >
                     <MetroDiagonalStrip
                       stations={remainingStations}
@@ -1396,19 +1410,25 @@ export function StopSheet({
                       <button
                         type="button"
                         className="metro-direction-head"
-                        onClick={() =>
+                        onClick={(e) => {
+                          e.stopPropagation();
                           handleOpenRouteWithResolvedDir(r.RouteId, r.Number, r.Type, {
                             finishStopName: r.FinishStopName,
                             upstreamDirection: r.Direction,
-                          })
-                        }
+                          });
+                        }}
                       >
-                        <RoutePill type={r.Type} number={r.Number} pill={pill} isMetro />
+                        <span className="metro-direction-dest">
+                          {metroLine.lineName}
+                        </span>
                       </button>
                       <button
                         type="button"
                         className={`icon-action-btn small ${isAnyDirFav ? 'is-starred' : ''}`}
-                        onClick={() => handleStarRouteFromStop(r)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleStarRouteFromStop(r);
+                        }}
                         title="Добавить это направление маршрута в избранное"
                         aria-label="Добавить направление в избранное"
                       >

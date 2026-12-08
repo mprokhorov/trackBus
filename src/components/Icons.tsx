@@ -672,12 +672,11 @@ export function IconFitRoute({ size = 16, className, style }: IconProps) {
 }
 
 /**
- * Modern trackBus-styled Metro emblem: soft rounded squircle with subtle top sheen
- * and crisp geometric white "М" (colored by the station's line or canonical metro blue).
+ * Stylized low-profile red Metro "М" emblem (crisp geometric ribbon silhouette).
  */
 export function IconMinskMetro({
-  size = 26,
-  color = '#1D5FD6',
+  size = 24,
+  color = '#E02424',
   className,
   style,
 }: IconProps & { color?: string }) {
@@ -691,32 +690,9 @@ export function IconMinskMetro({
       style={style}
       aria-hidden="true"
     >
-      <rect x="1.5" y="1.5" width="25" height="25" rx="8" fill={color} />
-      <rect
-        x="1.5"
-        y="1.5"
-        width="25"
-        height="12.5"
-        rx="8"
-        fill="#FFFFFF"
-        fillOpacity="0.14"
-      />
-      <rect
-        x="1.75"
-        y="1.75"
-        width="24.5"
-        height="24.5"
-        rx="7.75"
-        stroke="#FFFFFF"
-        strokeOpacity="0.22"
-        strokeWidth="0.75"
-      />
       <path
-        d="M7.6 19.6V8.6C7.6 8.15 8.12 7.9 8.46 8.2L14 13.15L19.54 8.2C19.88 7.9 20.4 8.15 20.4 8.6V19.6"
-        stroke="#FFFFFF"
-        strokeWidth="2.75"
-        strokeLinecap="round"
-        strokeLinejoin="round"
+        d="M3 8.5L7.8 7.5L14 12.2L20.2 7.5L25 8.5V19.2H18.4L16.8 17.5L14 21.5L11.2 17.5L9.6 19.2H3V8.5Z"
+        fill={color}
       />
     </svg>
   );

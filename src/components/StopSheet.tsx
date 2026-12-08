@@ -60,7 +60,6 @@ import {
 import {
   getRemainingMetroStations,
   getRoutePillStyle,
-  resolveMetroStationLine,
   resolveMinskMetroLine,
 } from '../data/minskMetro';
 import { getVehicleMiniGlyph } from '../utils/vehicleSvg';
@@ -773,10 +772,7 @@ export function StopSheet({
                 aria-hidden="true"
               >
                 {isMetroStop ? (
-                  <IconMinskMetro
-                    size={26}
-                    color={resolveMetroStationLine(stop.StopName)?.color}
-                  />
+                  <IconMinskMetro size={26} />
                 ) : (
                   <IconStopShelter size={22} />
                 )}

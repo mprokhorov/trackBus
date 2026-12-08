@@ -20,7 +20,6 @@ import type {
 import { formatStopAddress } from '../types/transport';
 import {
   getRoutePillStyle,
-  resolveMetroStationLine,
   resolveMinskMetroLine,
 } from '../data/minskMetro';
 import { getVehicleMiniGlyph } from '../utils/vehicleSvg';
@@ -149,10 +148,7 @@ export function FavoritesSheet({
                   >
                     <span className={`fav-stop-star ${st.stopType === 2 ? 'is-metro' : ''}`}>
                       {st.stopType === 2 ? (
-                        <IconMinskMetro
-                          size={26}
-                          color={resolveMetroStationLine(st.stopName)?.color}
-                        />
+                        <IconMinskMetro size={26} />
                       ) : (
                         <IconStar size={15} filled />
                       )}

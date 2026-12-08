@@ -8,8 +8,8 @@ import type { MapBaseMode, SatelliteProvider } from '../types/transport';
 export type ResolvedTheme = 'light' | 'dark';
 
 const OPENFREEMAP_SOURCE_URL = 'https://tiles.openfreemap.org/planet';
-const OPENFREEMAP_GLYPHS_URL =
-  'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf';
+const MAP_GLYPHS_URL =
+  'https://tiles.basemaps.cartocdn.com/fonts/{fontstack}/{range}.pbf';
 
 /** Prefer Russian Cyrillic label, falling back to local name or Belarusian */
 const RU_NAME: ExpressionSpecification = [
@@ -264,7 +264,7 @@ function buildOverlayLabelLayers(opts: {
     layout: {
       visibility: houseVis,
       'text-field': ['to-string', ['get', 'housenumber']],
-      'text-font': ['Noto Sans Regular'],
+      'text-font': ['Open Sans Regular'],
       'text-size': ['interpolate', ['linear'], ['zoom'], 15, 9.5, 17, 11.5],
       'text-allow-overlap': false,
       'text-padding': 2,
@@ -294,7 +294,7 @@ function buildOverlayLabelLayers(opts: {
       'symbol-placement': 'line',
       'symbol-spacing': 320,
       'text-field': RU_NAME,
-      'text-font': ['Noto Sans Bold'],
+      'text-font': ['Open Sans Bold'],
       'text-size': ['interpolate', ['linear'], ['zoom'], 12, 10.5, 16, 13],
       'text-max-angle': 30,
       'text-padding': 4,
@@ -319,7 +319,7 @@ function buildOverlayLabelLayers(opts: {
       'symbol-placement': 'line',
       'symbol-spacing': 280,
       'text-field': RU_NAME,
-      'text-font': ['Noto Sans Regular'],
+      'text-font': ['Open Sans Regular'],
       'text-size': ['interpolate', ['linear'], ['zoom'], 14.5, 10, 17, 12],
       'text-max-angle': 30,
       'text-padding': 4,
@@ -342,7 +342,7 @@ function buildOverlayLabelLayers(opts: {
         minzoom: 11,
         layout: {
           'text-field': RU_NAME,
-          'text-font': ['Noto Sans Italic'],
+          'text-font': ['Open Sans Italic'],
           'text-size': ['interpolate', ['linear'], ['zoom'], 11, 10.5, 15, 13],
           'text-max-width': 8,
         },
@@ -361,7 +361,7 @@ function buildOverlayLabelLayers(opts: {
         filter: ['has', 'name'],
         layout: {
           'text-field': RU_NAME,
-          'text-font': ['Noto Sans Regular'],
+          'text-font': ['Open Sans Regular'],
           'text-size': ['interpolate', ['linear'], ['zoom'], 13, 10.5, 16, 12.5],
           'text-max-width': 9,
         },
@@ -386,7 +386,7 @@ function buildOverlayLabelLayers(opts: {
       filter: ['in', ['get', 'class'], ['literal', ['suburb', 'quarter', 'neighbourhood']]],
       layout: {
         'text-field': RU_NAME,
-        'text-font': ['Noto Sans Bold'],
+        'text-font': ['Open Sans Bold'],
         'text-size': ['interpolate', ['linear'], ['zoom'], 11, 10.5, 14, 12.5],
         'text-transform': 'uppercase',
         'text-letter-spacing': 0.04,
@@ -408,7 +408,7 @@ function buildOverlayLabelLayers(opts: {
       filter: ['in', ['get', 'class'], ['literal', ['town', 'village']]],
       layout: {
         'text-field': RU_NAME,
-        'text-font': ['Noto Sans Regular'],
+        'text-font': ['Open Sans Regular'],
         'text-size': ['interpolate', ['linear'], ['zoom'], 8, 10.5, 12, 13],
       },
       paint: {
@@ -427,7 +427,7 @@ function buildOverlayLabelLayers(opts: {
       filter: ['==', ['get', 'class'], 'city'],
       layout: {
         'text-field': RU_NAME,
-        'text-font': ['Noto Sans Bold'],
+        'text-font': ['Open Sans Bold'],
         'text-size': ['interpolate', ['linear'], ['zoom'], 6, 12, 11, 17],
       },
       paint: {
@@ -776,7 +776,7 @@ export function buildSchemeStyle(
   return {
     version: 8,
     name: theme === 'dark' ? 'Схема (тёмная)' : 'Схема (светлая)',
-    glyphs: OPENFREEMAP_GLYPHS_URL,
+    glyphs: MAP_GLYPHS_URL,
     sources: {
       openmaptiles: {
         type: 'vector',
@@ -829,7 +829,7 @@ export function buildSatelliteStyle(
   return {
     version: 8,
     name: 'Спутник (Esri)',
-    glyphs: OPENFREEMAP_GLYPHS_URL,
+    glyphs: MAP_GLYPHS_URL,
     sources: {
       openmaptiles: {
         type: 'vector',

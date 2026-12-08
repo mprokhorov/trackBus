@@ -5,7 +5,7 @@
 // - Dedicated font/glyph cache so map labels never compete with tile quota
 // - Network-only for live /api/* vehicle positions
 
-const SHELL_CACHE = 'tby-shell-v40';
+const SHELL_CACHE = 'tby-shell-v41';
 const TILE_CACHE = 'tby-tiles-v3';
 const FONT_CACHE = 'tby-fonts-v1';
 const MAX_TILES = 3500;
@@ -111,9 +111,11 @@ self.addEventListener('fetch', (event) => {
   // Never cache live transport API
   if (url.pathname.includes('/api/')) return;
 
-  // Permanent font & map-glyph cache (OpenFreeMap /fonts/* and Google Fonts)
+  // Permanent font & map-glyph cache (OpenFreeMap / CartoCDN /fonts/* and Google Fonts)
   const isMapFont =
-    (url.hostname.endsWith('tiles.openfreemap.org') && url.pathname.includes('/fonts/')) ||
+    ((url.hostname.endsWith('tiles.openfreemap.org') ||
+      url.hostname.endsWith('basemaps.cartocdn.com')) &&
+      url.pathname.includes('/fonts/')) ||
     FONT_HOSTS.some((h) => url.hostname.endsWith(h));
 
   if (isMapFont) {

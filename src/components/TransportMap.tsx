@@ -41,7 +41,7 @@ import {
   getSelectedSettlements,
   isPointInSettlements,
 } from '../data/settlements';
-import { getRouteDisplayColor, resolveMetroStationLine } from '../data/minskMetro';
+import { getRouteDisplayColor } from '../data/minskMetro';
 import { triggerHaptic } from '../utils/haptics';
 import {
   HOUSE_NUMBER_LAYER_IDS,
@@ -426,38 +426,54 @@ export function TransportMap({
       if (img) map.addImage('tram-stop-pin', img, { pixelRatio: 2 });
     }
 
-    // Redesigned trackBus-styled Metro station pins (rounded architectural square matching stop family,
-    // colored by each Minsk Metro line: blue Moskovskaya, solid red Avtozavodskaya, green Zelenoluzhskaya)
-    const registerMetroPin = (id: string, fillColor: string) => {
-      if (map.hasImage(id)) return;
-      const img = makeSquareBadge(54, fillColor, (ctx, c) => {
+    // Stylized narrow red Metro "М" pin with crisp white halo & soft shadow
+    if (!map.hasImage('metro-pin')) {
+      const w = 56;
+      const h = 42;
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d');
+      if (ctx) {
+        const traceMetroM = () => {
+          ctx.beginPath();
+          ctx.moveTo(9, 12.5);
+          ctx.lineTo(17.5, 10.5);
+          ctx.lineTo(28, 18.2);
+          ctx.lineTo(38.5, 10.5);
+          ctx.lineTo(47, 12.5);
+          ctx.lineTo(47, 29.5);
+          ctx.lineTo(35.8, 29.5);
+          ctx.lineTo(33.2, 26.8);
+          ctx.lineTo(28, 33.4);
+          ctx.lineTo(22.8, 26.8);
+          ctx.lineTo(20.2, 29.5);
+          ctx.lineTo(9, 29.5);
+          ctx.closePath();
+        };
+
+        // Crisp white contour halo with subtle architectural drop shadow
         ctx.save();
-        // Subtle glossy top sheen matching trackBus pill aesthetic
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
-        drawRoundRect(ctx, 8, 8, 38, 18, 5.5);
+        ctx.shadowColor = 'rgba(10, 14, 22, 0.36)';
+        ctx.shadowBlur = 4;
+        ctx.shadowOffsetY = 1.5;
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.lineWidth = 6.2;
+        ctx.lineJoin = 'round';
+        traceMetroM();
+        ctx.stroke();
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fill();
+        ctx.restore();
+
+        // Solid vivid red fill (never pink)
+        ctx.fillStyle = '#E02424';
+        traceMetroM();
         ctx.fill();
 
-        // Crisp, bold, modern rounded geometric "М"
-        ctx.strokeStyle = '#FFFFFF';
-        ctx.lineWidth = 4.2;
-        ctx.lineCap = 'round';
-        ctx.lineJoin = 'round';
-        ctx.beginPath();
-        ctx.moveTo(c - 9.2, c + 8.6);
-        ctx.lineTo(c - 9.2, c - 7.8);
-        ctx.lineTo(c, c + 0.8);
-        ctx.lineTo(c + 9.2, c - 7.8);
-        ctx.lineTo(c + 9.2, c + 8.6);
-        ctx.stroke();
-        ctx.restore();
-      });
-      if (img) map.addImage(id, img, { pixelRatio: 2 });
-    };
-
-    registerMetroPin('metro-pin-moskovskaya', '#167ABC');
-    registerMetroPin('metro-pin-avtozavodskaya', '#CC1E24');
-    registerMetroPin('metro-pin-zelenoluzhskaya', '#168E44');
-    registerMetroPin('metro-pin-default', '#1D5FD6');
+        map.addImage('metro-pin', ctx.getImageData(0, 0, w, h), { pixelRatio: 2 });
+      }
+    }
 
     if (!map.hasImage('fav-stop-pin')) {
       const img = makeSquareBadge(54, '#D97706', (ctx, c) => {
@@ -674,7 +690,7 @@ export function TransportMap({
               'icon-ignore-placement': true,
               'symbol-sort-key': ['get', 'sortKey'],
               'text-field': ['get', 'stopName'],
-              'text-font': ['Noto Sans Bold'],
+              'text-font': ['Montserrat SemiBold'],
               'text-size': ['interpolate', ['exponential', 1.24], ['zoom'], 13.4, 7.6, 18.0, 14.2],
               'text-offset': [0, 1.26],
               'text-anchor': 'top',
@@ -691,14 +707,8 @@ export function TransportMap({
                 ? [
                     'match',
                     ['get', 'category'],
-                    'metro-moskovskaya',
-                    '#60A5FA',
-                    'metro-avtozavodskaya',
+                    'metro',
                     '#F04438',
-                    'metro-zelenoluzhskaya',
-                    '#4ADE80',
-                    'metro-default',
-                    '#60A5FA',
                     'tram',
                     '#67E8F9',
                     '#FFFFFF',
@@ -706,14 +716,8 @@ export function TransportMap({
                 : [
                     'match',
                     ['get', 'category'],
-                    'metro-moskovskaya',
-                    '#1366A3',
-                    'metro-avtozavodskaya',
+                    'metro',
                     '#B91C1C',
-                    'metro-zelenoluzhskaya',
-                    '#15803D',
-                    'metro-default',
-                    '#1D5FD6',
                     'tram',
                     '#0E7490',
                     '#0C4A2C',
@@ -746,7 +750,7 @@ export function TransportMap({
             source: 'selected-route-stops-src',
             layout: {
               'text-field': ['get', 'stopName'],
-              'text-font': ['Noto Sans Bold'],
+              'text-font': ['Montserrat SemiBold'],
               'text-size': ['interpolate', ['exponential', 1.24], ['zoom'], 12.0, 7.8, 18.0, 13.8],
               'text-offset': [0, 1.08],
               'text-anchor': 'top',
@@ -788,7 +792,7 @@ export function TransportMap({
               'icon-allow-overlap': true,
               'icon-ignore-placement': true,
               'text-field': ['get', 'stopName'],
-              'text-font': ['Noto Sans Bold'],
+              'text-font': ['Montserrat SemiBold'],
               'text-size': ['interpolate', ['exponential', 1.22], ['zoom'], 10.0, 8.0, 18.0, 14.2],
               'text-offset': [0, 1.32],
               'text-anchor': 'top',
@@ -861,22 +865,9 @@ export function TransportMap({
           .filter((st) => !favIds.has(String(st.StopId)) && !overlapsSelectedStop(st))
           .map((st) => {
             const isMetro = st.StopType === 2;
-            const metroLine = isMetro ? resolveMetroStationLine(st.StopName) : null;
             const isTram = !isMetro && tramIds.has(String(st.StopId));
-            const category = isMetro
-              ? metroLine
-                ? `metro-${metroLine.lineId}`
-                : 'metro-default'
-              : isTram
-              ? 'tram'
-              : 'ground';
-            const icon = isMetro
-              ? metroLine
-                ? `metro-pin-${metroLine.lineId}`
-                : 'metro-pin-default'
-              : isTram
-              ? 'tram-stop-pin'
-              : 'ground-stop-pin';
+            const category = isMetro ? 'metro' : isTram ? 'tram' : 'ground';
+            const icon = isMetro ? 'metro-pin' : isTram ? 'tram-stop-pin' : 'ground-stop-pin';
             const sortKey = isMetro ? 1 : isTram ? 2 : 3;
             return {
               type: 'Feature',

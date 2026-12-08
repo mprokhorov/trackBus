@@ -39,3 +39,13 @@ npm run dev
    - **Build output directory:** `dist`
 4. Нажмите **Save and Deploy** — через ~1 минуту приложение заработает на бесплатном HTTPS-домене `https://<ваше-имя>.pages.dev`.
 5. Откройте ссылку на смартфоне (Chrome / Safari) → **«Добавить на главный экран»** (установится как полноценное PWA).
+
+## Работа через GitHub Pages
+
+Браузер не может подменить `Origin`, `Referer` и `User-Agent`, а `transport-by.app` обрывает внешние запросы. Поэтому production-сборка по умолчанию отправляет API-запросы через `https://trackbus.pages.dev/api`. Cloudflare Function серверно передаёт заголовки веб-клиента `https://transport-by.app/maps` и возвращает ответ с разрешающими CORS-заголовками. Прямой запрос и относительный `/api` на GitHub Pages больше не используются, поэтому fallback с ошибкой 405 исключён.
+
+При необходимости адрес другого экземпляра прокси можно задать при сборке:
+
+```bash
+VITE_API_PROXY_URL=https://<ваш-проект>.pages.dev/api npm run build
+```

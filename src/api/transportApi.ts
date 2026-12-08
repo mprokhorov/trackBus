@@ -19,8 +19,14 @@ import type {
 import { normalizeTransportType, normalizeTypographyQuotes } from '../types/transport';
 import { getCombinedSearchCircle, isPointInSettlements } from '../data/settlements';
 
-const DIRECT_API_BASE = 'https://transport-by.app/api';
-const PROXY_API_BASE = '/api';
+// Browsers cannot forge Origin/Referer/User-Agent, so production always uses the
+// Cloudflare Function. The local Vite proxy provides the same behaviour in development.
+const env = (import.meta as unknown as {
+  env?: { DEV?: boolean; VITE_API_PROXY_URL?: string };
+}).env;
+const PROXY_API_BASE = (
+  env?.VITE_API_PROXY_URL || (env?.DEV ? '/api' : 'https://trackbus.pages.dev/api')
+).replace(/\/+$/, '');
 
 // In-memory caches for static/semi-static responses
 const routeTrackCache = new Map<string, ApiRouteTrack>();
@@ -79,44 +85,20 @@ async function postRaw(
 ): Promise<string> {
   const payload = JSON.stringify(body);
 
-  // Direct browser request first: transport-by.app sets Access-Control-Allow-Origin: *
-  // and accepts text/plain JSON (simple CORS request, zero preflight), while its nginx
-  // drops server-side Cloudflare Worker requests (resulting in HTTP 520).
-  try {
-    const directRes = await fetch(`${DIRECT_API_BASE}/${method}`, {
-      method: 'POST',
-      cache: 'no-store',
-      headers: {
-        'Content-Type': 'text/plain;charset=UTF-8',
-      },
-      body: payload,
-      signal,
-    });
-    if (!directRes.ok) {
-      throw new Error(`API ${method} failed (${directRes.status})`);
-    }
-    return directRes.text();
-  } catch (err) {
-    if ((err as Error).name === 'AbortError') throw err;
-    // If direct fetch failed due to network/CORS (TypeError), fall back to local /api proxy
-    if (err instanceof TypeError) {
-      const proxyRes = await fetch(`${PROXY_API_BASE}/${method}`, {
-        method: 'POST',
-        cache: 'no-store',
-        headers: {
-          'Content-Type': 'application/json',
-          Accept: 'application/json, text/plain, */*',
-        },
-        body: payload,
-        signal,
-      });
-      if (!proxyRes.ok) {
-        throw new Error(`API ${method} failed (${proxyRes.status})`);
-      }
-      return proxyRes.text();
-    }
-    throw err;
+  const response = await fetch(`${PROXY_API_BASE}/${method}`, {
+    method: 'POST',
+    cache: 'no-store',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json, text/plain, */*',
+    },
+    body: payload,
+    signal,
+  });
+  if (!response.ok) {
+    throw new Error(`API ${method} failed (${response.status})`);
   }
+  return response.text();
 }
 
 async function postJson<T>(

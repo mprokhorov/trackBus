@@ -308,11 +308,17 @@ export function TransportMap({
       fill: string,
       drawGlyph: (ctx: CanvasRenderingContext2D, c: number) => void
     ) => {
+      // Render at 2x logical canvas (pixelRatio: 4 total) for razor-sharp SVG-grade edges on 3x Retina displays
+      const ss = 2;
       const canvas = document.createElement('canvas');
-      canvas.width = size;
-      canvas.height = size;
+      canvas.width = size * ss;
+      canvas.height = size * ss;
       const ctx = canvas.getContext('2d');
       if (!ctx) return null;
+      ctx.scale(ss, ss);
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+
       const c = size / 2;
       const pad = 7;
       const side = size - pad * 2;
@@ -320,9 +326,9 @@ export function TransportMap({
 
       // Soft natural elevation shadow (no white outer outline)
       ctx.save();
-      ctx.shadowColor = 'rgba(8, 15, 28, 0.36)';
-      ctx.shadowBlur = 6.5;
-      ctx.shadowOffsetY = 2.2;
+      ctx.shadowColor = 'rgba(8, 15, 28, 0.34)';
+      ctx.shadowBlur = 6.2;
+      ctx.shadowOffsetY = 2.1;
       drawRoundRect(ctx, pad, pad, side, side, radius);
       ctx.fillStyle = fill;
       ctx.fill();
@@ -343,67 +349,96 @@ export function TransportMap({
 
       // Subtle inner top specular rim for light convexity
       const rimGrad = ctx.createLinearGradient(0, pad, 0, pad + side);
-      rimGrad.addColorStop(0, 'rgba(255, 255, 255, 0.42)');
+      rimGrad.addColorStop(0, 'rgba(255, 255, 255, 0.44)');
       rimGrad.addColorStop(0.35, 'rgba(255, 255, 255, 0.06)');
       rimGrad.addColorStop(1, 'rgba(0, 0, 0, 0.08)');
       drawRoundRect(ctx, pad + 0.75, pad + 0.75, side - 1.5, side - 1.5, radius - 0.75);
       ctx.strokeStyle = rimGrad;
-      ctx.lineWidth = 1.25;
+      ctx.lineWidth = 1.2;
       ctx.stroke();
 
       drawGlyph(ctx, c);
       ctx.restore();
-      return ctx.getImageData(0, 0, size, size);
+      return ctx.getImageData(0, 0, size * ss, size * ss);
+    };
+
+    const drawStopShelterGlyph = (
+      ctx: CanvasRenderingContext2D,
+      c: number,
+      inkColor: string,
+      glassColor: string
+    ) => {
+      ctx.save();
+      const s = 1.15;
+      ctx.translate(c - 12 * s, c - 12 * s);
+      ctx.scale(s, s);
+
+      // Crisp back glass panel matching IconStopShelter SVG
+      ctx.fillStyle = glassColor;
+      drawRoundRect(ctx, 4.9, 9.2, 14.2, 8.2, 0.7);
+      ctx.fill();
+
+      ctx.fillStyle = inkColor;
+
+      // Arched pavilion canopy roof
+      ctx.beginPath();
+      ctx.moveTo(2.0, 6.2);
+      ctx.bezierCurveTo(2.0, 4.25, 3.45, 3.0, 5.4, 3.0);
+      ctx.lineTo(18.6, 3.0);
+      ctx.bezierCurveTo(20.55, 3.0, 22.0, 4.25, 22.0, 6.2);
+      ctx.bezierCurveTo(22.0, 7.1, 21.35, 7.75, 20.5, 7.75);
+      ctx.lineTo(3.5, 7.75);
+      ctx.bezierCurveTo(2.65, 7.75, 2.0, 7.1, 2.0, 6.2);
+      ctx.closePath();
+      ctx.fill();
+
+      // Left & right vertical pillars
+      ctx.fillRect(3.1, 7.45, 1.75, 12.35);
+      ctx.fillRect(19.15, 7.45, 1.75, 12.35);
+
+      // Rounded pillar base feet
+      drawRoundRect(ctx, 2.35, 19.3, 3.2, 1.65, 0.82);
+      ctx.fill();
+      drawRoundRect(ctx, 18.45, 19.3, 3.2, 1.65, 0.82);
+      ctx.fill();
+
+      // Waiting bench seat & twin legs
+      drawRoundRect(ctx, 6.4, 15.65, 11.2, 1.75, 0.85);
+      ctx.fill();
+      drawRoundRect(ctx, 7.65, 17.0, 1.65, 3.9, 0.6);
+      ctx.fill();
+      drawRoundRect(ctx, 14.7, 17.0, 1.65, 3.9, 0.6);
+      ctx.fill();
+
+      ctx.restore();
     };
 
     if (!map.hasImage('ground-stop-pin')) {
       // Vivid cool emerald-jade green that stands out clearly against satellite & park foliage
-      const img = makeSquareBadge(54, '#00B37E', (ctx, c) => {
-        ctx.save();
-        const s = 1.12;
-        ctx.translate(c - 12 * s, c - 12 * s);
-        ctx.scale(s, s);
+      const img = makeSquareBadge(54, '#00B37E', (ctx, c) =>
+        drawStopShelterGlyph(ctx, c, '#FFFFFF', 'rgba(255, 255, 255, 0.26)')
+      );
+      if (img) map.addImage('ground-stop-pin', img, { pixelRatio: 4 });
+    }
 
-        // Subtle monochrome translucent back glass panel
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.28)';
-        drawRoundRect(ctx, 4.8, 9.4, 14.4, 8.2, 0.6);
-        ctx.fill();
-
-        ctx.fillStyle = '#FFFFFF';
-
-        // Arched pavilion canopy roof
-        ctx.beginPath();
-        ctx.moveTo(2.0, 6.3);
-        ctx.bezierCurveTo(2.0, 4.35, 3.45, 3.1, 5.4, 3.1);
-        ctx.lineTo(18.6, 3.1);
-        ctx.bezierCurveTo(20.55, 3.1, 22.0, 4.35, 22.0, 6.3);
-        ctx.bezierCurveTo(22.0, 7.15, 21.35, 7.75, 20.5, 7.75);
-        ctx.lineTo(3.5, 7.75);
-        ctx.bezierCurveTo(2.65, 7.75, 2.0, 7.15, 2.0, 6.3);
-        ctx.closePath();
-        ctx.fill();
-
-        // Left & right vertical pillars
-        ctx.fillRect(3.15, 7.5, 1.65, 12.3);
-        ctx.fillRect(19.2, 7.5, 1.65, 12.3);
-
-        // Rounded pillar base feet
-        drawRoundRect(ctx, 2.45, 19.35, 3.05, 1.55, 0.775);
-        ctx.fill();
-        drawRoundRect(ctx, 18.5, 19.35, 3.05, 1.55, 0.775);
-        ctx.fill();
-
-        // Waiting bench seat & twin legs
-        drawRoundRect(ctx, 6.5, 15.8, 11.0, 1.65, 0.825);
-        ctx.fill();
-        drawRoundRect(ctx, 7.7, 17.1, 1.55, 3.8, 0.55);
-        ctx.fill();
-        drawRoundRect(ctx, 14.75, 17.1, 1.55, 3.8, 0.55);
-        ctx.fill();
-
-        ctx.restore();
-      });
-      if (img) map.addImage('ground-stop-pin', img, { pixelRatio: 2 });
+    // Selected-route ground stop pins in canonical transport colors (same shape & crisp shelter glyph)
+    if (!map.hasImage('route-stop-bus')) {
+      const img = makeSquareBadge(54, TRANSPORT_META[0].minskColor, (ctx, c) =>
+        drawStopShelterGlyph(ctx, c, TRANSPORT_META[0].inkOnColor, 'rgba(23, 20, 0, 0.16)')
+      );
+      if (img) map.addImage('route-stop-bus', img, { pixelRatio: 4 });
+    }
+    if (!map.hasImage('route-stop-trolley')) {
+      const img = makeSquareBadge(54, TRANSPORT_META[1].minskColor, (ctx, c) =>
+        drawStopShelterGlyph(ctx, c, TRANSPORT_META[1].inkOnColor, 'rgba(15, 41, 26, 0.16)')
+      );
+      if (img) map.addImage('route-stop-trolley', img, { pixelRatio: 4 });
+    }
+    if (!map.hasImage('route-stop-minibus')) {
+      const img = makeSquareBadge(54, TRANSPORT_META[3].minskColor, (ctx, c) =>
+        drawStopShelterGlyph(ctx, c, TRANSPORT_META[3].inkOnColor, 'rgba(31, 41, 55, 0.14)')
+      );
+      if (img) map.addImage('route-stop-minibus', img, { pixelRatio: 4 });
     }
 
     if (!map.hasImage('tram-stop-pin')) {
@@ -440,18 +475,23 @@ export function TransportMap({
         ctx.lineTo(c + 6.4, c + 9.4);
         ctx.stroke();
       });
-      if (img) map.addImage('tram-stop-pin', img, { pixelRatio: 2 });
+      if (img) map.addImage('tram-stop-pin', img, { pixelRatio: 4 });
     }
 
     // Stylized narrow red Metro "М" pin with soft shadow and subtle pillow gradient (no white border)
     if (!map.hasImage('metro-pin')) {
+      const ss = 2;
       const w = 56;
       const h = 42;
       const canvas = document.createElement('canvas');
-      canvas.width = w;
-      canvas.height = h;
+      canvas.width = w * ss;
+      canvas.height = h * ss;
       const ctx = canvas.getContext('2d');
       if (ctx) {
+        ctx.scale(ss, ss);
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+
         const traceMetroM = () => {
           ctx.beginPath();
           ctx.moveTo(9, 12.5);
@@ -491,7 +531,7 @@ export function TransportMap({
         ctx.fillRect(8, 9, 40, 26);
         ctx.restore();
 
-        map.addImage('metro-pin', ctx.getImageData(0, 0, w, h), { pixelRatio: 2 });
+        map.addImage('metro-pin', ctx.getImageData(0, 0, w * ss, h * ss), { pixelRatio: 4 });
       }
     }
 
@@ -510,7 +550,7 @@ export function TransportMap({
         ctx.closePath();
         ctx.fill();
       });
-      if (img) map.addImage('fav-stop-pin', img, { pixelRatio: 2 });
+      if (img) map.addImage('fav-stop-pin', img, { pixelRatio: 4 });
     }
 
     // Crisp rounded forward chevrons (pointing +X / East along LineString vertex direction)
@@ -762,17 +802,27 @@ export function TransportMap({
           });
         }
 
-        // 4. Stops along selected route (nonlinearly scaled dots + 480ms fading stop names)
+        // 4. Stops along selected route (same squircle pin shape & crisp glyph as regular stops, tinted in route color)
         if (!map.getLayer('selected-route-stops-circle')) {
           map.addLayer({
             id: 'selected-route-stops-circle',
-            type: 'circle',
+            type: 'symbol',
             source: 'selected-route-stops-src',
-            paint: {
-              'circle-radius': ['interpolate', ['exponential', 1.34], ['zoom'], 10.5, 3.0, 18.0, 9.2],
-              'circle-color': '#FFFFFF',
-              'circle-stroke-color': ['get', 'color'],
-              'circle-stroke-width': ['interpolate', ['exponential', 1.3], ['zoom'], 10.5, 1.7, 18.0, 3.4],
+            layout: {
+              'icon-image': ['get', 'icon'],
+              'icon-size': [
+                'interpolate',
+                ['exponential', 1.32],
+                ['zoom'],
+                10.5,
+                0.34,
+                13.0,
+                0.48,
+                18.0,
+                1.14,
+              ],
+              'icon-allow-overlap': true,
+              'icon-ignore-placement': true,
             },
           });
         }
@@ -786,7 +836,7 @@ export function TransportMap({
               'text-font': ['Open Sans Bold'],
               'text-letter-spacing': -0.02,
               'text-size': ['interpolate', ['exponential', 1.24], ['zoom'], 12.0, 7.8, 18.0, 13.8],
-              'text-offset': [0, 1.08],
+              'text-offset': [0, 1.26],
               'text-anchor': 'top',
               'text-max-width': 10,
               'text-padding': 3.5,
@@ -1067,6 +1117,16 @@ export function TransportMap({
             ? selectedRouteStopsRef.current.StopsA
             : selectedRouteStopsRef.current.StopsB
         ).filter((st) => !favIds.has(String(st.StopId)));
+        const routeStopIcon =
+          sel.type === 4
+            ? 'metro-pin'
+            : sel.type === 2
+              ? 'tram-stop-pin'
+              : sel.type === 1
+                ? 'route-stop-trolley'
+                : sel.type === 3
+                  ? 'route-stop-minibus'
+                  : 'route-stop-bus';
         selStopsSrc.setData({
           type: 'FeatureCollection',
           features: stList.map((st) => ({
@@ -1079,6 +1139,7 @@ export function TransportMap({
               bearing: st.Bearing,
               stopType: st.StopType,
               color: selColor,
+              icon: st.StopType === 2 ? 'metro-pin' : routeStopIcon,
             },
           })),
         });

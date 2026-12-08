@@ -756,8 +756,8 @@ export function TransportMap({
                     '#0C4A2C',
                   ],
               'text-halo-color': haloColor,
-              'text-halo-width': ['interpolate', ['linear'], ['zoom'], 13.4, 1.4, 17.5, 2.3],
-              'text-halo-blur': 0.35,
+              'text-halo-width': ['interpolate', ['linear'], ['zoom'], 13.4, 0.7, 17.5, 1.15],
+              'text-halo-blur': 0.4,
             },
           });
         }
@@ -796,8 +796,8 @@ export function TransportMap({
               'text-opacity-transition': { duration: THRESHOLD_FADE_MS },
               'text-color': isDarkSurface ? '#FFFFFF' : '#111827',
               'text-halo-color': haloColor,
-              'text-halo-width': ['interpolate', ['linear'], ['zoom'], 12.0, 1.4, 17.5, 2.3],
-              'text-halo-blur': 0.35,
+              'text-halo-width': ['interpolate', ['linear'], ['zoom'], 12.0, 0.7, 17.5, 1.15],
+              'text-halo-blur': 0.4,
             },
           });
         }
@@ -838,8 +838,8 @@ export function TransportMap({
             paint: {
               'text-color': isDarkSurface ? '#FDE68A' : '#92400E',
               'text-halo-color': haloColor,
-              'text-halo-width': ['interpolate', ['linear'], ['zoom'], 10.0, 1.5, 17.5, 2.4],
-              'text-halo-blur': 0.35,
+              'text-halo-width': ['interpolate', ['linear'], ['zoom'], 10.0, 0.75, 17.5, 1.2],
+              'text-halo-blur': 0.4,
             },
           });
         }

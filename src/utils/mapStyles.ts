@@ -272,7 +272,8 @@ function buildOverlayLabelLayers(opts: {
     paint: {
       'text-color': houseColor,
       'text-halo-color': haloColor,
-      'text-halo-width': isSatellite ? 1.8 : 1.4,
+      'text-halo-width': isSatellite ? 1.0 : 0.75,
+      'text-halo-blur': 0.35,
       'text-opacity': ['interpolate', ['linear'], ['zoom'], 15, 0.78, 16, 1],
     },
   });
@@ -302,7 +303,8 @@ function buildOverlayLabelLayers(opts: {
     paint: {
       'text-color': labelColor,
       'text-halo-color': haloColor,
-      'text-halo-width': isSatellite ? 2.1 : 1.7,
+      'text-halo-width': isSatellite ? 1.15 : 0.9,
+      'text-halo-blur': 0.35,
     },
   });
 
@@ -327,7 +329,8 @@ function buildOverlayLabelLayers(opts: {
     paint: {
       'text-color': subLabelColor,
       'text-halo-color': haloColor,
-      'text-halo-width': isSatellite ? 1.9 : 1.5,
+      'text-halo-width': isSatellite ? 1.05 : 0.8,
+      'text-halo-blur': 0.35,
     },
   });
 
@@ -349,7 +352,8 @@ function buildOverlayLabelLayers(opts: {
         paint: {
           'text-color': palette.textWater,
           'text-halo-color': palette.halo,
-          'text-halo-width': 1.5,
+          'text-halo-width': 0.85,
+          'text-halo-blur': 0.35,
         },
       },
       {
@@ -368,7 +372,8 @@ function buildOverlayLabelLayers(opts: {
         paint: {
           'text-color': palette.textPark,
           'text-halo-color': palette.halo,
-          'text-halo-width': 1.5,
+          'text-halo-width': 0.85,
+          'text-halo-blur': 0.35,
         },
       }
     );
@@ -395,7 +400,8 @@ function buildOverlayLabelLayers(opts: {
       paint: {
         'text-color': isSatellite ? 'rgba(255, 255, 255, 0.88)' : palette.textMuted,
         'text-halo-color': haloColor,
-        'text-halo-width': isSatellite ? 2 : 1.6,
+        'text-halo-width': isSatellite ? 1.1 : 0.85,
+        'text-halo-blur': 0.4,
       },
     },
     {
@@ -414,7 +420,8 @@ function buildOverlayLabelLayers(opts: {
       paint: {
         'text-color': subLabelColor,
         'text-halo-color': haloColor,
-        'text-halo-width': 1.8,
+        'text-halo-width': 0.95,
+        'text-halo-blur': 0.4,
       },
     },
     {
@@ -433,7 +440,8 @@ function buildOverlayLabelLayers(opts: {
       paint: {
         'text-color': labelColor,
         'text-halo-color': haloColor,
-        'text-halo-width': 2.2,
+        'text-halo-width': 1.15,
+        'text-halo-blur': 0.45,
       },
     }
   );

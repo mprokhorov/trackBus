@@ -661,7 +661,7 @@ export function TransportMap({
           });
         }
 
-        // 3. Regular stops (crisp binary thresholds at REG_STOPS_ZOOM / REG_STOPS_LABELS_ZOOM with 480ms GPU fade)
+        // 3. Regular stops & metro stations (nonlinear exponential zoom compression matching vehicle scaling + 480ms GPU fade)
         if (!map.getLayer('regular-stops-circle')) {
           map.addLayer({
             id: 'regular-stops-circle',
@@ -669,18 +669,18 @@ export function TransportMap({
             source: 'regular-stops-src',
             layout: {
               'icon-image': ['get', 'icon'],
-              'icon-size': ['interpolate', ['linear'], ['zoom'], 13, 0.82, 16, 1.08],
+              'icon-size': ['interpolate', ['exponential', 1.32], ['zoom'], 13.0, 0.45, 18.0, 1.14],
               'icon-allow-overlap': true,
               'icon-ignore-placement': true,
               'symbol-sort-key': ['get', 'sortKey'],
               'text-field': ['get', 'stopName'],
               'text-font': ['Noto Sans Bold'],
-              'text-size': ['interpolate', ['linear'], ['zoom'], 13.4, 10.5, 16, 13],
-              'text-offset': [0, 1.38],
+              'text-size': ['interpolate', ['exponential', 1.24], ['zoom'], 13.4, 7.6, 18.0, 14.2],
+              'text-offset': [0, 1.26],
               'text-anchor': 'top',
               'text-max-width': 10.5,
               'text-optional': true,
-              'text-padding': 3,
+              'text-padding': 3.5,
             },
             paint: {
               'icon-opacity': curZoom >= REG_STOPS_ZOOM ? 1 : 0,
@@ -719,23 +719,23 @@ export function TransportMap({
                     '#0C4A2C',
                   ],
               'text-halo-color': haloColor,
-              'text-halo-width': 2.3,
+              'text-halo-width': ['interpolate', ['linear'], ['zoom'], 13.4, 1.4, 17.5, 2.3],
               'text-halo-blur': 0.35,
             },
           });
         }
 
-        // 4. Stops along selected route (dots + binary threshold 480ms fading stop names)
+        // 4. Stops along selected route (nonlinearly scaled dots + 480ms fading stop names)
         if (!map.getLayer('selected-route-stops-circle')) {
           map.addLayer({
             id: 'selected-route-stops-circle',
             type: 'circle',
             source: 'selected-route-stops-src',
             paint: {
-              'circle-radius': ['interpolate', ['linear'], ['zoom'], 11, 5.5, 16, 8.5],
+              'circle-radius': ['interpolate', ['exponential', 1.34], ['zoom'], 10.5, 3.0, 18.0, 9.2],
               'circle-color': '#FFFFFF',
               'circle-stroke-color': ['get', 'color'],
-              'circle-stroke-width': 3,
+              'circle-stroke-width': ['interpolate', ['exponential', 1.3], ['zoom'], 10.5, 1.7, 18.0, 3.4],
             },
           });
         }
@@ -747,31 +747,31 @@ export function TransportMap({
             layout: {
               'text-field': ['get', 'stopName'],
               'text-font': ['Noto Sans Bold'],
-              'text-size': ['interpolate', ['linear'], ['zoom'], 12, 10.5, 16, 12.5],
-              'text-offset': [0, 1.15],
+              'text-size': ['interpolate', ['exponential', 1.24], ['zoom'], 12.0, 7.8, 18.0, 13.8],
+              'text-offset': [0, 1.08],
               'text-anchor': 'top',
               'text-max-width': 10,
-              'text-padding': 3,
+              'text-padding': 3.5,
             },
             paint: {
               'text-opacity': curZoom >= SEL_ROUTE_LABELS_ZOOM ? 1 : 0,
               'text-opacity-transition': { duration: THRESHOLD_FADE_MS },
               'text-color': isDarkSurface ? '#FFFFFF' : '#111827',
               'text-halo-color': haloColor,
-              'text-halo-width': 2.3,
+              'text-halo-width': ['interpolate', ['linear'], ['zoom'], 12.0, 1.4, 17.5, 2.3],
               'text-halo-blur': 0.35,
             },
           });
         }
 
-        // 5. Favorite stops (always visible at every zoom, prominent gold badge + label)
+        // 5. Favorite stops (always visible at every zoom, nonlinearly scaled gold badge + label)
         if (!map.getLayer('fav-stops-halo')) {
           map.addLayer({
             id: 'fav-stops-halo',
             type: 'circle',
             source: 'fav-stops-src',
             paint: {
-              'circle-radius': ['interpolate', ['linear'], ['zoom'], 8, 14, 14, 18],
+              'circle-radius': ['interpolate', ['exponential', 1.28], ['zoom'], 8.0, 8.5, 18.0, 21.0],
               'circle-color': '#F59E0B',
               'circle-opacity': 0.18,
             },
@@ -784,22 +784,22 @@ export function TransportMap({
             source: 'fav-stops-src',
             layout: {
               'icon-image': 'fav-stop-pin',
-              'icon-size': ['interpolate', ['linear'], ['zoom'], 8, 0.84, 14, 1.08],
+              'icon-size': ['interpolate', ['exponential', 1.28], ['zoom'], 8.0, 0.46, 18.0, 1.18],
               'icon-allow-overlap': true,
               'icon-ignore-placement': true,
               'text-field': ['get', 'stopName'],
               'text-font': ['Noto Sans Bold'],
-              'text-size': ['interpolate', ['linear'], ['zoom'], 10, 11, 14, 13],
-              'text-offset': [0, 1.48],
+              'text-size': ['interpolate', ['exponential', 1.22], ['zoom'], 10.0, 8.0, 18.0, 14.2],
+              'text-offset': [0, 1.32],
               'text-anchor': 'top',
               'text-max-width': 11,
               'text-optional': true,
-              'text-padding': 2,
+              'text-padding': 2.5,
             },
             paint: {
               'text-color': isDarkSurface ? '#FDE68A' : '#92400E',
               'text-halo-color': haloColor,
-              'text-halo-width': 2.4,
+              'text-halo-width': ['interpolate', ['linear'], ['zoom'], 10.0, 1.5, 17.5, 2.4],
               'text-halo-blur': 0.35,
             },
           });

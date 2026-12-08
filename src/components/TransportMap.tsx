@@ -266,6 +266,7 @@ export function TransportMap({
   const userMarkerRef = useRef<maplibregl.Marker | null>(null);
   const rafRef = useRef<number | null>(null);
   const pollAbortRef = useRef<AbortController | null>(null);
+  const vehiclePollFailuresRef = useRef(0);
   const stopsAbortRef = useRef<AbortController | null>(null);
   const stopsClearTimerRef = useRef<number | null>(null);
 
@@ -1474,6 +1475,7 @@ export function TransportMap({
     if (!showFavRoutes && !sel) {
       updateVehicleMarkers([]);
       onActiveRouteVehiclesCountRef.current(0);
+      vehiclePollFailuresRef.current = 0;
       setApiError(null);
       return;
     }
@@ -1622,10 +1624,15 @@ export function TransportMap({
       }
 
       updateVehicleMarkers(Array.from(merged.values()));
+      vehiclePollFailuresRef.current = 0;
       setApiError(null);
     } catch (err) {
       if ((err as Error).name !== 'AbortError') {
-        setApiError('Нет связи с сервером данных');
+        vehiclePollFailuresRef.current += 1;
+        // A single transient upstream failure must not hide an otherwise working live map.
+        if (vehiclePollFailuresRef.current >= 2) {
+          setApiError('Нет связи с сервером данных');
+        }
       }
     }
   }, [updateVehicleMarkers]);

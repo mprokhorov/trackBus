@@ -973,7 +973,6 @@ export function StopSheet({
                           <span
                             className={`eta-chip mono-num ${rec.isLivePrimary ? 'is-live' : 'is-sched'}`}
                           >
-                            {rec.isLivePrimary && <span className="live-pulse" />}
                             {formatEtaMinutes(rec.primaryMinutes, rec.isArriving)}
                           </span>
                         )}
@@ -1027,20 +1026,22 @@ export function StopSheet({
                     <span>{item.Number}</span>
                   </span>
 
-                  <RouteEndpoints
-                    start={startStopName}
-                    finish={finishStopName}
-                    loadingStart={loadingRoutes && !startStopName}
-                    accentColor={pill.lineColor}
-                    size="md"
-                  />
+                  <div className="scoreboard-main">
+                    <RouteEndpoints
+                      start={startStopName}
+                      finish={finishStopName}
+                      loadingStart={loadingRoutes && !startStopName}
+                      accentColor={pill.lineColor}
+                      size="md"
+                    />
+                    {distLabel && <div className="scoreboard-meta">{distLabel}</div>}
+                  </div>
 
                   <div className="scoreboard-times">
                     {rec.primaryMinutes !== null && (
                       <span
                         className={`eta-chip mono-num ${rec.isLivePrimary ? 'is-live' : 'is-sched'}`}
                       >
-                        {rec.isLivePrimary && <span className="live-pulse" />}
                         {formatEtaMinutes(rec.primaryMinutes, rec.isArriving)}
                       </span>
                     )}
@@ -1050,10 +1051,6 @@ export function StopSheet({
                       </span>
                     )}
                   </div>
-
-                  {distLabel && (
-                    <div className="scoreboard-meta">{distLabel}</div>
-                  )}
                 </button>
               );
             })}

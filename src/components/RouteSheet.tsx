@@ -6,6 +6,7 @@ import {
   IconPin,
   IconStar,
   IconSwap,
+  IconSyncArrows,
 } from './Icons';
 import { RouteEndpoints } from './RouteEndpoints';
 import { AnimatedSheetBody, useSheetDragClose, type SheetNavMode } from './SheetMotion';
@@ -477,8 +478,13 @@ export function RouteSheet({
           {hasVisibleBadges && activeVehicle && (
             <div className="vehicle-telemetry-chips">
               {showGpsAgeBadge && gpsAgeSec !== null && (
-                <span className="telemetry-chip mono-num" title="Время с последнего смещения по GPS">
-                  GPS {gpsAgeSec < 60 ? `${gpsAgeSec}с` : '>1м'}
+                <span className="telemetry-chip mono-num" title="Время с последнего обновления позиции">
+                  <IconSyncArrows size={13} className="telemetry-chip-icon" />
+                  <span>
+                    {gpsAgeSec < 60
+                      ? `${gpsAgeSec} сек. назад`
+                      : `${Math.floor(gpsAgeSec / 60)} мин. назад`}
+                  </span>
                 </span>
               )}
               {showLowFloorBadge && (activeVehicle.Equipment & 1) !== 0 && (
@@ -550,7 +556,6 @@ export function RouteSheet({
                         className={`timeline-eta-chip mono-num ${eta.isArriving ? 'is-arriving' : ''}`}
                         title="Расчётное время до прибытия ближайшего ТС этого маршрута"
                       >
-                        {eta.isArriving && <span className="live-pulse" />}
                         {formatEtaMinutes(eta.minutes, eta.isArriving)}
                       </span>
                     ) : (

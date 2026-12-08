@@ -1752,102 +1752,17 @@ input[type='range']::-webkit-slider-thumb {
 }
 
 .route-endpoints-v {
-  display: flex;
-  align-items: stretch;
-  gap: 8px;
+  display: block;
   min-width: 0;
   flex: 1;
 }
 
 .route-endpoints-v.is-single {
+  display: flex;
   align-items: center;
 }
 
-.re-rail {
-  width: 10px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  flex-shrink: 0;
-  padding: 5.5px 0;
-}
-
-.route-endpoints-v.is-lg .re-rail {
-  width: 12px;
-  padding: 6.5px 0;
-}
-
-.re-dot-start {
-  width: 6.5px;
-  height: 6.5px;
-  border-radius: 50%;
-  border: 1.7px solid var(--re-accent, var(--ink-muted));
-  background: transparent;
-  flex-shrink: 0;
-}
-
-.re-line {
-  width: 1.5px;
-  flex: 1;
-  min-height: 10px;
-  margin: 2px 0;
-  border-radius: 1px;
-  background: var(--border-strong);
-  opacity: 0.85;
-}
-
-.re-dot-end {
-  width: 6.5px;
-  height: 6.5px;
-  border-radius: 50%;
-  background: var(--re-accent, var(--ink-secondary));
-  flex-shrink: 0;
-}
-
-.route-endpoints-v.is-lg .re-dot-start,
-.route-endpoints-v.is-lg .re-dot-end {
-  width: 7.5px;
-  height: 7.5px;
-}
-
-.re-lines {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  min-width: 0;
-  flex: 1;
-}
-
-.re-divider {
-  display: block;
-  height: 1px;
-  width: 100%;
-  margin: 3px 0;
-  transform: scaleY(0.5);
-  transform-origin: center;
-  background: linear-gradient(
-    90deg,
-    rgba(100, 116, 139, 0.24) 0%,
-    rgba(100, 116, 139, 0.12) 66%,
-    transparent 100%
-  );
-}
-
-[data-theme='dark'] .re-divider {
-  background: linear-gradient(
-    90deg,
-    rgba(255, 255, 255, 0.15) 0%,
-    rgba(255, 255, 255, 0.065) 66%,
-    transparent 100%
-  );
-}
-
-.route-endpoints-v.is-lg .re-divider {
-  margin: 4px 0;
-}
-
-.re-line-start,
-.re-line-finish,
+.re-inline-flow,
 .re-single-text {
   display: block;
   white-space: normal;
@@ -1856,29 +1771,84 @@ input[type='range']::-webkit-slider-thumb {
   color: var(--ink);
 }
 
-.route-endpoints-v.is-sm .re-line-start,
-.route-endpoints-v.is-sm .re-line-finish,
+.re-part-start,
+.re-part-finish {
+  display: inline;
+  color: inherit;
+}
+
+.re-sep-anchor {
+  display: inline;
+  white-space: nowrap;
+}
+
+.re-sep {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  vertical-align: middle;
+  transform: translateY(-0.5px);
+  height: 15px;
+  padding: 0 4px;
+  margin: 0 1px;
+  border-radius: 5px;
+  background: rgba(15, 23, 42, 0.085);
+  color: rgba(15, 23, 42, 0.86);
+}
+
+[data-theme='dark'] .re-sep {
+  background: rgba(255, 255, 255, 0.14);
+  color: rgba(255, 255, 255, 0.94);
+}
+
+.re-sep svg {
+  display: block;
+  width: 10px;
+  height: 8px;
+}
+
+.route-endpoints-v.is-sm .re-inline-flow,
 .route-endpoints-v.is-sm .re-single-text {
   font-size: 12.5px;
   font-weight: 500;
-  line-height: 1.28;
+  line-height: 1.32;
 }
 
-.route-endpoints-v.is-md .re-line-start,
-.route-endpoints-v.is-md .re-line-finish,
+.route-endpoints-v.is-sm .re-sep {
+  height: 14px;
+  padding: 0 3.5px;
+  border-radius: 4.5px;
+}
+
+.route-endpoints-v.is-sm .re-sep svg {
+  width: 9px;
+  height: 7.5px;
+}
+
+.route-endpoints-v.is-md .re-inline-flow,
 .route-endpoints-v.is-md .re-single-text {
   font-size: 13.5px;
   font-weight: 500;
-  line-height: 1.28;
+  line-height: 1.32;
 }
 
-.route-endpoints-v.is-lg .re-line-start,
-.route-endpoints-v.is-lg .re-line-finish,
+.route-endpoints-v.is-lg .re-inline-flow,
 .route-endpoints-v.is-lg .re-single-text {
   font-size: 15.5px;
   font-weight: 600;
-  line-height: 1.25;
+  line-height: 1.3;
   letter-spacing: -0.012em;
+}
+
+.route-endpoints-v.is-lg .re-sep {
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 6px;
+}
+
+.route-endpoints-v.is-lg .re-sep svg {
+  width: 11px;
+  height: 9px;
 }
 
 .dir-endpoints {
@@ -2186,17 +2156,15 @@ input[type='range']::-webkit-slider-thumb {
 .stop-routes-list {
   display: flex;
   flex-direction: column;
-  gap: 9px;
+  gap: 7px;
 }
 
 .scoreboard-row {
   width: 100%;
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  column-gap: 12px;
-  row-gap: 2px;
+  display: flex;
   align-items: center;
-  padding: 13px 14px;
+  gap: 11px;
+  padding: 10px 13px;
   border-radius: var(--radius-md);
   border: 1px solid var(--border);
   background: var(--surface-card);
@@ -2219,15 +2187,16 @@ input[type='range']::-webkit-slider-thumb {
 }
 
 .scoreboard-row > .route-pill {
-  grid-column: 1;
-  grid-row: 1;
-  align-self: center;
+  flex-shrink: 0;
 }
 
-.scoreboard-row > .route-endpoints-v {
-  grid-column: 2;
-  grid-row: 1;
-  align-self: center;
+.scoreboard-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
 }
 
 .scoreboard-info {
@@ -2243,56 +2212,53 @@ input[type='range']::-webkit-slider-thumb {
 }
 
 .scoreboard-meta {
-  grid-column: 2;
-  grid-row: 2;
-  font-size: 12px;
+  font-size: 11.5px;
+  line-height: 1.2;
   color: var(--ink-muted);
-  margin-top: 2px;
-  padding-left: 18px;
 }
 
 .scoreboard-times {
-  grid-column: 3;
-  grid-row: 1 / -1;
-  align-self: center;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: 3px;
+  justify-content: center;
+  gap: 2px;
   flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .eta-chip {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 5px 11px;
-  border-radius: var(--radius-pill);
-  font-size: 13px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  font-size: 14.5px;
   font-weight: 700;
-  letter-spacing: -0.01em;
-  transition: background-color 0.24s var(--ease-fluid), color 0.24s var(--ease-fluid);
+  line-height: 1.15;
+  letter-spacing: -0.015em;
+  transition: color 0.24s var(--ease-fluid);
 }
 
 .eta-chip.is-live {
-  background: var(--live-bg);
   color: var(--live);
-  border: none;
 }
 
 .eta-chip.is-sched {
-  background: var(--surface-muted);
   color: var(--ink-secondary);
-  border: none;
 }
 
 .eta-sub {
-  font-size: 11.5px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.15;
   color: var(--ink-muted);
 }
 
 .eta-sub.is-live-text {
   color: var(--live);
+  opacity: 0.78;
   font-weight: 600;
 }
 
@@ -2322,7 +2288,7 @@ input[type='range']::-webkit-slider-thumb {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 12px 14px;
+  padding: 10px 13px;
   border-radius: var(--radius-md);
   border: 1px solid var(--border);
   background: var(--surface-card);
@@ -2766,7 +2732,7 @@ input[type='range']::-webkit-slider-thumb {
 .telemetry-chip {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
   padding: 3px 9px;
   border-radius: var(--radius-pill);
   background: var(--surface-card);
@@ -2774,6 +2740,11 @@ input[type='range']::-webkit-slider-thumb {
   font-size: 11.5px;
   font-weight: 600;
   color: var(--ink-secondary);
+}
+
+.telemetry-chip-icon {
+  flex-shrink: 0;
+  opacity: 0.78;
 }
 
 .route-stops-timeline {
@@ -2902,22 +2873,21 @@ input[type='range']::-webkit-slider-thumb {
 .timeline-eta-chip {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 4px 10px;
-  border-radius: var(--radius-pill);
-  background: var(--live-bg);
-  color: var(--live);
+  padding: 0;
   border: none;
-  font-size: 12px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--live);
+  font-size: 13px;
   font-weight: 700;
   white-space: nowrap;
   flex-shrink: 0;
   animation: etaReveal 0.36s var(--ease-spring-snappy);
-  transition: background-color 0.24s var(--ease-fluid), color 0.24s var(--ease-fluid);
+  transition: color 0.24s var(--ease-fluid);
 }
 
 .timeline-eta-chip.is-arriving {
-  background: color-mix(in srgb, var(--live) 20%, transparent);
+  color: var(--live);
 }
 
 /* ===== Search Sheet (T-Bank iOS minimalism) ===== */
@@ -3929,12 +3899,10 @@ input[type='range']::-webkit-slider-thumb {
   transition: background-color 0.34s var(--ease-fluid);
 }
 
-/* Unified airy pillow bevel across ALL colored badges, metro pills, schedule/filter chips, and live ETA chips */
+/* Unified airy pillow bevel across colored badges, metro pills, and schedule/filter chips */
 .route-pill.is-metro-pill,
 .schedule-route-chip,
 .filter-chip.is-active,
-.eta-chip.is-live,
-.timeline-eta-chip,
 .trip-time-badge,
 .trip-stop-time.is-current,
 .sched-min.is-next,
@@ -3958,8 +3926,6 @@ input[type='range']::-webkit-slider-thumb {
 [data-theme='dark'] .route-pill.is-metro-pill,
 [data-theme='dark'] .schedule-route-chip,
 [data-theme='dark'] .filter-chip.is-active,
-[data-theme='dark'] .eta-chip.is-live,
-[data-theme='dark'] .timeline-eta-chip,
 [data-theme='dark'] .trip-time-badge,
 [data-theme='dark'] .trip-stop-time.is-current,
 [data-theme='dark'] .sched-min.is-next,

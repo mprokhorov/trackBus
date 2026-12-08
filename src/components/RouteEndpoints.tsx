@@ -1,4 +1,3 @@
-import type { CSSProperties } from 'react';
 import { normalizeTypographyQuotes } from '../types/transport';
 
 interface RouteEndpointsProps {
@@ -8,22 +7,21 @@ interface RouteEndpointsProps {
   loading?: boolean;
   /** True when only start is still loading while finish is already known */
   loadingStart?: boolean;
-  /** Optional subtle accent color for the vertical connector */
+  /** Kept for API compatibility across sheets */
   accentColor?: string;
   size?: 'sm' | 'md' | 'lg';
   className?: string;
 }
 
 /**
- * Displays route endpoints on two clean lines (start on top, finish below)
- * with identical typography separated by a subtle hairline divider and laconic vertical rail.
+ * Displays route start and finish in one compact inline flow (wrapping naturally)
+ * separated by a crisp, high-visibility inline arrow badge.
  */
 export function RouteEndpoints({
   start,
   finish,
   loading = false,
   loadingStart = false,
-  accentColor,
   size = 'md',
   className = '',
 }: RouteEndpointsProps) {
@@ -31,12 +29,12 @@ export function RouteEndpoints({
   const cleanFinish = normalizeTypographyQuotes(finish).trim();
   const showStartBlur = loading || (loadingStart && !cleanStart);
   const showFinishBlur = loading && !cleanFinish;
-  const hasTwoLines =
+  const hasTwoEndpoints =
     showStartBlur ||
     showFinishBlur ||
     (cleanStart.length > 0 && cleanFinish.length > 0 && cleanStart !== cleanFinish);
 
-  if (!hasTwoLines) {
+  if (!hasTwoEndpoints) {
     const single = cleanFinish || cleanStart;
     return (
       <div className={`route-endpoints-v is-single is-${size} ${className}`}>
@@ -45,36 +43,40 @@ export function RouteEndpoints({
     );
   }
 
-  const railStyle = accentColor
-    ? ({ '--re-accent': accentColor } as CSSProperties)
-    : undefined;
-
   return (
-    <div className={`route-endpoints-v is-${size} ${className}`} style={railStyle}>
-      <div className="re-rail" aria-hidden="true">
-        <span className="re-dot-start" />
-        <span className="re-line" />
-        <span className="re-dot-end" />
-      </div>
-      <div className="re-lines">
+    <div className={`route-endpoints-v is-${size} ${className}`}>
+      <span className="re-inline-flow">
         <span
-          className={`re-line-start ${
+          className={`re-part-start ${
             showStartBlur ? 'blur-text-placeholder' : 'blur-reveal'
           }`}
           aria-hidden={showStartBlur || undefined}
         >
           {showStartBlur ? 'ДС Зелёный Луг' : cleanStart}
         </span>
-        <span className="re-divider" aria-hidden="true" />
+        <span className="re-sep-anchor" aria-hidden="true">
+          {'\u00A0'}
+          <span className="re-sep">
+            <svg viewBox="0 0 12 10" width="10" height="8" fill="none">
+              <path
+                d="M1.25 5H10.25M6.9 1.65L10.45 5L6.9 8.35"
+                stroke="currentColor"
+                strokeWidth="1.9"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </span>
+        </span>{' '}
         <span
-          className={`re-line-finish ${
+          className={`re-part-finish ${
             showFinishBlur ? 'blur-text-placeholder' : 'blur-reveal'
           }`}
           aria-hidden={showFinishBlur || undefined}
         >
           {showFinishBlur ? 'Вокзал Центральный' : cleanFinish}
         </span>
-      </div>
+      </span>
     </div>
   );
 }

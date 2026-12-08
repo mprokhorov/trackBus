@@ -270,6 +270,47 @@ export function IconRefresh({ size = 16, className, style }: IconProps) {
   );
 }
 
+export function IconSyncArrows({ size = 13, className, style }: IconProps) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 20 20"
+      fill="none"
+      className={className}
+      style={style}
+      aria-hidden="true"
+    >
+      <path
+        d="M5.1 7.2A5.8 5.8 0 0 1 14.9 7.2"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+      />
+      <path
+        d="M15.4 4.3L15.2 7.5L12.0 7.1"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M14.9 12.8A5.8 5.8 0 0 1 5.1 12.8"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+      />
+      <path
+        d="M4.6 15.7L4.8 12.5L8.0 12.9"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
 export function IconPin({ size = 16, className, style }: IconProps) {
   return (
     <svg

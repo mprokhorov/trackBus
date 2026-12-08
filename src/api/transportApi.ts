@@ -20,12 +20,12 @@ import { normalizeTransportType, normalizeTypographyQuotes } from '../types/tran
 import { getCombinedSearchCircle, isPointInSettlements } from '../data/settlements';
 
 // Browsers cannot forge Origin/Referer/User-Agent, so production always uses the
-// Cloudflare Function. The local Vite proxy provides the same behaviour in development.
+// Vercel Function. The local Vite proxy provides the same behaviour in development.
 const env = (import.meta as unknown as {
   env?: { DEV?: boolean; VITE_API_PROXY_URL?: string };
 }).env;
 const PROXY_API_BASE = (
-  env?.VITE_API_PROXY_URL || (env?.DEV ? '/api' : 'https://trackbus.pages.dev/api')
+  env?.VITE_API_PROXY_URL || (env?.DEV ? '/api' : 'https://track-bus-seven.vercel.app/api')
 ).replace(/\/+$/, '');
 
 // In-memory caches for static/semi-static responses

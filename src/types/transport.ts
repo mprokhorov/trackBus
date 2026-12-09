@@ -146,7 +146,7 @@ export interface CatalogRouteEntry {
 
 export type VehicleIconMode = 'figures' | 'classic';
 export type MapBaseMode = 'scheme' | 'satellite';
-export type SatelliteProvider = 'esri';
+export type SatelliteProvider = 'google';
 export type ThemeMode = 'system' | 'light' | 'dark';
 
 export interface LodThresholds {

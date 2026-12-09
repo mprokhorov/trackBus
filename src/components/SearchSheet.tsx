@@ -12,6 +12,7 @@ import {
 import { RouteEndpoints } from './RouteEndpoints';
 import { RoutePill } from './RoutePill';
 import { AnimatedSheetBody, useSheetDragClose, type SheetNavMode } from './SheetMotion';
+import { InAppScrollX } from './InAppScroll';
 import type {
   ApiStop,
   AppSettings,
@@ -331,7 +332,7 @@ export function SearchSheet({
       </div>
 
       {/* Transport type filter chips — full names, defaults to Автобусы */}
-      <div className="filter-chip-row">
+      <InAppScrollX className="filter-chip-scroll-wrap" scrollerClassName="filter-chip-row">
         {ALL_TRANSPORT_TYPES.map((t) => {
           const m = TRANSPORT_META[t];
           const active = typeFilter === t;
@@ -356,7 +357,7 @@ export function SearchSheet({
             </button>
           );
         })}
-      </div>
+      </InAppScrollX>
 
       <AnimatedSheetBody
         minHeight={240}

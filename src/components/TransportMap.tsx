@@ -2179,7 +2179,7 @@ export function TransportMap({
           const center = map.getCenter();
           const curZ = Math.round(map.getZoom());
           const latRad = (center.lat * Math.PI) / 180;
-          const targetZooms = [curZ - 1, curZ - 2].filter((z) => z >= 10 && z <= 17);
+          const targetZooms = [curZ - 1, curZ - 2].filter((z) => z >= 10 && z <= 18);
           const urls: string[] = [];
 
           for (const z of targetZooms) {
@@ -2193,7 +2193,7 @@ export function TransportMap({
                 const tx = cx + dx;
                 const ty = cy + dy;
                 if (tx < 0 || ty < 0 || tx >= n || ty >= n) continue;
-                const url = `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${ty}/${tx}`;
+                const url = `https://mt0.google.com/vt/lyrs=s&x=${tx}&y=${ty}&z=${z}&scale=2`;
                 if (!prewarmedUrls.has(url)) {
                   prewarmedUrls.add(url);
                   urls.push(url);
@@ -2204,7 +2204,7 @@ export function TransportMap({
 
           // Gently warm up to 10 overview tiles through the Service Worker cache at low priority
           for (const u of urls.slice(0, 10)) {
-            fetch(u, { mode: 'no-cors' }).catch(() => {});
+            fetch(u).catch(() => {});
           }
         }, 700);
       };

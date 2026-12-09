@@ -796,7 +796,7 @@ export function buildSchemeStyle(
 }
 
 /**
- * Pure summer satellite imagery (Esri World Imagery) paired with:
+ * Current high-resolution Google Satellite imagery (2x HiDPI 512px tiles via scale=2) paired with:
  *  - Earth-toned vector backdrop underneath (prevents square-tile popping!)
  *  - Clean OpenFreeMap vector overlay on top (ONLY street names + optional house numbers + districts;
  *    ZERO third-party bus stops, ZERO POI clutter, ZERO watermarks).
@@ -808,11 +808,14 @@ export function buildSatelliteStyle(
   showHouseNumbers: boolean
 ): StyleSpecification {
   const satTiles = [
-    'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+    'https://mt0.google.com/vt/lyrs=s&x={x}&y={y}&z={z}&scale=2',
+    'https://mt1.google.com/vt/lyrs=s&x={x}&y={y}&z={z}&scale=2',
+    'https://mt2.google.com/vt/lyrs=s&x={x}&y={y}&z={z}&scale=2',
+    'https://mt3.google.com/vt/lyrs=s&x={x}&y={y}&z={z}&scale=2',
   ];
 
-  // Cap maxzoom at 18 for Esri (prevents empty gray z19 tiles in Belarus; MapLibre cleanly overzooms)
-  const satMaxZoom = 18;
+  // Google scale=2 (512x512) serves full native z20 detail at z19; capping at 19 avoids z20&scale=2 404s while MapLibre smoothly overzooms
+  const satMaxZoom = 19;
   const p = theme === 'dark' ? YANDEX_DARK : YANDEX_LIGHT;
 
   const layers: LayerSpecification[] = [
@@ -836,7 +839,7 @@ export function buildSatelliteStyle(
 
   return {
     version: 8,
-    name: 'Спутник (Esri)',
+    name: 'Спутник (Google HD)',
     glyphs: MAP_GLYPHS_URL,
     sources: {
       openmaptiles: {

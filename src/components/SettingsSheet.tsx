@@ -10,6 +10,7 @@ import {
   IconSun,
 } from './Icons';
 import { AnimatedSheetBody, useSheetDragClose, type SheetNavMode } from './SheetMotion';
+import { InAppScrollY } from './InAppScroll';
 import type {
   AppSettings,
   ThemeMode,
@@ -187,7 +188,7 @@ export function SettingsSheet({
           </div>
         </div>
 
-        {/* 2. Map Style & Combined Labels Toggle (Esri satellite only) */}
+        {/* 2. Map Style & Combined Labels Toggle (Google HD satellite) */}
         <div className="settings-card">
           <div className="settings-card-title">Карта и подписи</div>
 
@@ -211,7 +212,7 @@ export function SettingsSheet({
                 onChangeSettings({
                   ...settings,
                   mapBaseMode: 'satellite',
-                  satelliteProvider: 'esri',
+                  satelliteProvider: 'google',
                 })
               }
             >
@@ -433,7 +434,7 @@ export function SettingsSheet({
             onChange={(e) => setRegionQuery(e.target.value)}
           />
 
-          <div className="settlement-list">
+          <InAppScrollY scrollerClassName="settlement-list">
             {filteredSettlements.map((s) => {
               const checked = settings.selectedSettlementIds.includes(s.id);
               return (
@@ -465,7 +466,7 @@ export function SettingsSheet({
                 </div>
               );
             })}
-          </div>
+          </InAppScrollY>
         </div>
       </AnimatedSheetBody>
     </section>

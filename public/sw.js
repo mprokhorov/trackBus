@@ -5,8 +5,8 @@
 // - Dedicated font/glyph cache so map labels never compete with tile quota
 // - Network-only for live /api/* vehicle positions
 
-const SHELL_CACHE = 'tby-shell-v55';
-const TILE_CACHE = 'tby-tiles-v3';
+const SHELL_CACHE = 'tby-shell-v56';
+const TILE_CACHE = 'tby-tiles-v4';
 const FONT_CACHE = 'tby-fonts-v1';
 const MAX_TILES = 3500;
 const TRIM_EVERY_N_WRITES = 40;

@@ -15,7 +15,7 @@ interface RouteEndpointsProps {
 
 /**
  * Displays route start and finish in one compact inline flow (wrapping naturally)
- * separated by a crisp, high-visibility inline arrow badge.
+ * with subtle, thinner lowercase prepositions "от" before start and "к" before finish.
  */
 export function RouteEndpoints({
   start,
@@ -46,6 +46,7 @@ export function RouteEndpoints({
   return (
     <div className={`route-endpoints-v is-${size} ${className}`}>
       <span className="re-inline-flow">
+        <span className="re-prep">от{'\u00A0'}</span>
         <span
           className={`re-part-start ${
             showStartBlur ? 'blur-text-placeholder' : 'blur-reveal'
@@ -53,21 +54,8 @@ export function RouteEndpoints({
           aria-hidden={showStartBlur || undefined}
         >
           {showStartBlur ? 'ДС Зелёный Луг' : cleanStart}
-        </span>
-        <span className="re-sep-anchor" aria-hidden="true">
-          {'\u00A0'}
-          <span className="re-sep">
-            <svg viewBox="0 0 12 10" width="10" height="8" fill="none">
-              <path
-                d="M1.25 5H10.25M6.9 1.65L10.45 5L6.9 8.35"
-                stroke="currentColor"
-                strokeWidth="1.9"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-          </span>
         </span>{' '}
+        <span className="re-prep">к{'\u00A0'}</span>
         <span
           className={`re-part-finish ${
             showFinishBlur ? 'blur-text-placeholder' : 'blur-reveal'

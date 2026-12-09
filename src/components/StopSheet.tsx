@@ -18,6 +18,7 @@ import {
   IconStar,
   IconStopShelter,
 } from './Icons';
+import { InAppScrollX, useInAppScrollbar } from './InAppScroll';
 import { RouteEndpoints } from './RouteEndpoints';
 import { FitChipText, RoutePill } from './RoutePill';
 import { AnimatedSheetBody, useSheetDragClose, type SheetNavMode } from './SheetMotion';
@@ -157,8 +158,9 @@ function MetroDiagonalStrip({
   }
 
   return (
-    <div
-      className="metro-diagonal-scroll"
+    <InAppScrollX
+      className="metro-diagonal-scroll-wrap"
+      scrollerClassName="metro-diagonal-scroll"
       onPointerDown={handleScrollPointerDown}
     >
       <div
@@ -192,7 +194,7 @@ function MetroDiagonalStrip({
           );
         })}
       </div>
-    </div>
+    </InAppScrollX>
   );
 }
 
@@ -226,10 +228,34 @@ const DAY_ORDER: DayGroup[] = ['weekday', 'sat', 'sun'];
 interface ExitingScoreboardRow {
   key: string;
   item: ApiScoreboardItem;
+  left: number;
   top: number;
   width: number;
   height: number;
+  wasMini: boolean;
   expiresAt: number;
+}
+
+interface MorphBox {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+interface MorphRowSnap {
+  row: MorphBox;
+  pill: MorphBox | null;
+  times: MorphBox | null;
+  wasVisible: boolean;
+  surfaceBg: string;
+  surfaceBorder: string;
+  surfaceShadow: string;
+}
+
+interface MorphSnapshot {
+  toExpanded: boolean;
+  rows: Map<string, MorphRowSnap>;
 }
 
 function getScoreboardRowKey(item: ApiScoreboardItem): string {
@@ -313,19 +339,35 @@ export function StopSheet({
   const [loadingBoard, setLoadingBoard] = useState(() => !initialBoardSnap);
   const [loadingRoutes, setLoadingRoutes] = useState(() => !initialRoutesCached);
   const [error, setError] = useState<string | null>(null);
+  const isMetroStop = stop.StopType === 2;
   const boardReqSeqRef = useRef(0);
+  const sbWrapRef = useRef<HTMLDivElement | null>(null);
   const scoreboardListRef = useRef<HTMLDivElement | null>(null);
+  const sbTrackRef = useRef<HTMLDivElement | null>(null);
+  const sbThumbRef = useRef<HTMLDivElement | null>(null);
   const scoreboardRef = useRef<ApiScoreboardItem[]>(scoreboard);
   const tabRef = useRef<StopTab>(tab);
+  const isMetroStopRef = useRef<boolean>(isMetroStop);
   const hasBoardRenderedRef = useRef<boolean>((initialBoardSnap?.items.length ?? 0) > 0);
   const pendingFlipRef = useRef<{
-    rects: Map<string, number>;
+    rects: Map<string, { left: number; top: number }>;
     prevKeys: Set<string>;
+    wasMini: boolean;
   } | null>(null);
+  const pendingMorphRef = useRef<MorphSnapshot | null>(null);
+  const morphTimerRef = useRef<number | null>(null);
+  const miniSwipeRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    triggered: boolean;
+  } | null>(null);
+  const suppressMiniClickRef = useRef(false);
   const [exitingRows, setExitingRows] = useState<ExitingScoreboardRow[]>([]);
   const exitingTimersRef = useRef<number[]>([]);
   scoreboardRef.current = scoreboard;
   tabRef.current = tab;
+  isMetroStopRef.current = isMetroStop;
 
   // Schedule state (seeded synchronously from session cache when available)
   const initialSchedRouteId = initialRoutesCached?.[0]?.RouteId ?? null;
@@ -355,11 +397,130 @@ export function StopSheet({
   const [loadingTrip, setLoadingTrip] = useState(false);
   const tripAbortRef = useRef<AbortController | null>(null);
 
-  const { sheetRef, isCollapsed, isExpanded, sheetStyle, dragBind } = useSheetDragClose(
-    onClose,
-    expandSignal,
-    closing
+  const captureMorphBeforeExpand = useCallback((nextExpanded: boolean) => {
+    const reducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (reducedMotion || tabRef.current !== 'scoreboard' || isMetroStopRef.current) {
+      pendingMorphRef.current = null;
+      return;
+    }
+    const listEl = scoreboardListRef.current;
+    if (!listEl) {
+      pendingMorphRef.current = null;
+      return;
+    }
+    const scrollBodyEl = (listEl.closest('.sheet-body') as HTMLElement | null) ?? listEl;
+    const bodyRect = scrollBodyEl.getBoundingClientRect();
+
+    const rows = new Map<string, MorphRowSnap>();
+    const rowNodes = listEl.querySelectorAll<HTMLElement>('.scoreboard-row[data-sb-key]:not(.is-exiting)');
+    if (rowNodes.length === 0) {
+      pendingMorphRef.current = null;
+      return;
+    }
+
+    rowNodes.forEach((node) => {
+      const k = node.dataset.sbKey;
+      if (!k) return;
+      const r = node.getBoundingClientRect();
+      const pillEl = node.querySelector<HTMLElement>('.route-pill');
+      const timesEl = node.querySelector<HTMLElement>('.scoreboard-times');
+      const pr = pillEl ? pillEl.getBoundingClientRect() : null;
+      const tr = timesEl ? timesEl.getBoundingClientRect() : null;
+      const cs = getComputedStyle(node);
+
+      const wasVisible =
+        r.right > bodyRect.left - 16 &&
+        r.left < bodyRect.right + 16 &&
+        r.bottom > bodyRect.top - 16 &&
+        r.top < bodyRect.bottom + 24;
+
+      rows.set(k, {
+        row: {
+          left: r.left - bodyRect.left,
+          top: r.top - bodyRect.top,
+          width: r.width,
+          height: r.height,
+        },
+        pill: pr
+          ? {
+              left: pr.left - bodyRect.left,
+              top: pr.top - bodyRect.top,
+              width: pr.width,
+              height: pr.height,
+            }
+          : null,
+        times: tr
+          ? {
+              left: tr.left - bodyRect.left,
+              top: tr.top - bodyRect.top,
+              width: tr.width,
+              height: tr.height,
+            }
+          : null,
+        wasVisible,
+        surfaceBg: cs.backgroundColor,
+        surfaceBorder: cs.borderColor,
+        surfaceShadow: cs.boxShadow,
+      });
+    });
+
+    pendingMorphRef.current = { toExpanded: nextExpanded, rows };
+  }, []);
+
+  const { sheetRef, isCollapsed, isExpanded, setExpanded, sheetStyle, dragBind } =
+    useSheetDragClose(onClose, expandSignal, closing, captureMorphBeforeExpand);
+
+  const isMiniScoreboard =
+    tab === 'scoreboard' &&
+    !isExpanded &&
+    !isMetroStop &&
+    (scoreboard.length === 0 || scoreboard.some((it) => it.Type !== 4));
+
+  const isMiniScoreboardRef = useRef(isMiniScoreboard);
+  isMiniScoreboardRef.current = isMiniScoreboard;
+
+  useInAppScrollbar(scoreboardListRef, sbThumbRef, sbTrackRef, 'x', {
+    wrapRef: sbWrapRef,
+    active: isMiniScoreboard,
+  });
+
+  const handleMiniPointerDown = useCallback((e: PointerEvent<HTMLDivElement>) => {
+    if (!isMiniScoreboardRef.current) return;
+    if (e.button !== 0 && e.pointerType === 'mouse') return;
+    suppressMiniClickRef.current = false;
+    miniSwipeRef.current = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      triggered: false,
+    };
+  }, []);
+
+  const handleMiniPointerMove = useCallback(
+    (e: PointerEvent<HTMLDivElement>) => {
+      const st = miniSwipeRef.current;
+      if (!st || st.pointerId !== e.pointerId || st.triggered) return;
+      const dx = e.clientX - st.startX;
+      const dy = e.clientY - st.startY;
+      // Clear upward swipe on mini-scoreboard expands smoothly into full scoreboard cards
+      if (dy < -24 && Math.abs(dy) > Math.abs(dx) * 1.35) {
+        st.triggered = true;
+        suppressMiniClickRef.current = true;
+        triggerHaptic('light');
+        setExpanded(true);
+      }
+    },
+    [setExpanded]
   );
+
+  const handleMiniPointerEnd = useCallback((e: PointerEvent<HTMLDivElement>) => {
+    const st = miniSwipeRef.current;
+    if (st && st.pointerId === e.pointerId) {
+      miniSwipeRef.current = null;
+    }
+  }, []);
 
   const clearSelectedTrip = useCallback(() => {
     tripAbortRef.current?.abort();
@@ -515,6 +676,10 @@ export function StopSheet({
         window.clearTimeout(id);
       }
       exitingTimersRef.current = [];
+      if (morphTimerRef.current !== null) {
+        window.clearTimeout(morphTimerRef.current);
+        morphTimerRef.current = null;
+      }
     };
   }, []);
 
@@ -550,17 +715,23 @@ export function StopSheet({
           hasBoardRenderedRef.current
         ) {
           const listRect = listEl.getBoundingClientRect();
-          const prevRects = new Map<string, number>();
-          const prevBoxes = new Map<string, { top: number; width: number; height: number }>();
+          const scrollLeft = listEl.scrollLeft;
+          const wasMini = isMiniScoreboardRef.current;
+          const prevRects = new Map<string, { left: number; top: number }>();
+          const prevBoxes = new Map<
+            string,
+            { left: number; top: number; width: number; height: number }
+          >();
 
           const rowNodes = listEl.querySelectorAll<HTMLElement>('[data-sb-key]:not(.is-exiting)');
           rowNodes.forEach((node) => {
             const k = node.dataset.sbKey;
             if (!k) return;
             const r = node.getBoundingClientRect();
+            const relLeft = r.left - listRect.left + scrollLeft;
             const relTop = r.top - listRect.top;
-            prevRects.set(k, relTop);
-            prevBoxes.set(k, { top: relTop, width: r.width, height: r.height });
+            prevRects.set(k, { left: relLeft, top: relTop });
+            prevBoxes.set(k, { left: relLeft, top: relTop, width: r.width, height: r.height });
           });
 
           const nextKeySet = new Set(items.map(getScoreboardRowKey));
@@ -575,9 +746,11 @@ export function StopSheet({
                 newlyExiting.push({
                   key: k,
                   item: prevItem,
+                  left: box.left,
                   top: box.top,
                   width: box.width,
                   height: box.height,
+                  wasMini,
                   expiresAt: fetchedWallAt + exitDurationMs,
                 });
               }
@@ -609,6 +782,7 @@ export function StopSheet({
             pendingFlipRef.current = {
               rects: prevRects,
               prevKeys: new Set(prevItems.map(getScoreboardRowKey)),
+              wasMini,
             };
           }
         }
@@ -633,8 +807,8 @@ export function StopSheet({
     [stop, enabledTypes, enrichApproachingVehicles]
   );
 
-  // FLIP animation after scoreboard updates:
-  // - Departed routes with a next trip glide down smoothly into their new lower slot
+  // FLIP animation after scoreboard updates (supports both horizontal mini mode & vertical full mode):
+  // - Departed routes with a next trip glide down/right smoothly into their new later slot
   // - Remaining routes fill the vacated space with a subtle cascading spring bounce
   // - Newly appearing routes fade/scale in gently
   useLayoutEffect(() => {
@@ -667,19 +841,29 @@ export function StopSheet({
     }
 
     const listRect = listEl.getBoundingClientRect();
+    const scrollLeft = listEl.scrollLeft;
+    const isMini = isMiniScoreboardRef.current;
+    // Skip FLIP if layout mode changed simultaneously (morph effect handles mode transition)
+    if (isMini !== pending.wasMini) return;
+
     let upCascadeIdx = 0;
 
     for (const node of rowNodes) {
       const k = node.dataset.sbKey;
       if (!k) continue;
 
-      const prevTop = pending.rects.get(k);
-      if (prevTop === undefined) {
+      const prevPos = pending.rects.get(k);
+      if (prevPos === undefined) {
         // Newly entered route while viewing live scoreboard
         if (!pending.prevKeys.has(k)) {
           const anim = node.animate(
             [
-              { opacity: 0, transform: 'translate3d(0, 14px, 0) scale(0.95)' },
+              {
+                opacity: 0,
+                transform: isMini
+                  ? 'translate3d(14px, 0, 0) scale(0.92)'
+                  : 'translate3d(0, 14px, 0) scale(0.95)',
+              },
               { opacity: 1, transform: 'translate3d(0, 0, 0) scale(1)' },
             ],
             {
@@ -692,26 +876,33 @@ export function StopSheet({
         continue;
       }
 
-      const nextTop = node.getBoundingClientRect().top - listRect.top;
-      const dy = prevTop - nextTop;
-      if (Math.abs(dy) < 2) continue;
+      const nr = node.getBoundingClientRect();
+      const nextLeft = nr.left - listRect.left + scrollLeft;
+      const nextTop = nr.top - listRect.top;
+      const dx = prevPos.left - nextLeft;
+      const dy = prevPos.top - nextTop;
+      const deltaPrimary = isMini ? dx : dy;
+      if (Math.abs(deltaPrimary) < 2) continue;
 
-      const dist = Math.abs(dy);
-      if (dy < 0) {
-        // Moved DOWN (departed bus/tram/metro with a later trip taking a lower slot)
+      const dist = Math.abs(deltaPrimary);
+      const t3d = (val: number) =>
+        isMini ? `translate3d(${val}px, 0, 0)` : `translate3d(0, ${val}px, 0)`;
+
+      if (deltaPrimary < 0) {
+        // Moved LATER (down in full mode, right in mini mode)
         const duration = Math.min(740, Math.max(480, 410 + dist * 0.42));
         const settleOvershoot = Math.min(6, Math.max(2.5, dist * 0.04));
         node.classList.add('is-flip-down');
         const anim = node.animate(
           [
-            { transform: `translate3d(0, ${dy}px, 0) scale(1)`, opacity: 1, offset: 0 },
+            { transform: `${t3d(deltaPrimary)} scale(1)`, opacity: 1, offset: 0 },
             {
-              transform: `translate3d(0, ${dy * 0.72}px, 0) scale(0.955)`,
+              transform: `${t3d(deltaPrimary * 0.72)} scale(0.955)`,
               opacity: 0.78,
               offset: 0.24,
             },
             {
-              transform: `translate3d(0, ${settleOvershoot}px, 0) scale(0.992)`,
+              transform: `${t3d(settleOvershoot)} scale(0.992)`,
               opacity: 0.98,
               offset: 0.82,
             },
@@ -727,7 +918,7 @@ export function StopSheet({
         anim.onfinish = cleanup;
         anim.oncancel = cleanup;
       } else {
-        // Moved UP (filling the vacated space with a subtle cascading bounce)
+        // Moved EARLIER (up in full mode, left in mini mode) with cascading spring bounce
         const delay = Math.min(upCascadeIdx * 20, 120);
         upCascadeIdx += 1;
         const duration = Math.min(560, Math.max(420, 370 + dist * 0.34));
@@ -735,9 +926,9 @@ export function StopSheet({
         node.classList.add('is-flip-up');
         const anim = node.animate(
           [
-            { transform: `translate3d(0, ${dy}px, 0)`, offset: 0 },
-            { transform: `translate3d(0, ${-overshoot}px, 0)`, offset: 0.66 },
-            { transform: `translate3d(0, ${overshoot * 0.3}px, 0)`, offset: 0.86 },
+            { transform: t3d(deltaPrimary), offset: 0 },
+            { transform: t3d(-overshoot), offset: 0.66 },
+            { transform: t3d(overshoot * 0.3), offset: 0.86 },
             { transform: 'translate3d(0, 0, 0)', offset: 1 },
           ],
           {
@@ -754,6 +945,285 @@ export function StopSheet({
       }
     }
   }, [scoreboard, tab]);
+
+  // Shared-element FLIP morph between compact horizontal mini-scoreboard tiles
+  // and expanded full scoreboard rows (pill, ETA, card surface & endpoints glide seamlessly)
+  useLayoutEffect(() => {
+    const snap = pendingMorphRef.current;
+    if (!snap) return;
+    pendingMorphRef.current = null;
+
+    if (tab !== 'scoreboard' || isMetroStop) return;
+    const listEl = scoreboardListRef.current;
+    if (!listEl) return;
+
+    // Clear any departing ghosts from the previous layout mode
+    setExitingRows((prev) => (prev.length > 0 ? [] : prev));
+
+    const scrollBodyEl = (listEl.closest('.sheet-body') as HTMLElement | null) ?? listEl;
+
+    // Reset scroll offsets synchronously before measuring target layout when returning to mini mode
+    if (!snap.toExpanded) {
+      listEl.scrollLeft = 0;
+      scrollBodyEl.scrollTop = 0;
+    }
+
+    const rowNodes = Array.from(
+      listEl.querySelectorAll<HTMLElement>('.scoreboard-row[data-sb-key]:not(.is-exiting)')
+    );
+    if (rowNodes.length === 0) return;
+
+    // Cancel any in-flight morph or flip animations before reading clean Last positions
+    for (const node of rowNodes) {
+      for (const el of [
+        node,
+        node.querySelector<HTMLElement>('.route-pill'),
+        node.querySelector<HTMLElement>('.scoreboard-times'),
+        node.querySelector<HTMLElement>('.sb-endpoints-wrap'),
+        node.querySelector<HTMLElement>('.eta-sub'),
+      ]) {
+        if (!el) continue;
+        for (const anim of el.getAnimations()) {
+          if (anim.id === 'sb-morph' || anim.id === 'sb-flip') anim.cancel();
+        }
+      }
+    }
+
+    // Temporarily allow overflow: visible during collapse so rows gliding up into mini tiles never clip
+    listEl.classList.add('is-morphing');
+    if (morphTimerRef.current !== null) {
+      window.clearTimeout(morphTimerRef.current);
+    }
+
+    const bodyRect = scrollBodyEl.getBoundingClientRect();
+    const duration = snap.toExpanded ? 460 : 390;
+    const easing = snap.toExpanded
+      ? 'cubic-bezier(0.22, 0.94, 0.32, 1)'
+      : 'cubic-bezier(0.24, 0.92, 0.34, 1)';
+
+    let visibleIdx = 0;
+    let hiddenIdx = 0;
+
+    for (const node of rowNodes) {
+      const k = node.dataset.sbKey;
+      if (!k) continue;
+      const prev = snap.rows.get(k);
+      if (!prev) continue;
+
+      const nr = node.getBoundingClientRect();
+      const nextRow: MorphBox = {
+        left: nr.left - bodyRect.left,
+        top: nr.top - bodyRect.top,
+        width: nr.width,
+        height: nr.height,
+      };
+      const isNowVisible =
+        nr.right > bodyRect.left - 24 &&
+        nr.left < bodyRect.right + 24 &&
+        nr.top < bodyRect.top + window.innerHeight * 0.88;
+
+      if (!prev.wasVisible && !isNowVisible) continue;
+
+      if (!prev.wasVisible) {
+        // Off-screen item entering gently after visible shared-element tiles
+        const delay = Math.min(80 + hiddenIdx * 24, 240);
+        hiddenIdx += 1;
+        const enterAnim = node.animate(
+          [
+            {
+              opacity: 0,
+              transform: snap.toExpanded
+                ? 'translate3d(0, 18px, 0) scale(0.96)'
+                : 'translate3d(14px, 0, 0) scale(0.92)',
+            },
+            { opacity: 1, transform: 'translate3d(0, 0, 0) scale(1)' },
+          ],
+          {
+            duration: 340,
+            delay,
+            easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+            fill: 'backwards',
+          }
+        );
+        enterAnim.id = 'sb-morph';
+        continue;
+      }
+
+      const stagger = Math.min(visibleIdx * 14, 70);
+      visibleIdx += 1;
+
+      const rowDx = prev.row.left - nextRow.left;
+      const rowDy = prev.row.top - nextRow.top;
+      const cs = getComputedStyle(node);
+
+      if (snap.toExpanded) {
+        // Expanding: compact horizontal mini tile -> full route card
+        const rightClip = Math.max(0, Math.round(nextRow.width - prev.row.width));
+        const rowAnim = node.animate(
+          [
+            {
+              transform: `translate3d(${rowDx.toFixed(1)}px, ${rowDy.toFixed(1)}px, 0)`,
+              backgroundColor: 'transparent',
+              borderColor: 'transparent',
+              boxShadow: 'none',
+              clipPath: `inset(-6px ${rightClip}px -6px -4px round 14px)`,
+              offset: 0,
+            },
+            {
+              backgroundColor: cs.backgroundColor,
+              borderColor: cs.borderColor,
+              boxShadow: cs.boxShadow,
+              offset: 0.58,
+            },
+            {
+              transform: 'translate3d(0, 0, 0)',
+              backgroundColor: cs.backgroundColor,
+              borderColor: cs.borderColor,
+              boxShadow: cs.boxShadow,
+              clipPath: 'inset(-6px -4px -6px -4px round 14px)',
+              offset: 1,
+            },
+          ],
+          {
+            duration,
+            delay: stagger,
+            easing,
+            fill: 'backwards',
+          }
+        );
+        rowAnim.id = 'sb-morph';
+      } else {
+        // Collapsing: full route card -> compact horizontal mini tile
+        const rowAnim = node.animate(
+          [
+            {
+              transform: `translate3d(${rowDx.toFixed(1)}px, ${rowDy.toFixed(1)}px, 0)`,
+              backgroundColor: prev.surfaceBg,
+              borderColor: prev.surfaceBorder,
+              boxShadow: prev.surfaceShadow,
+              offset: 0,
+            },
+            {
+              backgroundColor: 'transparent',
+              borderColor: 'transparent',
+              boxShadow: 'none',
+              offset: 0.45,
+            },
+            {
+              transform: 'translate3d(0, 0, 0)',
+              backgroundColor: 'transparent',
+              borderColor: 'transparent',
+              boxShadow: 'none',
+              offset: 1,
+            },
+          ],
+          {
+            duration,
+            delay: Math.min(stagger * 0.7, 45),
+            easing,
+            fill: 'backwards',
+          }
+        );
+        rowAnim.id = 'sb-morph';
+      }
+
+      // Shared-element pill trajectory (compensate row translation so screen path is 1:1 exact)
+      const pillEl = node.querySelector<HTMLElement>('.route-pill');
+      if (pillEl && prev.pill) {
+        const pr = pillEl.getBoundingClientRect();
+        const nextPillLeft = pr.left - bodyRect.left;
+        const nextPillTop = pr.top - bodyRect.top;
+        const pillRelDx = prev.pill.left - nextPillLeft - rowDx;
+        const pillRelDy = prev.pill.top - nextPillTop - rowDy;
+        if (Math.abs(pillRelDx) > 0.5 || Math.abs(pillRelDy) > 0.5) {
+          const pillAnim = pillEl.animate(
+            [
+              {
+                transform: `translate3d(${pillRelDx.toFixed(1)}px, ${pillRelDy.toFixed(1)}px, 0)`,
+              },
+              { transform: 'translate3d(0, 0, 0)' },
+            ],
+            {
+              duration,
+              delay: snap.toExpanded ? stagger : Math.min(stagger * 0.7, 45),
+              easing,
+              fill: 'backwards',
+            }
+          );
+          pillAnim.id = 'sb-morph';
+        }
+      }
+
+      // Shared-element ETA trajectory (glides smoothly from below pill <-> right column)
+      const timesEl = node.querySelector<HTMLElement>('.scoreboard-times');
+      if (timesEl && prev.times) {
+        const tr = timesEl.getBoundingClientRect();
+        const nextTimesLeft = tr.left - bodyRect.left;
+        const nextTimesTop = tr.top - bodyRect.top;
+        const timesRelDx = prev.times.left - nextTimesLeft - rowDx;
+        const timesRelDy = prev.times.top - nextTimesTop - rowDy;
+        if (Math.abs(timesRelDx) > 0.5 || Math.abs(timesRelDy) > 0.5) {
+          const timesAnim = timesEl.animate(
+            [
+              {
+                transform: `translate3d(${timesRelDx.toFixed(1)}px, ${timesRelDy.toFixed(1)}px, 0)`,
+              },
+              { transform: 'translate3d(0, 0, 0)' },
+            ],
+            {
+              duration,
+              delay: snap.toExpanded ? stagger : Math.min(stagger * 0.7, 45),
+              easing,
+              fill: 'backwards',
+            }
+          );
+          timesAnim.id = 'sb-morph';
+        }
+      }
+
+      // Gradually reveal endpoints & secondary ETA as full cards unfurl
+      if (snap.toExpanded) {
+        const epEl = node.querySelector<HTMLElement>('.sb-endpoints-wrap');
+        if (epEl) {
+          const epAnim = epEl.animate(
+            [
+              { opacity: 0, transform: 'translate3d(-10px, 5px, 0) scale(0.97)' },
+              { opacity: 1, transform: 'translate3d(0, 0, 0) scale(1)' },
+            ],
+            {
+              duration: 330,
+              delay: 105 + stagger,
+              easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+              fill: 'backwards',
+            }
+          );
+          epAnim.id = 'sb-morph';
+        }
+
+        const subEl = node.querySelector<HTMLElement>('.eta-sub');
+        if (subEl) {
+          const subAnim = subEl.animate(
+            [
+              { opacity: 0, transform: 'translate3d(0, 5px, 0)' },
+              { opacity: 1, transform: 'translate3d(0, 0, 0)' },
+            ],
+            {
+              duration: 280,
+              delay: 135 + stagger,
+              easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+              fill: 'backwards',
+            }
+          );
+          subAnim.id = 'sb-morph';
+        }
+      }
+    }
+
+    morphTimerRef.current = window.setTimeout(() => {
+      morphTimerRef.current = null;
+      listEl.classList.remove('is-morphing');
+    }, duration + 100);
+  }, [isExpanded, tab, isMetroStop]);
 
   const loadRoutes = useCallback(async () => {
     const cached = getCachedStopRoutes(stop.StopId, [0, 1, 2, 3, 4]);
@@ -979,7 +1449,6 @@ export function StopSheet({
   const dayIndex = DAY_ORDER.indexOf(dayGroup);
 
   const cleanStopAddress = formatStopAddress(stop.Address);
-  const isMetroStop = stop.StopType === 2;
 
   const currentScheduleKey = selectedScheduleRouteId
     ? `${stop.StopId}|${selectedScheduleRouteId}`
@@ -1105,7 +1574,7 @@ export function StopSheet({
       </nav>
 
       <AnimatedSheetBody
-        minHeight={150}
+        minHeight={isMiniScoreboard ? 76 : 150}
         resetScrollKey={`${tab}-${selectedTrip ? selectedTrip.timeLabel : 'grid'}`}
         loading={isBodyLoading}
         preserveHeight={navMode !== 'open'}
@@ -1114,111 +1583,204 @@ export function StopSheet({
         {tab === 'scoreboard' && (
           <div
             key="tab-scoreboard"
-            ref={scoreboardListRef}
-            className={`scoreboard-list tab-pane tab-pane-${tabDir}`}
+            ref={sbWrapRef}
+            className={`scoreboard-scroll-wrap ${
+              isMiniScoreboard ? 'is-mini is-persistent-bar' : ''
+            } tab-pane tab-pane-${tabDir}`}
           >
-            {error && <div className="empty-box">{error}</div>}
+            <div
+              ref={scoreboardListRef}
+              className={`scoreboard-list ${isMiniScoreboard ? 'is-mini' : ''}`}
+              onPointerDown={handleMiniPointerDown}
+              onPointerMove={handleMiniPointerMove}
+              onPointerUp={handleMiniPointerEnd}
+              onPointerCancel={handleMiniPointerEnd}
+            >
+              {error && <div className="empty-box">{error}</div>}
 
-            {loadingBoard && scoreboard.length === 0 && (
-              <div className="skeleton-stack" aria-label="Загрузка табло">
-                {Array.from({ length: 4 }).map((_, idx) => (
-                  <div key={idx} className="skeleton-row-card">
-                    <span className="skeleton-pill" />
-                    <div className="skeleton-col">
-                      <span className="skeleton-bar" style={{ width: `${62 + (idx % 2) * 18}%` }} />
-                      <span className="skeleton-bar short" style={{ width: '36%' }} />
-                    </div>
-                    <span className="skeleton-eta" />
+              {loadingBoard &&
+                scoreboard.length === 0 &&
+                (isMiniScoreboard ? (
+                  <div className="skeleton-mini-row" aria-label="Загрузка табло">
+                    {Array.from({ length: 5 }).map((_, idx) => (
+                      <div key={idx} className="skeleton-mini-tile">
+                        <span className="skeleton-pill" />
+                        <span className="skeleton-bar skeleton-mini-eta" />
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="skeleton-stack" aria-label="Загрузка табло">
+                    {Array.from({ length: 4 }).map((_, idx) => (
+                      <div key={idx} className="skeleton-row-card">
+                        <span className="skeleton-pill" />
+                        <div className="skeleton-col">
+                          <span className="skeleton-bar" style={{ width: `${62 + (idx % 2) * 18}%` }} />
+                          <span className="skeleton-bar short" style={{ width: '36%' }} />
+                        </div>
+                        <span className="skeleton-eta" />
+                      </div>
+                    ))}
                   </div>
                 ))}
-              </div>
-            )}
 
-            {!loadingBoard && !error && scoreboard.length === 0 && exitingRows.length === 0 && (
-              <div className="empty-box">
-                Нет ближайших рейсов по выбранным видам транспорта
-              </div>
-            )}
+              {!loadingBoard && !error && scoreboard.length === 0 && exitingRows.length === 0 && (
+                <div className="empty-box">
+                  Нет ближайших рейсов по выбранным видам транспорта
+                </div>
+              )}
 
-            {(() => {
-              const renderScoreboardCard = (
-                item: ApiScoreboardItem,
-                idx: number,
-                exitingMeta?: ExitingScoreboardRow
-              ) => {
-                const rowKey = getScoreboardRowKey(item);
-                const isExiting = Boolean(exitingMeta);
-                const useInitialEnter = !isExiting && !hasBoardRenderedRef.current;
+              {(() => {
+                const renderScoreboardCard = (
+                  item: ApiScoreboardItem,
+                  idx: number,
+                  exitingMeta?: ExitingScoreboardRow
+                ) => {
+                  const rowKey = getScoreboardRowKey(item);
+                  const isExiting = Boolean(exitingMeta);
+                  const useInitialEnter = !isExiting && !hasBoardRenderedRef.current;
 
-                const metroLine =
-                  item.Type === 4
-                    ? resolveMinskMetroLine({
-                        routeId: item.RouteId,
-                        number: item.Number,
-                        finishStopName: item.EndStop,
-                      })
-                    : null;
-                const pill = getRoutePillStyle(item.Type, vehicleIconMode, {
-                  routeId: item.RouteId,
-                  number: item.Number,
-                  finishStopName: item.EndStop,
-                });
-                const veh1 =
-                  item.IdVehicle1 && Number(item.IdVehicle1) > 0
-                    ? item.IdVehicle1
+                  const metroLine =
+                    item.Type === 4
+                      ? resolveMinskMetroLine({
+                          routeId: item.RouteId,
+                          number: item.Number,
+                          finishStopName: item.EndStop,
+                        })
+                      : null;
+                  const pill = getRoutePillStyle(item.Type, vehicleIconMode, {
+                    routeId: item.RouteId,
+                    number: item.Number,
+                    finishStopName: item.EndStop,
+                  });
+                  const veh1 =
+                    item.IdVehicle1 && Number(item.IdVehicle1) > 0
+                      ? item.IdVehicle1
+                      : undefined;
+
+                  // Match scoreboard route with stop's routes list to display full Start -> Finish
+                  const candidates = routeEndpointsByRoute.get(String(item.RouteId)) ?? [];
+                  const normEnd = (item.EndStop || '').trim().toLowerCase();
+                  const matchedRoute =
+                    candidates.find(
+                      (c) => (c.FinishStopName || '').trim().toLowerCase() === normEnd
+                    ) ??
+                    candidates.find((c) => {
+                      const f = (c.FinishStopName || '').trim().toLowerCase();
+                      return f && normEnd && (f.includes(normEnd) || normEnd.includes(f));
+                    }) ??
+                    (candidates.length === 1 ? candidates[0] : undefined);
+
+                  const startStopName =
+                    metroLine?.startStopName || matchedRoute?.StartStopName || '';
+                  const finishStopName =
+                    item.EndStop ||
+                    matchedRoute?.FinishStopName ||
+                    metroLine?.finishStopName ||
+                    '';
+
+                  const rec = reconcileScoreboardItem({
+                    item,
+                    stop,
+                    fetchedAt: boardFetchedAt,
+                    now: nowTs,
+                    track: getCachedRouteTrack(String(item.RouteId)),
+                  });
+
+                  const exitingPosStyle: CSSProperties | undefined = exitingMeta
+                    ? {
+                        left: `${exitingMeta.left}px`,
+                        top: `${exitingMeta.top}px`,
+                        width: `${exitingMeta.width}px`,
+                        height: `${exitingMeta.height}px`,
+                      }
                     : undefined;
 
-                // Match scoreboard route with stop's routes list to display full Start -> Finish
-                const candidates = routeEndpointsByRoute.get(String(item.RouteId)) ?? [];
-                const normEnd = (item.EndStop || '').trim().toLowerCase();
-                const matchedRoute =
-                  candidates.find(
-                    (c) => (c.FinishStopName || '').trim().toLowerCase() === normEnd
-                  ) ??
-                  candidates.find((c) => {
-                    const f = (c.FinishStopName || '').trim().toLowerCase();
-                    return f && normEnd && (f.includes(normEnd) || normEnd.includes(f));
-                  }) ??
-                  (candidates.length === 1 ? candidates[0] : undefined);
+                  // Compact diagonal platform diagram on top for Minsk Metro directions
+                  if (metroLine) {
+                    const remainingStations = getRemainingMetroStations(metroLine, stop.StopName);
+                    return (
+                      <div
+                        key={isExiting ? `exit-${rowKey}-${exitingMeta?.expiresAt}` : rowKey}
+                        data-sb-key={isExiting ? undefined : rowKey}
+                        aria-hidden={isExiting || undefined}
+                        className={`metro-direction-card ${useInitialEnter ? 'list-item-enter' : ''} ${
+                          isExiting ? 'is-exiting' : ''
+                        }`}
+                        style={
+                          {
+                            '--metro-color': metroLine.color,
+                            ...(useInitialEnter ? { '--stagger-i': Math.min(idx, 8) } : {}),
+                            ...exitingPosStyle,
+                          } as CSSProperties
+                        }
+                        onClick={
+                          isExiting
+                            ? undefined
+                            : () =>
+                                handleOpenRouteWithResolvedDir(
+                                  item.RouteId,
+                                  item.Number,
+                                  item.Type,
+                                  { finishStopName },
+                                  veh1
+                                )
+                        }
+                      >
+                        <MetroDiagonalStrip
+                          stations={remainingStations}
+                          color={metroLine.color}
+                        />
+                        <button
+                          type="button"
+                          className="metro-direction-head"
+                          tabIndex={isExiting ? -1 : undefined}
+                          onClick={
+                            isExiting
+                              ? undefined
+                              : (e) => {
+                                  e.stopPropagation();
+                                  handleOpenRouteWithResolvedDir(
+                                    item.RouteId,
+                                    item.Number,
+                                    item.Type,
+                                    { finishStopName },
+                                    veh1
+                                  );
+                                }
+                          }
+                        >
+                          <div className="scoreboard-times">
+                            {rec.primaryMinutes !== null && (
+                              <span
+                                className={`eta-chip mono-num ${rec.isLivePrimary ? 'is-live' : 'is-sched'}`}
+                              >
+                                {formatEtaMinutes(rec.primaryMinutes, rec.isArriving)}
+                              </span>
+                            )}
+                            {rec.secondaryMinutes !== null && (
+                              <span className={`eta-sub mono-num ${rec.isLiveSecondary ? 'is-live-text' : ''}`}>
+                                {formatEtaMinutes(rec.secondaryMinutes, rec.secondaryMinutes <= 0)}
+                              </span>
+                            )}
+                          </div>
+                        </button>
+                      </div>
+                    );
+                  }
 
-                const startStopName =
-                  metroLine?.startStopName || matchedRoute?.StartStopName || '';
-                const finishStopName =
-                  item.EndStop ||
-                  matchedRoute?.FinishStopName ||
-                  metroLine?.finishStopName ||
-                  '';
-
-                const rec = reconcileScoreboardItem({
-                  item,
-                  stop,
-                  fetchedAt: boardFetchedAt,
-                  now: nowTs,
-                  track: getCachedRouteTrack(String(item.RouteId)),
-                });
-
-                const exitingPosStyle: CSSProperties | undefined = exitingMeta
-                  ? {
-                      top: `${exitingMeta.top}px`,
-                      width: `${exitingMeta.width}px`,
-                      height: `${exitingMeta.height}px`,
-                    }
-                  : undefined;
-
-                // Compact diagonal platform diagram on top for Minsk Metro directions
-                if (metroLine) {
-                  const remainingStations = getRemainingMetroStations(metroLine, stop.StopName);
                   return (
-                    <div
+                    <button
                       key={isExiting ? `exit-${rowKey}-${exitingMeta?.expiresAt}` : rowKey}
                       data-sb-key={isExiting ? undefined : rowKey}
+                      type="button"
                       aria-hidden={isExiting || undefined}
-                      className={`metro-direction-card ${useInitialEnter ? 'list-item-enter' : ''} ${
+                      tabIndex={isExiting ? -1 : undefined}
+                      className={`scoreboard-row ${useInitialEnter ? 'list-item-enter' : ''} ${
                         isExiting ? 'is-exiting' : ''
                       }`}
                       style={
                         {
-                          '--metro-color': metroLine.color,
                           ...(useInitialEnter ? { '--stagger-i': Math.min(idx, 8) } : {}),
                           ...exitingPosStyle,
                         } as CSSProperties
@@ -1226,122 +1788,62 @@ export function StopSheet({
                       onClick={
                         isExiting
                           ? undefined
-                          : () =>
+                          : () => {
+                              if (suppressMiniClickRef.current) {
+                                suppressMiniClickRef.current = false;
+                                return;
+                              }
                               handleOpenRouteWithResolvedDir(
                                 item.RouteId,
                                 item.Number,
                                 item.Type,
                                 { finishStopName },
                                 veh1
-                              )
+                              );
+                            }
                       }
                     >
-                      <MetroDiagonalStrip
-                        stations={remainingStations}
-                        color={metroLine.color}
-                      />
-                      <button
-                        type="button"
-                        className="metro-direction-head"
-                        tabIndex={isExiting ? -1 : undefined}
-                        onClick={
-                          isExiting
-                            ? undefined
-                            : (e) => {
-                                e.stopPropagation();
-                                handleOpenRouteWithResolvedDir(
-                                  item.RouteId,
-                                  item.Number,
-                                  item.Type,
-                                  { finishStopName },
-                                  veh1
-                                );
-                              }
-                        }
-                      >
-                        <div className="scoreboard-times">
-                          {rec.primaryMinutes !== null && (
-                            <span
-                              className={`eta-chip mono-num ${rec.isLivePrimary ? 'is-live' : 'is-sched'}`}
-                            >
-                              {formatEtaMinutes(rec.primaryMinutes, rec.isArriving)}
-                            </span>
-                          )}
-                          {rec.secondaryMinutes !== null && (
-                            <span className={`eta-sub mono-num ${rec.isLiveSecondary ? 'is-live-text' : ''}`}>
-                              {formatEtaMinutes(rec.secondaryMinutes, rec.secondaryMinutes <= 0)}
-                            </span>
-                          )}
-                        </div>
-                      </button>
-                    </div>
+                      <RoutePill type={item.Type} number={item.Number} pill={pill} />
+
+                      <div className="sb-endpoints-wrap">
+                        <RouteEndpoints
+                          start={startStopName}
+                          finish={finishStopName}
+                          loadingStart={loadingRoutes && !startStopName}
+                          accentColor={pill.lineColor}
+                          size="md"
+                        />
+                      </div>
+
+                      <div className="scoreboard-times">
+                        {rec.primaryMinutes !== null && (
+                          <span
+                            className={`eta-chip mono-num ${rec.isLivePrimary ? 'is-live' : 'is-sched'}`}
+                          >
+                            {formatEtaMinutes(rec.primaryMinutes, rec.isArriving)}
+                          </span>
+                        )}
+                        {rec.secondaryMinutes !== null && (
+                          <span className={`eta-sub mono-num ${rec.isLiveSecondary ? 'is-live-text' : ''}`}>
+                            {formatEtaMinutes(rec.secondaryMinutes, rec.secondaryMinutes <= 0)}
+                          </span>
+                        )}
+                      </div>
+                    </button>
                   );
-                }
+                };
 
                 return (
-                  <button
-                    key={isExiting ? `exit-${rowKey}-${exitingMeta?.expiresAt}` : rowKey}
-                    data-sb-key={isExiting ? undefined : rowKey}
-                    type="button"
-                    aria-hidden={isExiting || undefined}
-                    tabIndex={isExiting ? -1 : undefined}
-                    className={`scoreboard-row ${useInitialEnter ? 'list-item-enter' : ''} ${
-                      isExiting ? 'is-exiting' : ''
-                    }`}
-                    style={
-                      {
-                        ...(useInitialEnter ? { '--stagger-i': Math.min(idx, 8) } : {}),
-                        ...exitingPosStyle,
-                      } as CSSProperties
-                    }
-                    onClick={
-                      isExiting
-                        ? undefined
-                        : () =>
-                            handleOpenRouteWithResolvedDir(
-                              item.RouteId,
-                              item.Number,
-                              item.Type,
-                              { finishStopName },
-                              veh1
-                            )
-                    }
-                  >
-                    <RoutePill type={item.Type} number={item.Number} pill={pill} />
-
-                    <RouteEndpoints
-                      start={startStopName}
-                      finish={finishStopName}
-                      loadingStart={loadingRoutes && !startStopName}
-                      accentColor={pill.lineColor}
-                      size="md"
-                    />
-
-                    <div className="scoreboard-times">
-                      {rec.primaryMinutes !== null && (
-                        <span
-                          className={`eta-chip mono-num ${rec.isLivePrimary ? 'is-live' : 'is-sched'}`}
-                        >
-                          {formatEtaMinutes(rec.primaryMinutes, rec.isArriving)}
-                        </span>
-                      )}
-                      {rec.secondaryMinutes !== null && (
-                        <span className={`eta-sub mono-num ${rec.isLiveSecondary ? 'is-live-text' : ''}`}>
-                          {formatEtaMinutes(rec.secondaryMinutes, rec.secondaryMinutes <= 0)}
-                        </span>
-                      )}
-                    </div>
-                  </button>
+                  <>
+                    {exitingRows.map((ex, idx) => renderScoreboardCard(ex.item, idx, ex))}
+                    {scoreboard.map((item, idx) => renderScoreboardCard(item, idx))}
+                  </>
                 );
-              };
-
-              return (
-                <>
-                  {exitingRows.map((ex, idx) => renderScoreboardCard(ex.item, idx, ex))}
-                  {scoreboard.map((item, idx) => renderScoreboardCard(item, idx))}
-                </>
-              );
-            })()}
+              })()}
+            </div>
+            <div ref={sbTrackRef} className="inapp-scroll-track-x" aria-hidden="true">
+              <div ref={sbThumbRef} className="inapp-scroll-thumb-x" />
+            </div>
           </div>
         )}
 
@@ -1483,7 +1985,10 @@ export function StopSheet({
         {tab === 'schedule' && (
           <div key="tab-schedule" className={`schedule-pane tab-pane tab-pane-${tabDir}`}>
             {routes.length > 0 && (
-              <div className="route-chip-scroller">
+              <InAppScrollX
+                className="route-chip-scroll-wrap"
+                scrollerClassName="route-chip-scroller"
+              >
                 {routes.map((r) => {
                   const metroLine =
                     r.Type === 4
@@ -1521,7 +2026,7 @@ export function StopSheet({
                           />
                           <span>
                             {r.StartStopName
-                              ? `${r.StartStopName} → ${r.FinishStopName}`
+                              ? `от ${r.StartStopName} к ${r.FinishStopName}`
                               : r.FinishStopName || metroLine.shortName}
                           </span>
                         </span>
@@ -1531,7 +2036,7 @@ export function StopSheet({
                     </button>
                   );
                 })}
-              </div>
+              </InAppScrollX>
             )}
 
             {selectedTrip ? (

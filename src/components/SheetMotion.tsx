@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from 'react';
 import { triggerHaptic } from '../utils/haptics';
+import { useInAppScrollbar } from './InAppScroll';
 
 export type SheetNavMode = 'open' | 'push' | 'pop';
 
@@ -57,8 +58,11 @@ export function AnimatedSheetBody({
   preserveHeight = false,
   expanded = false,
 }: AnimatedSheetBodyProps) {
+  const shellRef = useRef<HTMLDivElement | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const innerRef = useRef<HTMLDivElement | null>(null);
+  const trackRef = useRef<HTMLDivElement | null>(null);
+  const thumbRef = useRef<HTMLDivElement | null>(null);
   const measureRafRef = useRef<number | null>(null);
   const loadingRef = useRef(loading);
   loadingRef.current = loading;
@@ -67,15 +71,18 @@ export function AnimatedSheetBody({
   const expandedRef = useRef(expanded);
   expandedRef.current = expanded;
 
+  useInAppScrollbar(scrollRef, thumbRef, trackRef, 'y', { wrapRef: shellRef });
+
   const [heightPx, setHeightPx] = useState<number | null>(null);
   const [animate, setAnimate] = useState(false);
 
   const computeBounds = useCallback(() => {
+    const shellEl = shellRef.current;
     const scrollEl = scrollRef.current;
     const innerEl = innerRef.current;
-    if (!scrollEl || !innerEl) return null;
+    if (!shellEl || !scrollEl || !innerEl) return null;
 
-    const sheetEl = scrollEl.closest('.sheet') as HTMLElement | null;
+    const sheetEl = shellEl.closest('.sheet') as HTMLElement | null;
     if (
       sheetEl &&
       (sheetEl.classList.contains('is-closing') ||
@@ -113,7 +120,7 @@ export function AnimatedSheetBody({
 
       let siblingsH = 0;
       for (const child of Array.from(sheetEl.children)) {
-        if (child === scrollEl) continue;
+        if (child === shellEl) continue;
         const cEl = child as HTMLElement;
         const cStyle = getComputedStyle(cEl);
         siblingsH +=
@@ -123,7 +130,7 @@ export function AnimatedSheetBody({
       }
 
       maxBodyH = Math.max(
-        110,
+        72,
         Math.floor(sheetMaxH - siblingsH - padTop - padBottom - borderTop - borderBottom)
       );
     }
@@ -204,7 +211,7 @@ export function AnimatedSheetBody({
     }
   }, [loading, scheduleMeasure]);
 
-  // Re-measure when sheet detent switches between compact (46dvh) and expanded (78dvh)
+  // Re-measure when sheet detent switches between compact and expanded
   useEffect(() => {
     scheduleMeasure();
   }, [expanded, scheduleMeasure]);
@@ -237,13 +244,18 @@ export function AnimatedSheetBody({
   }, [resetScrollKey, scheduleMeasure]);
 
   return (
-    <div
-      ref={scrollRef}
-      className={`sheet-body ${animate ? 'is-height-animated' : ''}`}
-      style={heightPx !== null ? { height: `${heightPx}px` } : undefined}
-    >
-      <div ref={innerRef} className={`sheet-body-inner ${className}`.trim()}>
-        {children}
+    <div ref={shellRef} className="sheet-body-shell">
+      <div
+        ref={scrollRef}
+        className={`sheet-body ${animate ? 'is-height-animated' : ''}`}
+        style={heightPx !== null ? { height: `${heightPx}px` } : undefined}
+      >
+        <div ref={innerRef} className={`sheet-body-inner ${className}`.trim()}>
+          {children}
+        </div>
+      </div>
+      <div ref={trackRef} className="inapp-scroll-track-y" aria-hidden="true">
+        <div ref={thumbRef} className="inapp-scroll-thumb-y" />
       </div>
     </div>
   );
@@ -266,7 +278,8 @@ function rubberBand(overshoot: number, limit = 44): number {
 export function useSheetDragClose(
   onClose: () => void,
   expandSignal?: number,
-  closing = false
+  closing = false,
+  onBeforeExpandChange?: (nextExpanded: boolean) => void
 ) {
   const sheetRef = useRef<HTMLElement | null>(null);
   const dragZoneRef = useRef<HTMLDivElement | null>(null);
@@ -278,6 +291,16 @@ export function useSheetDragClose(
   const [isExpanded, setIsExpanded] = useState(false);
   const isExpandedRef = useRef(false);
   isExpandedRef.current = isExpanded;
+
+  const onBeforeExpandChangeRef = useRef(onBeforeExpandChange);
+  onBeforeExpandChangeRef.current = onBeforeExpandChange;
+
+  const commitExpanded = useCallback((next: boolean) => {
+    if (next === isExpandedRef.current) return;
+    onBeforeExpandChangeRef.current?.(next);
+    isExpandedRef.current = next;
+    setIsExpanded(next);
+  }, []);
 
   const physicsRef = useRef({
     y: 0,
@@ -458,6 +481,17 @@ export function useSheetDragClose(
     springTo(0, 0);
   }, [springTo]);
 
+  const setExpanded = useCallback(
+    (next: boolean) => {
+      if (isCollapsedRef.current) {
+        setIsCollapsed(false);
+      }
+      commitExpanded(next);
+      springTo(0, 0);
+    },
+    [commitExpanded, springTo]
+  );
+
   const onPointerDown = useCallback(
     (e: ReactPointerEvent<HTMLDivElement>) => {
       if (closing) return;
@@ -518,7 +552,7 @@ export function useSheetDragClose(
       const raw = st.startOffset + (e.clientY - st.startY);
       let nextY: number;
       if (raw < 0) {
-        nextY = rubberBand(raw, 42);
+        nextY = rubberBand(raw, 64);
       } else if (raw > st.peekMax) {
         nextY = st.peekMax + (raw - st.peekMax) * 0.52;
       } else {
@@ -571,7 +605,7 @@ export function useSheetDragClose(
           springTo(0, 0);
         } else if (st.startedOnHandle && canExpandTall) {
           triggerHaptic('light');
-          setIsExpanded((v) => !v);
+          commitExpanded(!isExpandedRef.current);
           springTo(0, 0);
         } else if (st.startedOnHandle && st.peekMax > 32) {
           triggerHaptic('light');
@@ -592,11 +626,11 @@ export function useSheetDragClose(
           (dy < -20 || (velocityPxPerSec < -200 && dy < -10))
         ) {
           triggerHaptic('light');
-          setIsExpanded(true);
+          commitExpanded(true);
           springTo(0, velocityPxPerSec * 0.25);
           return;
         }
-        // Swipe DOWN from expanded detent -> return smoothly to compact default (46dvh)
+        // Swipe DOWN from expanded detent -> return smoothly to compact default
         if (
           isExpandedRef.current &&
           (dy > 26 || (velocityPxPerSec > 260 && dy > 12))
@@ -607,7 +641,7 @@ export function useSheetDragClose(
             return;
           }
           triggerHaptic('light');
-          setIsExpanded(false);
+          commitExpanded(false);
           springTo(0, 0);
           return;
         }
@@ -640,7 +674,7 @@ export function useSheetDragClose(
           triggerHaptic('light');
           setIsCollapsed(false);
           if (canExpandTall && (dy < -135 || velocityPxPerSec < -1150)) {
-            setIsExpanded(true);
+            commitExpanded(true);
           }
           springTo(0, velocityPxPerSec * 0.45);
         } else if (dy > 42 || (velocityPxPerSec > 340 && dy > 16)) {
@@ -651,7 +685,7 @@ export function useSheetDragClose(
         }
       }
     },
-    [onClose, springTo]
+    [commitExpanded, onClose, springTo]
   );
 
   const sheetStyle: CSSProperties = {};
@@ -664,5 +698,5 @@ export function useSheetDragClose(
     onPointerCancel: (e: ReactPointerEvent<HTMLDivElement>) => finishPointer(e, true),
   };
 
-  return { sheetRef, isCollapsed, isExpanded, expand, sheetStyle, dragBind };
+  return { sheetRef, isCollapsed, isExpanded, expand, setExpanded, sheetStyle, dragBind };
 }

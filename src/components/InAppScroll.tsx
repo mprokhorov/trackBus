@@ -139,7 +139,12 @@ export function useInAppScrollbar(
     }
 
     const mo = new MutationObserver(() => scheduleUpdate(false));
-    mo.observe(el, { childList: true, subtree: true });
+    mo.observe(el, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['class'],
+    });
 
     scheduleUpdate(false);
 

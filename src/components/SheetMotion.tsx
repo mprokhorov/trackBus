@@ -70,6 +70,8 @@ export function AnimatedSheetBody({
   preserveHeightRef.current = preserveHeight;
   const expandedRef = useRef(expanded);
   expandedRef.current = expanded;
+  const minHeightRef = useRef(minHeight);
+  minHeightRef.current = minHeight;
 
   useInAppScrollbar(scrollRef, thumbRef, trackRef, 'y', { wrapRef: shellRef });
 
@@ -135,11 +137,11 @@ export function AnimatedSheetBody({
       );
     }
 
-    const contentH = Math.ceil(innerEl.scrollHeight);
-    const floorH = Math.min(minHeight, maxBodyH);
+    const contentH = Math.ceil(innerEl.offsetHeight);
+    const floorH = Math.min(minHeightRef.current, maxBodyH);
     const clamped = Math.min(maxBodyH, Math.max(floorH, contentH));
     return { maxBodyH, floorH, clamped };
-  }, [minHeight]);
+  }, []);
 
   const measureNow = useCallback(() => {
     const bounds = computeBounds();
@@ -214,7 +216,7 @@ export function AnimatedSheetBody({
   // Re-measure when sheet detent switches between compact and expanded
   useEffect(() => {
     scheduleMeasure();
-  }, [expanded, scheduleMeasure]);
+  }, [expanded, minHeight, scheduleMeasure]);
 
   useEffect(() => {
     const innerEl = innerRef.current;

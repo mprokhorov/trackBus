@@ -188,7 +188,7 @@ export function SettingsSheet({
           </div>
         </div>
 
-        {/* 2. Map Style & Combined Labels Toggle (Google HD satellite) */}
+        {/* 2. Map Style & Combined Labels Toggle (Summer Esri HD satellite) */}
         <div className="settings-card">
           <div className="settings-card-title">Карта и подписи</div>
 
@@ -212,7 +212,7 @@ export function SettingsSheet({
                 onChangeSettings({
                   ...settings,
                   mapBaseMode: 'satellite',
-                  satelliteProvider: 'google',
+                  satelliteProvider: 'esri',
                 })
               }
             >

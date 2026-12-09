@@ -31,7 +31,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   motionPrediction: true,
   enabledTypes: [...ALL_TRANSPORT_TYPES],
   mapBaseMode: 'scheme',
-  satelliteProvider: 'google',
+  satelliteProvider: 'esri',
   showStreetNames: true,
   showHouseNumbers: true,
   showLowFloorBadge: false,
@@ -106,8 +106,8 @@ function normalizeSettings(raw: LegacySettings | undefined): AppSettings {
       src.themeMode === 'light' || src.themeMode === 'dark' || src.themeMode === 'system'
         ? src.themeMode
         : DEFAULT_SETTINGS.themeMode,
-    // Always use high-resolution Google Satellite imagery for satellite mode
-    satelliteProvider: 'google',
+    // Always use summer high-resolution Esri World Imagery for satellite mode (never winter imagery)
+    satelliteProvider: 'esri',
     showStreetNames: labelsEnabled,
     showHouseNumbers: labelsEnabled,
     showLowFloorBadge:

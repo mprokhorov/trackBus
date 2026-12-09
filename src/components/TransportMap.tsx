@@ -47,8 +47,11 @@ import {
   HOUSE_NUMBER_LAYER_IDS,
   STREET_LABEL_LAYER_IDS,
   getMapStyleForSettings,
+  registerSummerSatelliteProtocol,
   type ResolvedTheme,
 } from '../utils/mapStyles';
+
+registerSummerSatelliteProtocol(maplibregl);
 import {
   loadCachedTramStopIds,
   loadLastGeo,
@@ -2193,7 +2196,7 @@ export function TransportMap({
                 const tx = cx + dx;
                 const ty = cy + dy;
                 if (tx < 0 || ty < 0 || tx >= n || ty >= n) continue;
-                const url = `https://mt0.google.com/vt/lyrs=s&x=${tx}&y=${ty}&z=${z}&scale=2`;
+                const url = `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${ty}/${tx}`;
                 if (!prewarmedUrls.has(url)) {
                   prewarmedUrls.add(url);
                   urls.push(url);

@@ -1962,9 +1962,9 @@ input[type='range']::-webkit-slider-thumb {
 .re-prep {
   display: inline;
   font-weight: 400;
-  font-size: 0.88em;
+  font-size: inherit;
   color: var(--ink-muted);
-  opacity: 0.78;
+  opacity: 0.76;
   letter-spacing: 0;
 }
 
@@ -1992,8 +1992,8 @@ input[type='range']::-webkit-slider-thumb {
 
 .route-endpoints-v.is-lg .re-prep {
   font-weight: 400;
-  font-size: 0.85em;
-  opacity: 0.76;
+  font-size: inherit;
+  opacity: 0.74;
 }
 
 .dir-endpoints {

@@ -795,8 +795,54 @@ export function buildSchemeStyle(
   };
 }
 
+const ESRI_WORLD_IMAGERY_BASE =
+  'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/';
+const ESRI_PLACEHOLDER_BYTES = 2521;
+const ESRI_PLACEHOLDER_ETAG = '"vvvvvvvvvvvvf"';
+
+let summerProtocolRegistered = false;
+
 /**
- * Current high-resolution Google Satellite imagery (2x HiDPI 512px tiles via scale=2) paired with:
+ * Registers the `esri-summer://` MapLibre protocol that fetches crisp summer Esri World Imagery
+ * up to z19 (via normal CORS fetch so the PWA Service Worker caches every real tile) and rejects
+ * Esri's 2521-byte gray "Map data not yet available" placeholder tiles so MapLibre seamlessly
+ * overzooms z18 in areas where z19 isn't published.
+ */
+export function registerSummerSatelliteProtocol(maplibregl: {
+  addProtocol: (
+    protocol: string,
+    loadFn: (
+      params: { url: string },
+      abortController: AbortController
+    ) => Promise<{ data: ArrayBuffer }>
+  ) => void;
+}): void {
+  if (summerProtocolRegistered) return;
+  summerProtocolRegistered = true;
+
+  maplibregl.addProtocol('esri-summer', async (params, abortController) => {
+    const tilePath = params.url.replace(/^esri-summer:\/\/tile\//, '');
+    const url = `${ESRI_WORLD_IMAGERY_BASE}${tilePath}`;
+    const resp = await fetch(url, { signal: abortController.signal });
+    if (!resp.ok) {
+      throw new Error(`Esri tile HTTP ${resp.status}`);
+    }
+    const etag = resp.headers.get('etag');
+    const cl = resp.headers.get('content-length');
+    if (etag === ESRI_PLACEHOLDER_ETAG || cl === String(ESRI_PLACEHOLDER_BYTES)) {
+      throw new Error('Esri placeholder tile');
+    }
+    const buf = await resp.arrayBuffer();
+    if (buf.byteLength === ESRI_PLACEHOLDER_BYTES) {
+      throw new Error('Esri placeholder tile');
+    }
+    return { data: buf };
+  });
+}
+
+/**
+ * Pure summer high-resolution satellite imagery (Esri World Imagery unlocked to z19 in Minsk/Brest
+ * with seamless z18 fallback elsewhere) paired with:
  *  - Earth-toned vector backdrop underneath (prevents square-tile popping!)
  *  - Clean OpenFreeMap vector overlay on top (ONLY street names + optional house numbers + districts;
  *    ZERO third-party bus stops, ZERO POI clutter, ZERO watermarks).
@@ -807,14 +853,9 @@ export function buildSatelliteStyle(
   showStreetNames: boolean,
   showHouseNumbers: boolean
 ): StyleSpecification {
-  const satTiles = [
-    'https://mt0.google.com/vt/lyrs=s&x={x}&y={y}&z={z}&scale=2',
-    'https://mt1.google.com/vt/lyrs=s&x={x}&y={y}&z={z}&scale=2',
-    'https://mt2.google.com/vt/lyrs=s&x={x}&y={y}&z={z}&scale=2',
-    'https://mt3.google.com/vt/lyrs=s&x={x}&y={y}&z={z}&scale=2',
-  ];
+  const satTiles = ['esri-summer://tile/{z}/{y}/{x}'];
 
-  // Google scale=2 (512x512) serves full native z20 detail at z19; capping at 19 avoids z20&scale=2 404s while MapLibre smoothly overzooms
+  // Unlocked to z19 for ultra-sharp summer Minsk imagery; esri-summer protocol rejects Esri's gray placeholder in rural/other regions so MapLibre smoothly overzooms z18
   const satMaxZoom = 19;
   const p = theme === 'dark' ? YANDEX_DARK : YANDEX_LIGHT;
 
@@ -839,7 +880,7 @@ export function buildSatelliteStyle(
 
   return {
     version: 8,
-    name: 'Спутник (Google HD)',
+    name: 'Спутник (Лето HD)',
     glyphs: MAP_GLYPHS_URL,
     sources: {
       openmaptiles: {

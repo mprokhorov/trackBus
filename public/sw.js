@@ -5,8 +5,8 @@
 // - Dedicated font/glyph cache so map labels never compete with tile quota
 // - Network-only for live /api/* vehicle positions
 
-const SHELL_CACHE = 'tby-shell-v57';
-const TILE_CACHE = 'tby-tiles-v4';
+const SHELL_CACHE = 'tby-shell-v58';
+const TILE_CACHE = 'tby-tiles-v5';
 const FONT_CACHE = 'tby-fonts-v1';
 const MAX_TILES = 3500;
 const TRIM_EVERY_N_WRITES = 40;
@@ -155,12 +155,22 @@ self.addEventListener('fetch', (event) => {
   // Multi-zoom map tiles: cache-first with canonical key for instant zero-square revisit
   if (TILE_HOSTS.some((h) => url.hostname.endsWith(h))) {
     const key = canonicalTileKey(url);
+    const isEsri = url.hostname.endsWith('server.arcgisonline.com');
     event.respondWith(
       caches.open(TILE_CACHE).then(async (cache) => {
         const cached = await cache.match(key, { ignoreVary: true });
         if (cached) return cached;
         try {
           const resp = await fetch(req);
+          // Reject Esri's 2521-byte gray "Map data not yet available" placeholder so MapLibre overzooms z18 cleanly
+          if (
+            isEsri &&
+            resp.ok &&
+            (resp.headers.get('etag') === '"vvvvvvvvvvvvf"' ||
+              resp.headers.get('content-length') === '2521')
+          ) {
+            return new Response(null, { status: 404, statusText: 'No Tile Data' });
+          }
           if (resp.ok || resp.type === 'opaque') {
             cache
               .put(key, resp.clone())

@@ -49,6 +49,7 @@ interface RouteSheetProps {
   favoriteRoutes: FavoriteRoute[];
   closing?: boolean;
   expandSignal?: number;
+  mapInteractSignal?: number;
   navMode?: SheetNavMode;
   canGoBack?: boolean;
   onBack?: () => void;
@@ -70,6 +71,7 @@ export function RouteSheet({
   favoriteRoutes,
   closing = false,
   expandSignal,
+  mapInteractSignal,
   navMode = 'open',
   canGoBack = false,
   onBack,
@@ -94,11 +96,11 @@ export function RouteSheet({
   const [flipCount, setFlipCount] = useState(0);
   const [tick, setTick] = useState(0);
 
-  const { sheetRef, isCollapsed, isExpanded, sheetStyle, dragBind } = useSheetDragClose(
-    onClose,
-    expandSignal,
-    closing
-  );
+  const { sheetRef, detent, isCollapsed, isExpanded, sheetStyle, dragBind } =
+    useSheetDragClose(onClose, expandSignal, closing, {
+      initialDetent: 'mid',
+      mapInteractSignal,
+    });
 
   // Refresh per-stop ETAs & active vehicle telemetry smoothly every second (surface routes)
   useEffect(() => {
@@ -484,7 +486,7 @@ export function RouteSheet({
         resetScrollKey={`${route.routeId}-${effectiveDir}`}
         loading={isStopsLoading}
         preserveHeight={navMode !== 'open'}
-        expanded={isExpanded}
+        detent={detent}
       >
         {isStopsLoading && (
           <div className="skeleton-timeline panel-fade" aria-label="Загрузка списка остановок">

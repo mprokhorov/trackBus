@@ -46,6 +46,7 @@ interface SearchSheetProps {
   favoriteRoutes: FavoriteRoute[];
   closing?: boolean;
   expandSignal?: number;
+  mapInteractSignal?: number;
   navMode?: SheetNavMode;
   canGoBack?: boolean;
   initialQuery?: string;
@@ -65,6 +66,7 @@ export function SearchSheet({
   favoriteRoutes,
   closing = false,
   expandSignal,
+  mapInteractSignal,
   navMode = 'open',
   canGoBack = false,
   initialQuery = '',
@@ -92,11 +94,11 @@ export function SearchSheet({
   const [searching, setSearching] = useState(false);
 
   const inputRef = useRef<HTMLInputElement | null>(null);
-  const { sheetRef, isCollapsed, expand, sheetStyle, dragBind } = useSheetDragClose(
-    onClose,
-    expandSignal,
-    closing
-  );
+  const { sheetRef, detent, isCollapsed, isExpanded, expand, sheetStyle, dragBind } =
+    useSheetDragClose(onClose, expandSignal, closing, {
+      initialDetent: 'full',
+      mapInteractSignal,
+    });
 
   const handleQueryChange = (nextQ: string) => {
     setQuery(nextQ);
@@ -262,7 +264,7 @@ export function SearchSheet({
       ref={sheetRef}
       className={`sheet sheet-tall ${navClass} ${closing ? 'is-closing' : ''} ${
         isCollapsed ? 'is-collapsed' : ''
-      }`}
+      } ${isExpanded ? 'is-expanded' : ''}`}
       style={sheetStyle}
       aria-label="Поиск остановок и маршрутов"
     >
@@ -364,6 +366,7 @@ export function SearchSheet({
         resetScrollKey={typeFilter}
         loading={isSearchLoading}
         preserveHeight={navMode !== 'open'}
+        detent={detent}
       >
         {/* Minsk Metro Lines (3 named lines with official colors) */}
         {typeFilter === 4 && (

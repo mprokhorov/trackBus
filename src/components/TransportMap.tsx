@@ -99,6 +99,7 @@ interface TransportMapProps {
   onSelectVehicle: (vehicle: ApiVehicle, resolvedDir: RouteDirection) => void;
   onActiveRouteVehiclesCount: (count: number) => void;
   onMapBlankClick?: () => void;
+  onMapInteractStart?: () => void;
 }
 
 interface ManagedMarker {
@@ -206,6 +207,7 @@ export function TransportMap({
   onSelectVehicle,
   onActiveRouteVehiclesCount,
   onMapBlankClick,
+  onMapInteractStart,
 }: TransportMapProps) {
   const stageRef = useRef<HTMLDivElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -263,6 +265,8 @@ export function TransportMap({
   onActiveRouteVehiclesCountRef.current = onActiveRouteVehiclesCount;
   const onMapBlankClickRef = useRef(onMapBlankClick);
   onMapBlankClickRef.current = onMapBlankClick;
+  const onMapInteractStartRef = useRef(onMapInteractStart);
+  onMapInteractStartRef.current = onMapInteractStart;
 
   // Data caches for map layers
   const regularStopsRef = useRef<ApiStop[]>([]);
@@ -2060,11 +2064,15 @@ export function TransportMap({
       map.on('zoom', () => syncZoomScale(false));
 
       const markUserInteracted = (e: { originalEvent?: unknown }) => {
-        if (e.originalEvent) userInteractedRef.current = true;
+        if (e.originalEvent) {
+          userInteractedRef.current = true;
+          onMapInteractStartRef.current?.();
+        }
       };
       map.on('dragstart', markUserInteracted);
       map.on('zoomstart', markUserInteracted);
       map.on('rotatestart', markUserInteracted);
+      map.on('pitchstart', markUserInteracted);
 
       const handleStyleReady = () => {
         if (!map) return;
@@ -2578,6 +2586,7 @@ export function TransportMap({
   }, [userLocation]);
 
   const handleLocateMe = () => {
+    onMapInteractStartRef.current?.();
     if (!navigator.geolocation) return;
     userInteractedRef.current = true;
     navigator.geolocation.getCurrentPosition(
@@ -2676,6 +2685,7 @@ export function TransportMap({
             onClick={(e) => {
               if (e.detail > 0) e.currentTarget.blur();
               triggerHaptic('selection');
+              onMapInteractStartRef.current?.();
               mapRef.current?.easeTo({
                 bearing: 0,
                 duration: 500,
@@ -2698,6 +2708,7 @@ export function TransportMap({
             onClick={(e) => {
               if (e.detail > 0) e.currentTarget.blur();
               triggerHaptic('selection');
+              onMapInteractStartRef.current?.();
               mapRef.current?.zoomIn({ duration: 380, easing: easeOutQuart });
             }}
             aria-label="Приблизить"
@@ -2710,6 +2721,7 @@ export function TransportMap({
             onClick={(e) => {
               if (e.detail > 0) e.currentTarget.blur();
               triggerHaptic('selection');
+              onMapInteractStartRef.current?.();
               mapRef.current?.zoomOut({ duration: 380, easing: easeOutQuart });
             }}
             aria-label="Отдалить"

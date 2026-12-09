@@ -30,6 +30,7 @@ interface SettingsSheetProps {
   settings: AppSettings;
   closing?: boolean;
   expandSignal?: number;
+  mapInteractSignal?: number;
   navMode?: SheetNavMode;
   canGoBack?: boolean;
   onBack?: () => void;
@@ -70,6 +71,7 @@ export function SettingsSheet({
   settings,
   closing = false,
   expandSignal,
+  mapInteractSignal,
   navMode = 'open',
   canGoBack = false,
   onBack,
@@ -78,11 +80,11 @@ export function SettingsSheet({
   onClose,
 }: SettingsSheetProps) {
   const [regionQuery, setRegionQuery] = useState('');
-  const { sheetRef, isCollapsed, sheetStyle, dragBind } = useSheetDragClose(
-    onClose,
-    expandSignal,
-    closing
-  );
+  const { sheetRef, detent, isCollapsed, isExpanded, sheetStyle, dragBind } =
+    useSheetDragClose(onClose, expandSignal, closing, {
+      initialDetent: 'full',
+      mapInteractSignal,
+    });
 
   const toggleType = (type: TransportType) => {
     const exists = settings.enabledTypes.includes(type);
@@ -128,7 +130,7 @@ export function SettingsSheet({
       ref={sheetRef}
       className={`sheet sheet-tall ${navClass} ${closing ? 'is-closing' : ''} ${
         isCollapsed ? 'is-collapsed' : ''
-      }`}
+      } ${isExpanded ? 'is-expanded' : ''}`}
       style={sheetStyle}
       aria-label="Настройки"
     >
@@ -165,6 +167,7 @@ export function SettingsSheet({
         className="settings-body"
         minHeight={300}
         preserveHeight={navMode !== 'open'}
+        detent={detent}
       >
         {/* 1. Theme */}
         <div className="settings-card">

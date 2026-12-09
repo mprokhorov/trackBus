@@ -21,7 +21,7 @@ import {
 import { InAppScrollX, useInAppScrollbar } from './InAppScroll';
 import { RouteEndpoints } from './RouteEndpoints';
 import { FitChipText, RoutePill } from './RoutePill';
-import { AnimatedSheetBody, useSheetDragClose, type SheetNavMode } from './SheetMotion';
+import { AnimatedSheetBody, useSheetDragClose, type SheetDetent, type SheetNavMode } from './SheetMotion';
 import type {
   ApiRouteSummary,
   ApiScheduleItem,
@@ -208,6 +208,7 @@ interface StopSheetProps {
   favoriteRoutes: FavoriteRoute[];
   closing?: boolean;
   expandSignal?: number;
+  mapInteractSignal?: number;
   navMode?: SheetNavMode;
   canGoBack?: boolean;
   initialTab?: StopTab;
@@ -305,6 +306,7 @@ export function StopSheet({
   favoriteRoutes,
   closing = false,
   expandSignal,
+  mapInteractSignal,
   navMode = 'open',
   canGoBack = false,
   initialTab = 'scoreboard',
@@ -355,6 +357,7 @@ export function StopSheet({
     wasMini: boolean;
   } | null>(null);
   const pendingMorphRef = useRef<MorphSnapshot | null>(null);
+  const skipMorphOnceRef = useRef(false);
   const morphTimerRef = useRef<number | null>(null);
   const miniSwipeRef = useRef<{
     pointerId: number;
@@ -397,84 +400,114 @@ export function StopSheet({
   const [loadingTrip, setLoadingTrip] = useState(false);
   const tripAbortRef = useRef<AbortController | null>(null);
 
-  const captureMorphBeforeExpand = useCallback((nextExpanded: boolean) => {
-    const reducedMotion =
-      typeof window !== 'undefined' &&
-      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    if (reducedMotion || tabRef.current !== 'scoreboard' || isMetroStopRef.current) {
-      pendingMorphRef.current = null;
-      return;
-    }
-    const listEl = scoreboardListRef.current;
-    if (!listEl) {
-      pendingMorphRef.current = null;
-      return;
-    }
-    const scrollBodyEl = (listEl.closest('.sheet-body') as HTMLElement | null) ?? listEl;
-    const bodyRect = scrollBodyEl.getBoundingClientRect();
+  const captureMorphBeforeChange = useCallback(
+    (nextDetent: SheetDetent, prevDetent: SheetDetent) => {
+      if (skipMorphOnceRef.current) {
+        skipMorphOnceRef.current = false;
+        pendingMorphRef.current = null;
+        return;
+      }
+      const wasMini = prevDetent === 'mini';
+      const nextMini = nextDetent === 'mini';
+      if (wasMini === nextMini || prevDetent === 'peek' || nextDetent === 'peek') {
+        pendingMorphRef.current = null;
+        return;
+      }
 
-    const rows = new Map<string, MorphRowSnap>();
-    const rowNodes = listEl.querySelectorAll<HTMLElement>('.scoreboard-row[data-sb-key]:not(.is-exiting)');
-    if (rowNodes.length === 0) {
-      pendingMorphRef.current = null;
-      return;
-    }
+      const reducedMotion =
+        typeof window !== 'undefined' &&
+        window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      if (reducedMotion || tabRef.current !== 'scoreboard' || isMetroStopRef.current) {
+        pendingMorphRef.current = null;
+        return;
+      }
+      const listEl = scoreboardListRef.current;
+      if (!listEl) {
+        pendingMorphRef.current = null;
+        return;
+      }
+      const scrollBodyEl = (listEl.closest('.sheet-body') as HTMLElement | null) ?? listEl;
+      const bodyRect = scrollBodyEl.getBoundingClientRect();
 
-    rowNodes.forEach((node) => {
-      const k = node.dataset.sbKey;
-      if (!k) return;
-      const r = node.getBoundingClientRect();
-      const pillEl = node.querySelector<HTMLElement>('.route-pill');
-      const timesEl = node.querySelector<HTMLElement>('.scoreboard-times');
-      const pr = pillEl ? pillEl.getBoundingClientRect() : null;
-      const tr = timesEl ? timesEl.getBoundingClientRect() : null;
-      const cs = getComputedStyle(node);
+      const rows = new Map<string, MorphRowSnap>();
+      const rowNodes = listEl.querySelectorAll<HTMLElement>(
+        '.scoreboard-row[data-sb-key]:not(.is-exiting)'
+      );
+      if (rowNodes.length === 0) {
+        pendingMorphRef.current = null;
+        return;
+      }
 
-      const wasVisible =
-        r.right > bodyRect.left - 16 &&
-        r.left < bodyRect.right + 16 &&
-        r.bottom > bodyRect.top - 16 &&
-        r.top < bodyRect.bottom + 24;
+      rowNodes.forEach((node) => {
+        const k = node.dataset.sbKey;
+        if (!k) return;
+        const r = node.getBoundingClientRect();
+        const pillEl = node.querySelector<HTMLElement>('.route-pill');
+        const timesEl = node.querySelector<HTMLElement>('.scoreboard-times');
+        const pr = pillEl ? pillEl.getBoundingClientRect() : null;
+        const tr = timesEl ? timesEl.getBoundingClientRect() : null;
+        const cs = getComputedStyle(node);
 
-      rows.set(k, {
-        row: {
-          left: r.left - bodyRect.left,
-          top: r.top - bodyRect.top,
-          width: r.width,
-          height: r.height,
-        },
-        pill: pr
-          ? {
-              left: pr.left - bodyRect.left,
-              top: pr.top - bodyRect.top,
-              width: pr.width,
-              height: pr.height,
-            }
-          : null,
-        times: tr
-          ? {
-              left: tr.left - bodyRect.left,
-              top: tr.top - bodyRect.top,
-              width: tr.width,
-              height: tr.height,
-            }
-          : null,
-        wasVisible,
-        surfaceBg: cs.backgroundColor,
-        surfaceBorder: cs.borderColor,
-        surfaceShadow: cs.boxShadow,
+        const wasVisible =
+          r.right > bodyRect.left - 16 &&
+          r.left < bodyRect.right + 16 &&
+          r.bottom > bodyRect.top - 16 &&
+          r.top < bodyRect.bottom + 24;
+
+        rows.set(k, {
+          row: {
+            left: r.left - bodyRect.left,
+            top: r.top - bodyRect.top,
+            width: r.width,
+            height: r.height,
+          },
+          pill: pr
+            ? {
+                left: pr.left - bodyRect.left,
+                top: pr.top - bodyRect.top,
+                width: pr.width,
+                height: pr.height,
+              }
+            : null,
+          times: tr
+            ? {
+                left: tr.left - bodyRect.left,
+                top: tr.top - bodyRect.top,
+                width: tr.width,
+                height: tr.height,
+              }
+            : null,
+          wasVisible,
+          surfaceBg: cs.backgroundColor,
+          surfaceBorder: cs.borderColor,
+          surfaceShadow: cs.boxShadow,
+        });
       });
+
+      pendingMorphRef.current = { toExpanded: !nextMini, rows };
+    },
+    []
+  );
+
+  const { sheetRef, detent, isCollapsed, isExpanded, setDetent, sheetStyle, dragBind } =
+    useSheetDragClose(onClose, expandSignal, closing, {
+      initialDetent: initialTab === 'scoreboard' && !isMetroStop ? 'mini' : 'mid',
+      hasMiniDetent: tab === 'scoreboard' && !isMetroStop,
+      mapInteractSignal,
+      onBeforeDetentChange: captureMorphBeforeChange,
     });
 
-    pendingMorphRef.current = { toExpanded: nextExpanded, rows };
-  }, []);
-
-  const { sheetRef, isCollapsed, isExpanded, setExpanded, sheetStyle, dragBind } =
-    useSheetDragClose(onClose, expandSignal, closing, captureMorphBeforeExpand);
+  const lastOpenDetentRef = useRef<Exclude<SheetDetent, 'peek'>>(
+    initialTab === 'scoreboard' && !isMetroStop ? 'mini' : 'mid'
+  );
+  if (detent !== 'peek') {
+    lastOpenDetentRef.current = detent;
+  }
+  const effectiveVisualDetent = detent === 'peek' ? lastOpenDetentRef.current : detent;
 
   const isMiniScoreboard =
     tab === 'scoreboard' &&
-    !isExpanded &&
+    effectiveVisualDetent === 'mini' &&
     !isMetroStop &&
     (scoreboard.length === 0 || scoreboard.some((it) => it.Type !== 4));
 
@@ -504,15 +537,15 @@ export function StopSheet({
       if (!st || st.pointerId !== e.pointerId || st.triggered) return;
       const dx = e.clientX - st.startX;
       const dy = e.clientY - st.startY;
-      // Clear upward swipe on mini-scoreboard expands smoothly into full scoreboard cards
+      // Clear upward swipe on mini-scoreboard opens mid-height full scoreboard cards
       if (dy < -24 && Math.abs(dy) > Math.abs(dx) * 1.35) {
         st.triggered = true;
         suppressMiniClickRef.current = true;
         triggerHaptic('light');
-        setExpanded(true);
+        setDetent('mid');
       }
     },
-    [setExpanded]
+    [setDetent]
   );
 
   const handleMiniPointerEnd = useCallback((e: PointerEvent<HTMLDivElement>) => {
@@ -533,6 +566,10 @@ export function StopSheet({
   const switchTab = (next: StopTab) => {
     if (next === tab) return;
     triggerHaptic('selection');
+    if (next !== 'scoreboard' && detent === 'mini') {
+      skipMorphOnceRef.current = true;
+      setDetent('mid');
+    }
     setTabDir(TAB_ORDER.indexOf(next) > TAB_ORDER.indexOf(tab) ? 'right' : 'left');
     setTab(next);
     onTabChange?.(next);
@@ -1223,7 +1260,7 @@ export function StopSheet({
       morphTimerRef.current = null;
       listEl.classList.remove('is-morphing');
     }, duration + 100);
-  }, [isExpanded, tab, isMetroStop]);
+  }, [detent, tab, isMetroStop]);
 
   const loadRoutes = useCallback(async () => {
     const cached = getCachedStopRoutes(stop.StopId, [0, 1, 2, 3, 4]);
@@ -1578,14 +1615,14 @@ export function StopSheet({
         resetScrollKey={`${tab}-${selectedTrip ? selectedTrip.timeLabel : 'grid'}`}
         loading={isBodyLoading}
         preserveHeight={navMode !== 'open'}
-        expanded={isExpanded}
+        detent={detent}
       >
         {tab === 'scoreboard' && (
           <div
             key="tab-scoreboard"
             ref={sbWrapRef}
             className={`scoreboard-scroll-wrap ${
-              isMiniScoreboard ? 'is-mini is-persistent-bar' : ''
+              isMiniScoreboard ? 'is-mini' : ''
             } tab-pane tab-pane-${tabDir}`}
           >
             <div

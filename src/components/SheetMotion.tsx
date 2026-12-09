@@ -13,6 +13,22 @@ import { useInAppScrollbar } from './InAppScroll';
 
 export type SheetNavMode = 'open' | 'push' | 'pop';
 
+export type SheetDetent = 'peek' | 'mini' | 'mid' | 'full';
+
+const DETENT_RANK: Record<SheetDetent, number> = {
+  peek: 0,
+  mini: 1,
+  mid: 2,
+  full: 3,
+};
+
+export interface SheetDragOptions {
+  initialDetent?: Exclude<SheetDetent, 'peek'>;
+  hasMiniDetent?: boolean;
+  mapInteractSignal?: number;
+  onBeforeDetentChange?: (nextDetent: SheetDetent, prevDetent: SheetDetent) => void;
+}
+
 // Tracks the settled body height while an overlay stack is open so navigating between
 // sheets (e.g. Route -> Stop -> Back) holds height seamlessly without collapsing to skeletons.
 let sharedOpenBodyHeight: number | null = null;
@@ -39,15 +55,15 @@ interface AnimatedSheetBodyProps {
    */
   preserveHeight?: boolean;
   /**
-   * Optional expanded detent flag from useSheetDragClose; triggers smooth re-measure when toggled.
+   * Current sheet detent ('peek' | 'mini' | 'mid' | 'full').
    */
-  expanded?: boolean;
+  detent?: SheetDetent;
 }
 
 /**
  * Smoothly animates the height of a bottom sheet's scrollable body whenever its
- * content changes (switching tabs, skeletons -> data, day switch, search filtering),
- * holding height steady during async loads so the sheet never shrinks and rebounds.
+ * detent grows or shrinks, holding height rock-steady across tab switches, loading states,
+ * and day switches so the sheet never bounces or shrinks unnecessarily.
  */
 export function AnimatedSheetBody({
   children,
@@ -56,7 +72,7 @@ export function AnimatedSheetBody({
   resetScrollKey,
   loading = false,
   preserveHeight = false,
-  expanded = false,
+  detent = 'mid',
 }: AnimatedSheetBodyProps) {
   const shellRef = useRef<HTMLDivElement | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
@@ -68,8 +84,10 @@ export function AnimatedSheetBody({
   loadingRef.current = loading;
   const preserveHeightRef = useRef(preserveHeight);
   preserveHeightRef.current = preserveHeight;
-  const expandedRef = useRef(expanded);
-  expandedRef.current = expanded;
+  const detentRef = useRef<SheetDetent>(detent);
+  detentRef.current = detent;
+  const prevDetentRef = useRef<SheetDetent>(detent);
+  const allowShrinkOnceRef = useRef(false);
   const minHeightRef = useRef(minHeight);
   minHeightRef.current = minHeight;
 
@@ -79,6 +97,8 @@ export function AnimatedSheetBody({
   const [animate, setAnimate] = useState(false);
 
   const computeBounds = useCallback(() => {
+    if (detentRef.current === 'peek') return null;
+
     const shellEl = shellRef.current;
     const scrollEl = scrollRef.current;
     const innerEl = innerRef.current;
@@ -96,16 +116,14 @@ export function AnimatedSheetBody({
     const vh = window.visualViewport?.height || window.innerHeight;
     const isDesktop = window.innerWidth >= 640;
     const isTallSheet = Boolean(sheetEl?.classList.contains('sheet-tall'));
-    const isExp = expandedRef.current;
+    const isFull = detentRef.current === 'full';
 
     // Compute exact target detent height directly (never read a mid-transition CSS max-height!)
-    const sheetMaxH = isTallSheet
+    const sheetMaxH = isFull
       ? isDesktop
-        ? vh - 32
-        : vh * 0.84
-      : isExp
-      ? isDesktop
-        ? vh - 68
+        ? isTallSheet
+          ? vh - 32
+          : vh - 68
         : vh * 0.84
       : isDesktop
       ? Math.min(480, vh - 88)
@@ -143,25 +161,40 @@ export function AnimatedSheetBody({
     return { maxBodyH, floorH, clamped };
   }, []);
 
-  const measureNow = useCallback(() => {
-    const bounds = computeBounds();
-    if (!bounds) return;
-    const { clamped } = bounds;
+  const measureNow = useCallback(
+    (forceAllowShrink = false) => {
+      const curDetent = detentRef.current;
+      const canShrink = forceAllowShrink || allowShrinkOnceRef.current || curDetent === 'mini';
+      const bounds = computeBounds();
+      if (!bounds) return;
+      allowShrinkOnceRef.current = false;
+      const { maxBodyH, clamped } = bounds;
 
-    setHeightPx((prev) => {
-      // Never shrink while new data is loading — avoid shrink-then-rebound bounce!
-      if (loadingRef.current && prev !== null && clamped < prev) {
-        return prev;
-      }
-      if (!loadingRef.current) {
-        sharedOpenBodyHeight = clamped;
-      }
-      if (prev !== null && Math.abs(prev - clamped) <= 1) {
-        return prev;
-      }
-      return clamped;
-    });
-  }, [computeBounds]);
+      setHeightPx((prev) => {
+        // Never shrink while new data is loading — avoid shrink-then-rebound bounce!
+        if (loadingRef.current && prev !== null && clamped < prev && !canShrink) {
+          return prev;
+        }
+        let next = clamped;
+        if (prev !== null) {
+          if (prev > maxBodyH) {
+            next = canShrink ? clamped : maxBodyH;
+          } else if (!canShrink && clamped < prev) {
+            // Preserve current height across same-detent tab switches, filter switches, or live departures
+            next = prev;
+          }
+        }
+        if (!loadingRef.current) {
+          sharedOpenBodyHeight = next;
+        }
+        if (prev !== null && Math.abs(prev - next) <= 1) {
+          return prev;
+        }
+        return next;
+      });
+    },
+    [computeBounds]
+  );
 
   const scheduleMeasure = useCallback(() => {
     if (measureRafRef.current !== null) return;
@@ -195,9 +228,9 @@ export function AnimatedSheetBody({
     let raf2 = 0;
     const raf1 = requestAnimationFrame(() => {
       setAnimate(true);
-      // If inherited height differs from already-ready (cached) content, glide smoothly once
-      if (!loadingRef.current) {
-        raf2 = requestAnimationFrame(() => measureNow());
+      // If inherited height differs from already-ready (cached) content or compact mini scoreboard, glide smoothly once
+      if (!loadingRef.current || detentRef.current === 'mini') {
+        raf2 = requestAnimationFrame(() => measureNow(true));
       }
     });
     return () => {
@@ -206,17 +239,23 @@ export function AnimatedSheetBody({
     };
   }, [computeBounds, measureNow]);
 
-  // When loading finishes, measure once and settle only if final height genuinely changed
+  // When loading finishes, measure once and grow smoothly if needed
   useEffect(() => {
     if (!loading) {
       scheduleMeasure();
     }
   }, [loading, scheduleMeasure]);
 
-  // Re-measure when sheet detent switches between compact and expanded
+  // Re-measure when sheet detent switches (allow shrinking only when moving to a lower detent or 'mini')
   useEffect(() => {
+    const prev = prevDetentRef.current;
+    prevDetentRef.current = detent;
+    if (detent === 'peek') return;
+    if (DETENT_RANK[detent] < DETENT_RANK[prev] || detent === 'mini') {
+      allowShrinkOnceRef.current = true;
+    }
     scheduleMeasure();
-  }, [expanded, minHeight, scheduleMeasure]);
+  }, [detent, minHeight, scheduleMeasure]);
 
   useEffect(() => {
     const innerEl = innerRef.current;
@@ -275,33 +314,38 @@ function rubberBand(overshoot: number, limit = 44): number {
  * - Zero React re-renders during drag or spring settling (direct GPU transform updates)
  * - Real finger velocity inheritance into a sub-stepped harmonic spring integrator
  * - Continuous 1:1 opacity/depth scrubbing via --sheet-collapse CSS variable
- * - Compact default (46dvh): swipe up -> expand (78dvh), swipe down -> default -> peek -> dismiss
+ * - Supports 3 detents ('peek' | 'mid' | 'full') or 4 detents ('peek' | 'mini' | 'mid' | 'full')
+ * - Any map interaction while in 'full' smoothly lowers any open sheet to 'mid'
  */
 export function useSheetDragClose(
   onClose: () => void,
   expandSignal?: number,
   closing = false,
-  onBeforeExpandChange?: (nextExpanded: boolean) => void
+  options?: SheetDragOptions
 ) {
   const sheetRef = useRef<HTMLElement | null>(null);
   const dragZoneRef = useRef<HTMLDivElement | null>(null);
 
-  const [isCollapsed, setIsCollapsed] = useState(false);
-  const isCollapsedRef = useRef(false);
-  isCollapsedRef.current = isCollapsed;
+  const initialDetent = options?.initialDetent ?? 'mid';
+  const initialDetentRef = useRef<Exclude<SheetDetent, 'peek'>>(initialDetent);
+  initialDetentRef.current = initialDetent;
 
-  const [isExpanded, setIsExpanded] = useState(false);
-  const isExpandedRef = useRef(false);
-  isExpandedRef.current = isExpanded;
+  const hasMiniRef = useRef<boolean>(Boolean(options?.hasMiniDetent));
+  hasMiniRef.current = Boolean(options?.hasMiniDetent);
 
-  const onBeforeExpandChangeRef = useRef(onBeforeExpandChange);
-  onBeforeExpandChangeRef.current = onBeforeExpandChange;
+  const onBeforeDetentChangeRef = useRef(options?.onBeforeDetentChange);
+  onBeforeDetentChangeRef.current = options?.onBeforeDetentChange;
 
-  const commitExpanded = useCallback((next: boolean) => {
-    if (next === isExpandedRef.current) return;
-    onBeforeExpandChangeRef.current?.(next);
-    isExpandedRef.current = next;
-    setIsExpanded(next);
+  const [detent, setDetentState] = useState<SheetDetent>(initialDetent);
+  const detentRef = useRef<SheetDetent>(detent);
+  detentRef.current = detent;
+
+  const commitDetent = useCallback((next: SheetDetent) => {
+    const prev = detentRef.current;
+    if (next === prev) return;
+    onBeforeDetentChangeRef.current?.(next, prev);
+    detentRef.current = next;
+    setDetentState(next);
   }, []);
 
   const physicsRef = useRef({
@@ -440,12 +484,37 @@ export function useSheetDragClose(
   useEffect(() => {
     if (expandSignal !== undefined && expandSignal !== prevExpandSignalRef.current) {
       prevExpandSignalRef.current = expandSignal;
-      if (isCollapsedRef.current || Math.abs(physicsRef.current.y) > 0.5) {
-        setIsCollapsed(false);
+      if (detentRef.current === 'peek' || Math.abs(physicsRef.current.y) > 0.5) {
+        if (detentRef.current === 'peek') {
+          commitDetent(
+            hasMiniRef.current
+              ? 'mini'
+              : initialDetentRef.current === 'full'
+              ? 'full'
+              : 'mid'
+          );
+        }
         springTo(0, 0);
       }
     }
-  }, [expandSignal, springTo]);
+  }, [expandSignal, commitDetent, springTo]);
+
+  // Lower any full-screen sheet smoothly into 'mid' when user begins interacting with the map
+  const prevMapInteractRef = useRef(options?.mapInteractSignal);
+  useEffect(() => {
+    const sig = options?.mapInteractSignal;
+    if (sig === undefined || sig === prevMapInteractRef.current) return;
+    prevMapInteractRef.current = sig;
+    if (closing || physicsRef.current.mode === 'dragging') return;
+    if (detentRef.current === 'full') {
+      const active = document.activeElement;
+      if (active instanceof HTMLElement && sheetRef.current?.contains(active)) {
+        active.blur();
+      }
+      commitDetent('mid');
+      springTo(0, 0);
+    }
+  }, [options?.mapInteractSignal, closing, commitDetent, springTo]);
 
   // Keep collapsed peek header pinned steadily even when background data updates sheet height
   useEffect(() => {
@@ -457,7 +526,7 @@ export function useSheetDragClose(
       const nextPeek = computePeekOffset();
       const p = physicsRef.current;
       p.peekMax = nextPeek;
-      if (isCollapsedRef.current && p.mode === 'idle') {
+      if (detentRef.current === 'peek' && p.mode === 'idle') {
         p.y = nextPeek;
         p.targetY = nextPeek;
         applyDomPosition(nextPeek, nextPeek, nextPeek > 0.02);
@@ -478,20 +547,40 @@ export function useSheetDragClose(
   }, [applyDomPosition, computePeekOffset, stopSpring]);
 
   const expand = useCallback(() => {
-    if (!isCollapsedRef.current && Math.abs(physicsRef.current.y) < 0.5) return;
-    setIsCollapsed(false);
-    springTo(0, 0);
-  }, [springTo]);
-
-  const setExpanded = useCallback(
-    (next: boolean) => {
-      if (isCollapsedRef.current) {
-        setIsCollapsed(false);
-      }
-      commitExpanded(next);
+    const cur = detentRef.current;
+    if (cur === 'peek') {
+      const target =
+        initialDetentRef.current === 'full'
+          ? 'full'
+          : hasMiniRef.current
+          ? 'mini'
+          : 'mid';
+      commitDetent(target);
       springTo(0, 0);
+      return;
+    }
+    if (initialDetentRef.current === 'full' && cur !== 'full') {
+      commitDetent('full');
+      springTo(0, 0);
+      return;
+    }
+    if (Math.abs(physicsRef.current.y) > 0.5) {
+      springTo(0, 0);
+    }
+  }, [commitDetent, springTo]);
+
+  const setDetent = useCallback(
+    (next: SheetDetent) => {
+      commitDetent(next);
+      if (next === 'peek') {
+        const peekMax = computePeekOffset();
+        physicsRef.current.peekMax = peekMax;
+        springTo(peekMax, 0);
+      } else {
+        springTo(0, 0);
+      }
     },
-    [commitExpanded, springTo]
+    [commitDetent, computePeekOffset, springTo]
   );
 
   const onPointerDown = useCallback(
@@ -509,7 +598,8 @@ export function useSheetDragClose(
       stopSpring();
       const peekMax = computePeekOffset();
       p.peekMax = peekMax;
-      const startOffset = wasSpringing ? p.y : isCollapsedRef.current ? peekMax : 0;
+      const isPeek = detentRef.current === 'peek';
+      const startOffset = wasSpringing ? p.y : isPeek ? peekMax : 0;
       p.y = startOffset;
       p.v = 0;
       p.mode = 'dragging';
@@ -521,7 +611,7 @@ export function useSheetDragClose(
         lastY: e.clientY,
         startOffset,
         peekMax,
-        startedCollapsed: isCollapsedRef.current,
+        startedCollapsed: isPeek,
         startedOnHandle: Boolean(target?.closest('.sheet-handle')),
         samples: [{ y: e.clientY, t: now }],
       };
@@ -598,85 +688,46 @@ export function useSheetDragClose(
         return;
       }
 
+      const cur = detentRef.current;
+      const hasMini = hasMiniRef.current;
+
       // Tap gesture (minimal vertical travel)
       if (Math.abs(dy) < 8) {
-        const canExpandTall = Boolean(sheetEl && !sheetEl.classList.contains('sheet-tall'));
-        if (st.startedCollapsed) {
+        if (cur === 'peek') {
           triggerHaptic('light');
-          setIsCollapsed(false);
+          const target = hasMini
+            ? 'mini'
+            : initialDetentRef.current === 'full'
+            ? 'full'
+            : 'mid';
+          commitDetent(target);
           springTo(0, 0);
-        } else if (st.startedOnHandle && canExpandTall) {
+        } else if (st.startedOnHandle) {
           triggerHaptic('light');
-          commitExpanded(!isExpandedRef.current);
+          if (cur === 'mini') {
+            commitDetent('mid');
+          } else if (cur === 'mid') {
+            commitDetent('full');
+          } else {
+            commitDetent('mid');
+          }
           springTo(0, 0);
-        } else if (st.startedOnHandle && st.peekMax > 32) {
-          triggerHaptic('light');
-          setIsCollapsed(true);
-          springTo(st.peekMax, 0);
         } else {
           springTo(0, 0);
         }
         return;
       }
 
-      if (!st.startedCollapsed) {
-        const canExpandTall = Boolean(sheetEl && !sheetEl.classList.contains('sheet-tall'));
-        // Swipe UP from compact default -> expand sheet to taller detent (84dvh)
-        if (
-          canExpandTall &&
-          !isExpandedRef.current &&
-          (dy < -20 || (velocityPxPerSec < -200 && dy < -10))
-        ) {
-          triggerHaptic('light');
-          commitExpanded(true);
-          springTo(0, velocityPxPerSec * 0.25);
-          return;
-        }
-        // Swipe DOWN from expanded detent -> return smoothly to compact default
-        if (
-          isExpandedRef.current &&
-          (dy > 26 || (velocityPxPerSec > 260 && dy > 12))
-        ) {
-          if (dy > st.peekMax + 70 || (velocityPxPerSec > 1750 && dy > 110)) {
-            triggerHaptic('light');
-            onClose();
-            return;
-          }
-          triggerHaptic('light');
-          commitExpanded(false);
-          springTo(0, 0);
-          return;
-        }
-
-        // Deep high-velocity downward fling closes directly; normal swipe snaps cleanly to peek
-        if (
-          st.peekMax <= 32 &&
-          (dy > 42 || (velocityPxPerSec > 360 && dy > 16))
-        ) {
-          triggerHaptic('light');
-          onClose();
-          return;
-        }
-        if (dy > st.peekMax + 70 || (velocityPxPerSec > 1650 && dy > 95)) {
-          triggerHaptic('light');
-          onClose();
-          return;
-        }
-        if (dy > 38 || (velocityPxPerSec > 340 && dy > 14)) {
-          triggerHaptic('light');
-          setIsCollapsed(true);
-          springTo(st.peekMax, velocityPxPerSec);
-        } else {
-          springTo(0, velocityPxPerSec);
-        }
-      } else {
-        // From peek (collapsed): swipe up -> restore (or expand on strong flick), swipe down -> dismiss
-        const canExpandTall = Boolean(sheetEl && !sheetEl.classList.contains('sheet-tall'));
+      // From peek (collapsed): swipe UP -> mini/mid/full depending on flick distance, swipe DOWN -> dismiss
+      if (cur === 'peek') {
         if (dy < -24 || (velocityPxPerSec < -260 && dy < -12)) {
           triggerHaptic('light');
-          setIsCollapsed(false);
-          if (canExpandTall && (dy < -135 || velocityPxPerSec < -1150)) {
-            commitExpanded(true);
+          if (dy < -160 || velocityPxPerSec < -1300) {
+            commitDetent('full');
+          } else if (hasMini && (dy < -85 || velocityPxPerSec < -750)) {
+            commitDetent('mid');
+          } else {
+            commitDetent(hasMini ? 'mini' : 'mid');
           }
           springTo(0, velocityPxPerSec * 0.45);
         } else if (dy > 42 || (velocityPxPerSec > 340 && dy > 16)) {
@@ -685,9 +736,87 @@ export function useSheetDragClose(
         } else {
           springTo(st.peekMax, velocityPxPerSec);
         }
+        return;
       }
+
+      // From mini-scoreboard: swipe UP -> mid (or full on fast flick), swipe DOWN -> peek
+      if (cur === 'mini') {
+        if (dy < -20 || (velocityPxPerSec < -200 && dy < -10)) {
+          triggerHaptic('light');
+          const target: SheetDetent = dy < -135 || velocityPxPerSec < -1150 ? 'full' : 'mid';
+          commitDetent(target);
+          springTo(0, velocityPxPerSec * 0.25);
+          return;
+        }
+        if (dy > st.peekMax + 70 || (velocityPxPerSec > 1650 && dy > 95)) {
+          triggerHaptic('light');
+          onClose();
+          return;
+        }
+        if (dy > 32 || (velocityPxPerSec > 320 && dy > 14)) {
+          triggerHaptic('light');
+          if (st.peekMax <= 32) {
+            onClose();
+          } else {
+            commitDetent('peek');
+            springTo(st.peekMax, velocityPxPerSec);
+          }
+          return;
+        }
+        springTo(0, velocityPxPerSec);
+        return;
+      }
+
+      // From mid: swipe UP -> full, swipe DOWN -> mini (if hasMini) or peek
+      if (cur === 'mid') {
+        if (dy < -20 || (velocityPxPerSec < -200 && dy < -10)) {
+          triggerHaptic('light');
+          commitDetent('full');
+          springTo(0, velocityPxPerSec * 0.25);
+          return;
+        }
+        if (dy > st.peekMax + 70 || (velocityPxPerSec > 1750 && dy > 105)) {
+          triggerHaptic('light');
+          onClose();
+          return;
+        }
+        if (dy > 28 || (velocityPxPerSec > 280 && dy > 14)) {
+          triggerHaptic('light');
+          if (hasMini) {
+            if (dy > 170 || velocityPxPerSec > 1250) {
+              commitDetent('peek');
+              springTo(st.peekMax, velocityPxPerSec);
+            } else {
+              commitDetent('mini');
+              springTo(0, 0);
+            }
+          } else if (st.peekMax <= 32) {
+            onClose();
+          } else {
+            commitDetent('peek');
+            springTo(st.peekMax, velocityPxPerSec);
+          }
+          return;
+        }
+        springTo(0, velocityPxPerSec);
+        return;
+      }
+
+      // From full: swipe DOWN -> mid (or dismiss on extreme fling)
+      if (dy > st.peekMax + 70 || (velocityPxPerSec > 1850 && dy > 130)) {
+        triggerHaptic('light');
+        onClose();
+        return;
+      }
+      if (dy > 26 || (velocityPxPerSec > 260 && dy > 12)) {
+        triggerHaptic('light');
+        commitDetent('mid');
+        springTo(0, 0);
+        return;
+      }
+      springTo(0, velocityPxPerSec);
     },
-    [commitExpanded, onClose, springTo]
+    [commitDetent, onClose, springTo]
   );
 
   const sheetStyle: CSSProperties = {};
@@ -700,5 +829,15 @@ export function useSheetDragClose(
     onPointerCancel: (e: ReactPointerEvent<HTMLDivElement>) => finishPointer(e, true),
   };
 
-  return { sheetRef, isCollapsed, isExpanded, expand, setExpanded, sheetStyle, dragBind };
+  return {
+    sheetRef,
+    detent,
+    isCollapsed: detent === 'peek',
+    isMini: detent === 'mini',
+    isExpanded: detent === 'full',
+    expand,
+    setDetent,
+    sheetStyle,
+    dragBind,
+  };
 }

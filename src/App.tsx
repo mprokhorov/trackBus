@@ -101,6 +101,7 @@ export default function App() {
   const stopTabByIdRef = useRef<Map<string, StopTab>>(new Map());
 
   const [sheetExpandSeq, setSheetExpandSeq] = useState(0);
+  const [sheetMidSeq, setSheetMidSeq] = useState(0);
   const [isClosing, setIsClosing] = useState(false);
   const closeTimerRef = useRef<number | null>(null);
   const [highlightedVehicleId, setHighlightedVehicleId] = useState<string | null>(
@@ -384,6 +385,11 @@ export default function App() {
     closeOverlay(true);
   }, [closeOverlay]);
 
+  const handleMapInteractStart = useCallback(() => {
+    if (overlayRef.current.kind === 'none') return;
+    setSheetMidSeq((s) => s + 1);
+  }, []);
+
   const [iosBlurSettled, setIosBlurSettled] = useState(false);
 
   useEffect(() => {
@@ -423,6 +429,7 @@ export default function App() {
           onSelectVehicle={handleSelectVehicle}
           onActiveRouteVehiclesCount={setActiveRouteVehiclesCount}
           onMapBlankClick={handleMapBlankClick}
+          onMapInteractStart={handleMapInteractStart}
         />
 
         {/* Bottom Floating Mobile Dock (smoothly fades out while a sheet is open) */}
@@ -490,6 +497,7 @@ export default function App() {
             favoriteRoutes={favoriteRoutes}
             closing={isClosing}
             expandSignal={sheetExpandSeq}
+            mapInteractSignal={sheetMidSeq}
             navMode={navMode}
             canGoBack={canGoBack}
             initialTab={stopTabByIdRef.current.get(overlay.stop.StopId) ?? 'scoreboard'}
@@ -516,6 +524,7 @@ export default function App() {
             favoriteRoutes={favoriteRoutes}
             closing={isClosing}
             expandSignal={sheetExpandSeq}
+            mapInteractSignal={sheetMidSeq}
             navMode={navMode}
             canGoBack={canGoBack}
             onBack={goBackOverlay}
@@ -539,6 +548,7 @@ export default function App() {
             favoriteRoutes={favoriteRoutes}
             closing={isClosing}
             expandSignal={sheetExpandSeq}
+            mapInteractSignal={sheetMidSeq}
             navMode={navMode}
             canGoBack={canGoBack}
             initialQuery={searchDraftRef.current.query}
@@ -562,6 +572,7 @@ export default function App() {
             vehicleIconMode={settings.vehicleIconMode}
             closing={isClosing}
             expandSignal={sheetExpandSeq}
+            mapInteractSignal={sheetMidSeq}
             navMode={navMode}
             canGoBack={canGoBack}
             onBack={goBackOverlay}
@@ -582,6 +593,7 @@ export default function App() {
             settings={settings}
             closing={isClosing}
             expandSignal={sheetExpandSeq}
+            mapInteractSignal={sheetMidSeq}
             navMode={navMode}
             canGoBack={canGoBack}
             onBack={goBackOverlay}

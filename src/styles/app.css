@@ -279,14 +279,6 @@ body,
   opacity: 0.95;
 }
 
-.is-persistent-bar > .inapp-scroll-track-x.has-overflow {
-  opacity: 0.44;
-}
-
-.is-persistent-bar > .inapp-scroll-track-x.has-overflow.is-visible {
-  opacity: 0.95;
-}
-
 .inapp-scroll-thumb-x {
   position: absolute;
   top: 0;

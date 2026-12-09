@@ -69,6 +69,10 @@ export function useInAppScrollbar(
       }
 
       if (!hasOverflow) {
+        if (hideTimer !== null) {
+          window.clearTimeout(hideTimer);
+          hideTimer = null;
+        }
         track.classList.remove('is-visible');
         return;
       }
@@ -97,7 +101,7 @@ export function useInAppScrollbar(
         hideTimer = window.setTimeout(() => {
           hideTimer = null;
           track.classList.remove('is-visible');
-        }, 900);
+        }, 1000);
       }
     };
 
@@ -110,7 +114,6 @@ export function useInAppScrollbar(
     };
 
     const onScroll = () => scheduleUpdate(true);
-    const onPointerEnter = () => scheduleUpdate(true);
 
     const onWheel = (e: WheelEvent) => {
       if (axis !== 'x' || !wheelHorizontal) return;
@@ -127,7 +130,6 @@ export function useInAppScrollbar(
     };
 
     el.addEventListener('scroll', onScroll, { passive: true });
-    el.addEventListener('pointerenter', onPointerEnter, { passive: true });
     if (axis === 'x' && wheelHorizontal) {
       el.addEventListener('wheel', onWheel, { passive: false });
     }
@@ -150,7 +152,6 @@ export function useInAppScrollbar(
 
     return () => {
       el.removeEventListener('scroll', onScroll);
-      el.removeEventListener('pointerenter', onPointerEnter);
       if (axis === 'x' && wheelHorizontal) {
         el.removeEventListener('wheel', onWheel);
       }
@@ -172,13 +173,11 @@ interface InAppScrollXProps {
   onPointerMove?: (e: ReactPointerEvent<HTMLDivElement>) => void;
   onPointerUp?: (e: ReactPointerEvent<HTMLDivElement>) => void;
   onPointerCancel?: (e: ReactPointerEvent<HTMLDivElement>) => void;
-  /** Keep scrollbar subtly visible when overflow exists (useful for mini-scoreboard cue) */
-  alwaysShowTrack?: boolean;
 }
 
 /**
  * Horizontal in-app scroll container with subtle edge fades and a floating Liquid Glass
- * bottom pill thumb (zero native OS scrollbar).
+ * bottom pill thumb (zero native OS scrollbar; auto-hides when inactive).
  */
 export function InAppScrollX({
   children,
@@ -190,7 +189,6 @@ export function InAppScrollX({
   onPointerMove,
   onPointerUp,
   onPointerCancel,
-  alwaysShowTrack = false,
 }: InAppScrollXProps) {
   const internalScrollRef = useRef<HTMLDivElement | null>(null);
   const activeScrollRef = scrollerRef ?? internalScrollRef;
@@ -203,7 +201,7 @@ export function InAppScrollX({
   return (
     <div
       ref={wrapRef}
-      className={`inapp-scroll-x-wrap ${alwaysShowTrack ? 'is-persistent-bar' : ''} ${className}`.trim()}
+      className={`inapp-scroll-x-wrap ${className}`.trim()}
       style={style}
     >
       <div

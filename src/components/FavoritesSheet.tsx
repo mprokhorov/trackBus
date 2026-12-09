@@ -30,6 +30,7 @@ interface FavoritesSheetProps {
   vehicleIconMode: VehicleIconMode;
   closing?: boolean;
   expandSignal?: number;
+  mapInteractSignal?: number;
   navMode?: SheetNavMode;
   canGoBack?: boolean;
   onBack?: () => void;
@@ -46,6 +47,7 @@ export function FavoritesSheet({
   vehicleIconMode,
   closing = false,
   expandSignal,
+  mapInteractSignal,
   navMode = 'open',
   canGoBack = false,
   onBack,
@@ -56,11 +58,11 @@ export function FavoritesSheet({
   onClose,
 }: FavoritesSheetProps) {
   const isEmpty = favoriteStops.length === 0 && favoriteRoutes.length === 0;
-  const { sheetRef, isCollapsed, sheetStyle, dragBind } = useSheetDragClose(
-    onClose,
-    expandSignal,
-    closing
-  );
+  const { sheetRef, detent, isCollapsed, isExpanded, sheetStyle, dragBind } =
+    useSheetDragClose(onClose, expandSignal, closing, {
+      initialDetent: 'full',
+      mapInteractSignal,
+    });
   const navClass =
     navMode === 'push' ? 'is-nav-push' : navMode === 'pop' ? 'is-nav-pop' : '';
 
@@ -69,7 +71,7 @@ export function FavoritesSheet({
       ref={sheetRef}
       className={`sheet sheet-tall ${navClass} ${closing ? 'is-closing' : ''} ${
         isCollapsed ? 'is-collapsed' : ''
-      }`}
+      } ${isExpanded ? 'is-expanded' : ''}`}
       style={sheetStyle}
       aria-label="Избранное"
     >
@@ -105,7 +107,11 @@ export function FavoritesSheet({
         </header>
       </div>
 
-      <AnimatedSheetBody minHeight={180} preserveHeight={navMode !== 'open'}>
+      <AnimatedSheetBody
+        minHeight={180}
+        preserveHeight={navMode !== 'open'}
+        detent={detent}
+      >
         {isEmpty && (
           <div className="empty-state-card panel-fade">
             <IconStar size={28} className="empty-star-icon" />

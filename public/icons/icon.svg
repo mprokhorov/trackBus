@@ -1,17 +1,81 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" rx="112" fill="#0F172A"/>
-  <!-- Road curve -->
-  <path d="M96 396 C156 260, 356 252, 416 116" fill="none" stroke="#1E293B" stroke-width="56" stroke-linecap="round"/>
-  <path d="M96 396 C156 260, 356 252, 416 116" fill="none" stroke="#38BDF8" stroke-width="6" stroke-dasharray="18 18" stroke-linecap="round" opacity="0.65"/>
-  <!-- Stylized top-down Minsk yellow MAZ bus -->
-  <g transform="translate(256 256) rotate(32)">
-    <rect x="-52" y="-116" width="104" height="232" rx="28" fill="#F5C400" stroke="#B45309" stroke-width="8"/>
-    <rect x="-40" y="-98" width="80" height="40" rx="14" fill="#1E293B"/>
-    <rect x="-34" y="-32" width="68" height="44" rx="10" fill="#FEF08A"/>
-    <rect x="-26" y="34" width="52" height="54" rx="10" fill="#FDE047"/>
-    <circle cx="-32" cy="-108" r="7" fill="#FFFBEB"/>
-    <circle cx="32" cy="-108" r="7" fill="#FFFBEB"/>
-    <rect x="-36" y="102" width="20" height="8" rx="4" fill="#EF4444"/>
-    <rect x="16" y="102" width="20" height="8" rx="4" fill="#EF4444"/>
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="0.4" y2="1">
+      <stop offset="0%" stop-color="#152036"/>
+      <stop offset="55%" stop-color="#0F172A"/>
+      <stop offset="100%" stop-color="#0B1120"/>
+    </linearGradient>
+    <linearGradient id="busBodyGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#FFE633"/>
+      <stop offset="50%" stop-color="#FFDD00"/>
+      <stop offset="100%" stop-color="#F2C900"/>
+    </linearGradient>
+    <filter id="busShadow" x="-35%" y="-25%" width="170%" height="150%">
+      <feGaussianBlur stdDeviation="11"/>
+    </filter>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bgGrad)"/>
+  <!-- Subtle dark map road bed underneath the route -->
+  <path d="M 164 444 L 164 232 A 128 128 0 0 1 292 104 L 442 104" fill="none" stroke="#1C2942" stroke-width="62" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- In-app selected-route casing + solid bus-yellow route line -->
+  <path d="M 164 444 L 164 232 A 128 128 0 0 1 292 104 L 442 104" fill="none" stroke="#0B101B" stroke-width="36" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M 164 444 L 164 232 A 128 128 0 0 1 292 104 L 442 104" fill="none" stroke="#F7CE00" stroke-width="24.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- In-app dark direction chevrons along the route -->
+  <g>
+    <g transform="translate(164.0 404.0) rotate(0.0)">
+      <path d="M -8.2 5.0 L 0 -4.6 L 8.2 5.0" fill="none" stroke="rgba(255,255,255,0.34)" stroke-width="6.8" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M -8.2 5.0 L 0 -4.6 L 8.2 5.0" fill="none" stroke="rgba(26,21,0,0.86)" stroke-width="4.0" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+    <g transform="translate(164.0 332.0) rotate(0.0)">
+      <path d="M -8.2 5.0 L 0 -4.6 L 8.2 5.0" fill="none" stroke="rgba(255,255,255,0.34)" stroke-width="6.8" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M -8.2 5.0 L 0 -4.6 L 8.2 5.0" fill="none" stroke="rgba(26,21,0,0.86)" stroke-width="4.0" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+    <g transform="translate(261.0 107.8) rotate(76.0)">
+      <path d="M -8.2 5.0 L 0 -4.6 L 8.2 5.0" fill="none" stroke="rgba(255,255,255,0.34)" stroke-width="6.8" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M -8.2 5.0 L 0 -4.6 L 8.2 5.0" fill="none" stroke="rgba(26,21,0,0.86)" stroke-width="4.0" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+    <g transform="translate(332.7 104.0) rotate(90.0)">
+      <path d="M -8.2 5.0 L 0 -4.6 L 8.2 5.0" fill="none" stroke="rgba(255,255,255,0.34)" stroke-width="6.8" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M -8.2 5.0 L 0 -4.6 L 8.2 5.0" fill="none" stroke="rgba(26,21,0,0.86)" stroke-width="4.0" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+    <g transform="translate(404.7 104.0) rotate(90.0)">
+      <path d="M -8.2 5.0 L 0 -4.6 L 8.2 5.0" fill="none" stroke="rgba(255,255,255,0.34)" stroke-width="6.8" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M -8.2 5.0 L 0 -4.6 L 8.2 5.0" fill="none" stroke="rgba(26,21,0,0.86)" stroke-width="4.0" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+  </g>
+  <!-- Soft drop shadow separating bus cleanly from route line -->
+  <g transform="translate(182.1 220.0) rotate(10.61)">
+    <rect x="-41" y="-92" width="82" height="184" rx="22" fill="#03060C" opacity="0.56" filter="url(#busShadow)"/>
+  </g>
+  <!-- Top-down Minsk MAZ-203 yellow bus in exact Ackermann turn-entry pose -->
+  <g transform="translate(176.1 210.0) rotate(10.61)">
+    <!-- Subtle dark separation halo so yellow bus pops crisply over yellow route -->
+    <rect x="-41.5" y="-92.5" width="83" height="185" rx="23" fill="none" stroke="#0B101B" stroke-width="5" opacity="0.62"/>
+    <!-- Side mirrors -->
+    <rect x="-46" y="-74" width="9" height="15" rx="3.8" fill="#1E293B"/>
+    <rect x="37" y="-74" width="9" height="15" rx="3.8" fill="#1E293B"/>
+    <!-- Main body (canonical sunny Minsk yellow #FFDD00) -->
+    <rect x="-39" y="-90" width="78" height="180" rx="21" fill="url(#busBodyGrad)" stroke="#9A7A00" stroke-width="4.2"/>
+    <!-- Roof inner panel -->
+    <rect x="-29" y="-52" width="58" height="123" rx="9.5" fill="#FFF066"/>
+    <!-- Panoramic front windshield -->
+    <path d="M -29 -56 C -29 -75.5, -21.5 -82.5, 0 -82.5 C 21.5 -82.5, 29 -75.5, 29 -56 Z" fill="#162033"/>
+    <path d="M -20 -70 Q 0 -76.5 20 -70" fill="none" stroke="#94A3B8" stroke-width="3.4" stroke-linecap="round" opacity="0.72"/>
+    <!-- Front headlights -->
+    <ellipse cx="-21.5" cy="-84.5" rx="6.6" ry="3.8" fill="#FEF9C3"/>
+    <ellipse cx="21.5" cy="-84.5" rx="6.6" ry="3.8" fill="#FEF9C3"/>
+    <!-- Roof A/C unit -->
+    <rect x="-21" y="-42.5" width="42" height="32" rx="7" fill="#F8FAFC" stroke="#94A3B8" stroke-width="2.8"/>
+    <line x1="-14.5" y1="-32.5" x2="14.5" y2="-32.5" stroke="#CBD5E1" stroke-width="3" stroke-linecap="round"/>
+    <line x1="-14.5" y1="-21" x2="14.5" y2="-21" stroke="#CBD5E1" stroke-width="3" stroke-linecap="round"/>
+    <!-- Roof hatches -->
+    <rect x="-17" y="2.5" width="34" height="23.5" rx="4.8" fill="#F7CE00" stroke="#B39200" stroke-width="2.5"/>
+    <rect x="-17" y="36" width="34" height="23.5" rx="4.8" fill="#F7CE00" stroke="#B39200" stroke-width="2.5"/>
+    <!-- Rear window & taillights -->
+    <rect x="-22" y="73.5" width="44" height="8" rx="3.2" fill="#334155"/>
+    <rect x="-26" y="82.5" width="14" height="5.2" rx="2.4" fill="#EF4444"/>
+    <rect x="12" y="82.5" width="14" height="5.2" rx="2.4" fill="#EF4444"/>
+    <!-- Subtle Liquid Glass specular rim -->
+    <rect x="-36.8" y="-87.8" width="73.6" height="175.6" rx="19" fill="none" stroke="rgba(255,255,255,0.28)" stroke-width="1.8"/>
   </g>
 </svg>

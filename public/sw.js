@@ -5,7 +5,7 @@
 // - Dedicated font/glyph cache so map labels never compete with tile quota
 // - Network-only for live /api/* vehicle positions
 
-const SHELL_CACHE = 'tby-shell-v56';
+const SHELL_CACHE = 'tby-shell-v57';
 const TILE_CACHE = 'tby-tiles-v4';
 const FONT_CACHE = 'tby-fonts-v1';
 const MAX_TILES = 3500;
@@ -37,9 +37,9 @@ self.addEventListener('install', (event) => {
         cache
           .addAll([
             './',
-            './manifest.webmanifest?v=2',
-            './apple-touch-icon.png',
-            './icons/icon-192.png',
+            './manifest.webmanifest?v=3',
+            './apple-touch-icon.png?v=3',
+            './icons/icon-192.png?v=3',
             './icons/apple-touch-icon.png',
           ])
           .catch(() => {})

@@ -20,8 +20,6 @@ const RU_NAME: ExpressionSpecification = [
 ];
 
 export const STREET_LABEL_LAYER_IDS = [
-  'sat-hybrid-roads-major',
-  'sat-hybrid-roads-minor',
   'ofm-road-name-major',
   'ofm-road-name-minor',
 ] as const;
@@ -199,60 +197,6 @@ function buildOverlayLabelLayers(opts: {
   const haloColor = isSatellite ? 'rgba(12, 16, 22, 0.88)' : palette.halo;
 
   const layers: LayerSpecification[] = [];
-
-  // Subtle Yandex-hybrid translucent road ribbons on satellite when street labels are on
-  if (isSatellite) {
-    layers.push(
-      {
-        id: 'sat-hybrid-roads-major',
-        type: 'line',
-        source: 'openmaptiles',
-        'source-layer': 'transportation',
-        minzoom: 10,
-        filter: [
-          'in',
-          ['get', 'class'],
-          ['literal', ['motorway', 'trunk', 'primary', 'secondary']],
-        ],
-        layout: {
-          'line-join': 'round',
-          'line-cap': 'round',
-          visibility: streetVis,
-        },
-        paint: {
-          'line-color': [
-            'match',
-            ['get', 'class'],
-            'motorway',
-            'rgba(255, 206, 92, 0.58)',
-            'trunk',
-            'rgba(255, 224, 122, 0.52)',
-            'primary',
-            'rgba(255, 228, 138, 0.45)',
-            'rgba(255, 255, 255, 0.32)',
-          ],
-          'line-width': ['interpolate', ['exponential', 1.5], ['zoom'], 10, 1.2, 16, 4.5],
-        },
-      },
-      {
-        id: 'sat-hybrid-roads-minor',
-        type: 'line',
-        source: 'openmaptiles',
-        'source-layer': 'transportation',
-        minzoom: 14,
-        filter: ['in', ['get', 'class'], ['literal', ['tertiary', 'minor']]],
-        layout: {
-          'line-join': 'round',
-          'line-cap': 'round',
-          visibility: streetVis,
-        },
-        paint: {
-          'line-color': 'rgba(255, 255, 255, 0.22)',
-          'line-width': ['interpolate', ['linear'], ['zoom'], 14, 0.9, 17, 2.5],
-        },
-      }
-    );
-  }
 
   // House numbers (optional in settings, works identically on Scheme and Satellite)
   layers.push({

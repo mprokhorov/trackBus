@@ -364,27 +364,121 @@ const ADDRESS_ABBREVIATIONS: ReadonlyArray<[RegExp, string]> = [
   [/(^|[\s,(«\-–—])(?:площадь|плошча)(?=$|[\s,.)»\-–—])/giu, '$1пл.'],
   [/(^|[\s,(«\-–—])(?:проезд|праезд)(?=$|[\s,.)»\-–—])/giu, '$1пр-д'],
   [/(^|[\s,(«\-–—])(?:шоссе|шаша)(?=$|[\s,.)»\-–—])/giu, '$1ш.'],
+  [/(^|[\s,(«\-–—])(?:тракт)(?=$|[\s,.)»\-–—])/giu, '$1тр.'],
   [/(^|[\s,(«\-–—])(?:набережная|набярэжная)(?=$|[\s,.)»\-–—])/giu, '$1наб.'],
   [/(^|[\s,(«\-–—])(?:тупик)(?=$|[\s,.)»\-–—])/giu, '$1туп.'],
   [/(^|[\s,(«\-–—])(?:аллея|алея)(?=$|[\s,.)»\-–—])/giu, '$1ал.'],
   [/(^|[\s,(«\-–—])(?:микрорайон|мікрараён)(?=$|[\s,.)»\-–—])/giu, '$1мкр.'],
+  [/(^|[\s,(«\-–—])(?:деревня|вёска)(?=$|[\s,.)»\-–—])/giu, '$1д.'],
+  [/(^|[\s,(«\-–—])(?:посёлок|поселок|пасёлак)(?=$|[\s,.)»\-–—])/giu, '$1пос.'],
+  [/(^|[\s,(«\-–—])(?:агрогородок|аграгарадок)(?=$|[\s,.)»\-–—])/giu, '$1аг.'],
 ];
 
+// Natural Russian word order:
+// - Prefix types go BEFORE the name: "ул. Волгоградская", "пр. Независимости", "пер. Козлова", "пл. Победы", "бул. Шевченко", "наб. Свислочи", "мкр. Уручье"
+// - Suffix types go AFTER the name: "Долгиновский тр.", "Минское ш.", "Заводской туп."
+const PREFIX_TYPE_GROUP = 'ул\\.|пр\\.|пер\\.|бул\\.|пл\\.|пр-д|наб\\.|ал\\.|мкр\\.|пос\\.|аг\\.';
+const SUFFIX_TYPE_GROUP = 'тр\\.|ш\\.|туп\\.';
+
+const TRAILING_PREFIX_TYPE_RE = new RegExp(
+  `^(.+?)\\s+(${PREFIX_TYPE_GROUP})(\\s+(?:д\\.\\s*)?\\d+[\\dа-яА-Яa-zA-Z/\\-]*)?$`,
+  'iu'
+);
+const LEADING_SUFFIX_TYPE_RE = new RegExp(
+  `^(${SUFFIX_TYPE_GROUP})\\s+(.+?)(\\s+(?:д\\.\\s*)?\\d+[\\dа-яА-Яa-zA-Z/\\-]*)?$`,
+  'iu'
+);
+
+// Official Belarus highway/road classification (СТБ 1291 / Постановление Совмина РБ):
+//   М1..М14 (incl. Latin M) -> магистральная трасса ("трасса М1")
+//   Р1..Р150 (incl. Latin P) -> республиканская автодорога ("дорога Р40")
+//   Н1..Н99999 (incl. Latin H) -> местная автодорога ("дорога Н9031")
+//   E1..E999 (incl. Cyrillic Е) -> европейский маршрут ("трасса E30")
+const ROAD_PREFIX_GUARD_RE =
+  /(?:автодорог[аеиу]|дорог[аеиу]|а\/д|трасс[аеиу]|магистрал[ьи]|шоссе|ш\.|маршрут)\s*$/iu;
+const ROAD_CODE_RE =
+  /(^|[\s,(«\-–—])([МMРPНHЕE])-?(\d{1,5}(?:[а-яА-Яa-zA-Z]|\/\d+)?)(?=$|[\s,.)»\-–—])/gu;
+
+function expandRoadCodes(segment: string): string {
+  return segment.replace(ROAD_CODE_RE, (full, lead: string, rawLetter: string, num: string, offset: number) => {
+    const before = segment.slice(0, offset + lead.length);
+    if (ROAD_PREFIX_GUARD_RE.test(before)) return full;
+
+    const upper = rawLetter.toUpperCase();
+    if (upper === 'М' || upper === 'M') {
+      return `${lead}трасса М${num}`;
+    }
+    if (upper === 'Р' || upper === 'P') {
+      return `${lead}дорога Р${num}`;
+    }
+    if (upper === 'Н' || upper === 'H') {
+      return `${lead}дорога Н${num}`;
+    }
+    if (upper === 'Е' || upper === 'E') {
+      return `${lead}трасса E${num}`;
+    }
+    return full;
+  });
+}
+
+function normalizeAddressSegment(rawSegment: string): string {
+  let s = rawSegment.trim();
+  if (!s) return '';
+
+  // 1. Abbreviate street/place designators
+  for (const [pattern, replacement] of ADDRESS_ABBREVIATIONS) {
+    s = s.replace(pattern, replacement);
+  }
+  s = s.replace(/\.\.(?=\s|$|,)/g, '.').replace(/\s{2,}/g, ' ').trim();
+
+  // 2. Enforce fixed natural Russian word order:
+  //    "Волгоградская ул." -> "ул. Волгоградская"
+  //    "Независимости пр. 50" -> "пр. Независимости 50"
+  const trailMatch = s.match(TRAILING_PREFIX_TYPE_RE);
+  if (trailMatch) {
+    const name = trailMatch[1].trim();
+    const typeToken = trailMatch[2].toLowerCase();
+    const house = (trailMatch[3] || '').trim();
+    // Avoid reordering if name already starts with a prefix type
+    if (name && !new RegExp(`^(?:${PREFIX_TYPE_GROUP})\\b`, 'iu').test(name)) {
+      s = house ? `${typeToken} ${name} ${house}` : `${typeToken} ${name}`;
+    }
+  } else {
+    // "тр. Борисовский" -> "Борисовский тр.", "ш. Минское" -> "Минское ш."
+    const leadMatch = s.match(LEADING_SUFFIX_TYPE_RE);
+    if (leadMatch) {
+      const typeToken = leadMatch[1].toLowerCase();
+      const name = leadMatch[2].trim();
+      const house = (leadMatch[3] || '').trim();
+      if (name) {
+        s = house ? `${name} ${typeToken} ${house}` : `${name} ${typeToken}`;
+      }
+    }
+  }
+
+  // 3. Classify bare Belarus road/highway codes ("P40" -> "дорога Р40", "M1" -> "трасса М1")
+  s = expandRoadCodes(s);
+  return s;
+}
+
 /**
- * Abbreviates street/thoroughfare words ("улица" -> "ул.", "проспект" -> "пр.", etc.)
+ * Abbreviates street/thoroughfare words, enforces natural Russian word order
+ * ("Волгоградская ул." -> "ул. Волгоградская", "ш. Минское" -> "Минское ш."),
+ * and expands bare Belarus road codes ("P40" -> "дорога Р40", "M1" -> "трасса М1")
  * without adding "г." before city names.
  */
 export function abbreviateAddressTerms(text: string): string {
-  let out = text;
-  for (const [pattern, replacement] of ADDRESS_ABBREVIATIONS) {
-    out = out.replace(pattern, replacement);
-  }
-  return out.replace(/\.\.(?=\s|$|,)/g, '.');
+  if (!text) return '';
+  return text
+    .split(',')
+    .map((part) => normalizeAddressSegment(part))
+    .filter(Boolean)
+    .join(', ');
 }
 
 /**
  * Strips leading/trailing commas, collapses empty segments, normalizes guillemet quotes,
- * and abbreviates street terms (e.g., "улица Некрасова, Минск" -> "ул. Некрасова, Минск").
+ * enforces natural Russian street word order, and expands road codes.
  */
 export function formatStopAddress(raw?: string | null): string {
   if (!raw) return '';

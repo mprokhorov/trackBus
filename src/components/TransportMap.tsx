@@ -119,6 +119,11 @@ interface ManagedMarker {
   removeTimer: number | null;
   awaitingTrack: boolean;
   revealTimer: number | null;
+  figDx: number;
+  figDy: number;
+  badgeDx: number;
+  badgeDy: number;
+  lastDeclutterSig: string;
 }
 
 type GeoFeature = {
@@ -238,7 +243,9 @@ export function TransportMap({
   const [mapReady, setMapReady] = useState(false);
   const [showCompass, setShowCompass] = useState(false);
   const showCompassRef = useRef(false);
-  const [apiError, setApiError] = useState<string | null>(null);
+  const vmScaleRef = useRef(0.72);
+  const badgeBoostRef = useRef(1);
+  const declutterFrameRef = useRef(0);
   const [mapInitError, setMapInitError] = useState<string | null>(null);
   const [outOfRegion, setOutOfRegion] = useState(false);
   const [userLocation, setUserLocation] = useState<[number, number] | null>(null);
@@ -1157,7 +1164,7 @@ export function TransportMap({
     }
   }, [ensureCustomLayers, syncRegularStopsSource]);
 
-  // Load exact tram stop IDs for active settlements (instant from 24h cache, background refresh)
+  // Load exact tram stop IDs for active settlements (instant from 24h cache, debounced background refresh)
   const settlementKey = settings.selectedSettlementIds.slice().sort().join(',');
   useEffect(() => {
     const ids = settingsRef.current.selectedSettlementIds;
@@ -1169,18 +1176,23 @@ export function TransportMap({
     }
 
     const ac = new AbortController();
-    const settlements = getSelectedSettlements(ids);
-    fetchSettlementTramStopIds(settlements, ac.signal)
-      .then((stopIds) => {
-        if (ac.signal.aborted || stopIds.length === 0) return;
-        tramStopIdsRef.current = new Set(stopIds);
-        saveCachedTramStopIds(ids, stopIds);
-        syncRegularStopsSource();
-      })
-      .catch(() => {
-        // Best-effort; stops still render as ground stops
-      });
-    return () => ac.abort();
+    const timer = window.setTimeout(() => {
+      const settlements = getSelectedSettlements(ids);
+      fetchSettlementTramStopIds(settlements, ac.signal)
+        .then((stopIds) => {
+          if (ac.signal.aborted || stopIds.length === 0) return;
+          tramStopIdsRef.current = new Set(stopIds);
+          saveCachedTramStopIds(ids, stopIds);
+          syncRegularStopsSource();
+        })
+        .catch(() => {
+          // Best-effort; stops still render as ground stops
+        });
+    }, 650);
+    return () => {
+      window.clearTimeout(timer);
+      ac.abort();
+    };
   }, [settlementKey, syncRegularStopsSource]);
 
   // Track in-flight background route-track fetches so regular buses snap to real roads
@@ -1318,6 +1330,193 @@ export function TransportMap({
     }
   }, []);
 
+  // Screen-space decluttering for clustered vehicles:
+  // - Gently nudges truly overlapping vehicle figures by a few pixels (<= 6.5px)
+  // - Separates route-number bubbles (.vm-badge) via AABB relaxation so they never overlap (only touch)
+  // - Draws a crisp connecting .vm-tether whenever a bubble is shifted > 6px from its default anchor
+  const declutterVehicleMarkers = useCallback((map: maplibregl.Map) => {
+    const stageEl = stageRef.current;
+    if (!stageEl || markersRef.current.size < 2) return;
+
+    const regHidden = stageEl.classList.contains('is-reg-hidden');
+    const favHidden = stageEl.classList.contains('is-fav-hidden');
+    const vmScale = Math.max(0.28, vmScaleRef.current);
+    const badgeBoost = Math.max(0.8, badgeBoostRef.current);
+    const badgeScale = vmScale * badgeBoost;
+    const canvas = map.getCanvas();
+    const viewW = canvas.clientWidth || window.innerWidth;
+    const viewH = canvas.clientHeight || window.innerHeight;
+
+    type Item = {
+      id: string;
+      m: ManagedMarker;
+      sx: number;
+      sy: number;
+      fx: number;
+      fy: number;
+      bx0: number;
+      by0: number;
+      bx: number;
+      by: number;
+      hw: number;
+      hh: number;
+    };
+
+    const items: Item[] = [];
+    const badgeBaseLocalY = 23; // local unscaled px from figure center to badge center
+    const badgeBaseScreenY = badgeBaseLocalY * vmScale;
+
+    for (const [id, m] of markersRef.current.entries()) {
+      if (m.awaitingTrack || m.removeTimer !== null) continue;
+      if (m.tier === 'regular' && regHidden) continue;
+      if (m.tier === 'fav' && favHidden) continue;
+
+      const pt = map.project([m.lastLng, m.lastLat]);
+      if (pt.x < -80 || pt.x > viewW + 80 || pt.y < -80 || pt.y > viewH + 80) continue;
+
+      const numLen = String(m.vehicle.Number || '').length;
+      const bw = Math.max(22, (numLen * 6.4 + (m.tier === 'fav' ? 18 : 11.5)) * badgeScale);
+      const bh = 16.5 * badgeScale;
+      items.push({
+        id,
+        m,
+        sx: pt.x,
+        sy: pt.y,
+        fx: 0,
+        fy: 0,
+        bx0: pt.x,
+        by0: pt.y + badgeBaseScreenY,
+        bx: pt.x,
+        by: pt.y + badgeBaseScreenY,
+        hw: bw * 0.5,
+        hh: bh * 0.5,
+      });
+    }
+
+    const n = items.length;
+    if (n === 0) return;
+
+    // 1. Gentle figure separation (only when figures are genuinely stacked on top of each other)
+    const minFigDist = Math.max(11, 16 * vmScale);
+    const maxFigNudge = 6.5;
+    for (let i = 0; i < n; i++) {
+      const a = items[i];
+      for (let j = i + 1; j < n; j++) {
+        const b = items[j];
+        let dx = b.sx + b.fx - (a.sx + a.fx);
+        let dy = b.sy + b.fy - (a.sy + a.fy);
+        const dist = Math.hypot(dx, dy);
+        if (dist < minFigDist) {
+          if (dist < 0.01) {
+            const angle = ((i * 2.39996 + j * 1.1) % (Math.PI * 2));
+            dx = Math.cos(angle);
+            dy = Math.sin(angle);
+          } else {
+            dx /= dist;
+            dy /= dist;
+          }
+          const push = (minFigDist - dist) * 0.38;
+          a.fx -= dx * push;
+          a.fy -= dy * push;
+          b.fx += dx * push;
+          b.fy += dy * push;
+        }
+      }
+    }
+
+    for (const it of items) {
+      const fLen = Math.hypot(it.fx, it.fy);
+      if (fLen > maxFigNudge) {
+        it.fx = (it.fx / fLen) * maxFigNudge;
+        it.fy = (it.fy / fLen) * maxFigNudge;
+      }
+      it.bx0 = it.sx + it.fx;
+      it.by0 = it.sy + it.fy + badgeBaseScreenY;
+      it.bx = it.bx0;
+      it.by = it.by0;
+    }
+
+    // 2. Zero-overlap AABB relaxation for route-number bubbles (touching allowed, 0.5px hairline gap)
+    const gap = 0.5;
+    const maxBadgeRadius = 40;
+    for (let iter = 0; iter < 5; iter++) {
+      let movedAny = false;
+      for (let i = 0; i < n; i++) {
+        const a = items[i];
+        for (let j = i + 1; j < n; j++) {
+          const b = items[j];
+          const dx = b.bx - a.bx;
+          const dy = b.by - a.by;
+          const ox = a.hw + b.hw + gap - Math.abs(dx);
+          const oy = a.hh + b.hh + gap - Math.abs(dy);
+          if (ox > 0 && oy > 0) {
+            movedAny = true;
+            if (ox <= oy) {
+              const sign = dx === 0 ? (a.id < b.id ? 1 : -1) : dx > 0 ? 1 : -1;
+              const shift = ox * 0.52;
+              a.bx -= sign * shift;
+              b.bx += sign * shift;
+            } else {
+              const sign = dy === 0 ? (a.id < b.id ? 1 : -1) : dy > 0 ? 1 : -1;
+              const shift = oy * 0.52;
+              a.by -= sign * shift;
+              b.by += sign * shift;
+            }
+          }
+        }
+      }
+      for (const it of items) {
+        const ddx = it.bx - it.bx0;
+        const ddy = it.by - it.by0;
+        const r = Math.hypot(ddx, ddy);
+        if (r > maxBadgeRadius) {
+          it.bx = it.bx0 + (ddx / r) * maxBadgeRadius;
+          it.by = it.by0 + (ddy / r) * maxBadgeRadius;
+        }
+      }
+      if (!movedAny) break;
+    }
+
+    // 3. Smooth exponential damping + minimal DOM CSS-variable writes
+    for (const it of items) {
+      const m = it.m;
+      const targetBdx = it.bx - it.bx0;
+      const targetBdy = it.by - it.by0;
+
+      m.figDx += (it.fx - m.figDx) * 0.28;
+      m.figDy += (it.fy - m.figDy) * 0.28;
+      m.badgeDx += (targetBdx - m.badgeDx) * 0.3;
+      m.badgeDy += (targetBdy - m.badgeDy) * 0.3;
+
+      if (Math.abs(m.figDx) < 0.08) m.figDx = 0;
+      if (Math.abs(m.figDy) < 0.08) m.figDy = 0;
+      if (Math.abs(m.badgeDx) < 0.08) m.badgeDx = 0;
+      if (Math.abs(m.badgeDy) < 0.08) m.badgeDy = 0;
+
+      // Convert screen-pixel badge offsets into .vm-root's local unscaled space
+      const localBdx = m.badgeDx / vmScale;
+      const localBdy = m.badgeDy / vmScale;
+      const dispScreen = Math.hypot(m.badgeDx, m.badgeDy);
+      const showTether = dispScreen > 6;
+      const tetherEndY = badgeBaseLocalY + localBdy;
+      const tetherLen = showTether ? Math.max(0, Math.hypot(localBdx, tetherEndY) - 6) : 0;
+      const tetherDeg = showTether ? (Math.atan2(tetherEndY, localBdx) * 180) / Math.PI : 90;
+
+      const sig = `${m.figDx.toFixed(1)}|${m.figDy.toFixed(1)}|${localBdx.toFixed(1)}|${localBdy.toFixed(1)}|${showTether ? 1 : 0}`;
+      if (sig === m.lastDeclutterSig) continue;
+      m.lastDeclutterSig = sig;
+
+      const s = m.el.style;
+      s.setProperty('--fig-dx', `${m.figDx.toFixed(2)}px`);
+      s.setProperty('--fig-dy', `${m.figDy.toFixed(2)}px`);
+      s.setProperty('--badge-dx', `${localBdx.toFixed(2)}px`);
+      s.setProperty('--badge-dy', `${localBdy.toFixed(2)}px`);
+      s.setProperty('--tether-len', `${tetherLen.toFixed(1)}px`);
+      s.setProperty('--tether-deg', `${tetherDeg.toFixed(1)}deg`);
+      s.setProperty('--tether-op', showTether ? '0.9' : '0');
+    }
+  }, []);
+
   // Continuous high-refresh (up to 120fps) conservative motion loop powered by motionEngine
   const startAnimationLoop = useCallback(() => {
     if (rafRef.current !== null) return;
@@ -1328,7 +1527,8 @@ export function TransportMap({
       }
 
       const predEnabled = settingsRef.current.motionPrediction;
-      const mapBrg = mapRef.current ? mapRef.current.getBearing() : mapBearingRef.current;
+      const map = mapRef.current;
+      const mapBrg = map ? map.getBearing() : mapBearingRef.current;
       mapBearingRef.current = mapBrg;
 
       for (const [id, m] of markersRef.current.entries()) {
@@ -1358,10 +1558,15 @@ export function TransportMap({
         }
       }
 
+      declutterFrameRef.current += 1;
+      if (map && declutterFrameRef.current % 2 === 0) {
+        declutterVehicleMarkers(map);
+      }
+
       rafRef.current = requestAnimationFrame(tick);
     };
     rafRef.current = requestAnimationFrame(tick);
-  }, []);
+  }, [declutterVehicleMarkers]);
 
   useEffect(() => {
     const onVisibility = () => {
@@ -1503,6 +1708,11 @@ export function TransportMap({
             removeTimer: null,
             awaitingTrack: needsTrack,
             revealTimer: null,
+            figDx: 0,
+            figDy: 0,
+            badgeDx: 0,
+            badgeDy: 0,
+            lastDeclutterSig: '',
           };
 
           el.addEventListener('click', (ev) => {
@@ -1682,7 +1892,6 @@ export function TransportMap({
       updateVehicleMarkers([]);
       onActiveRouteVehiclesCountRef.current(0);
       vehiclePollFailuresRef.current = 0;
-      setApiError(null);
       return;
     }
 
@@ -1851,14 +2060,9 @@ export function TransportMap({
 
       updateVehicleMarkers(Array.from(merged.values()));
       vehiclePollFailuresRef.current = 0;
-      setApiError(null);
     } catch (err) {
       if ((err as Error).name !== 'AbortError') {
         vehiclePollFailuresRef.current += 1;
-        // A single transient upstream failure must not hide an otherwise working live map.
-        if (vehiclePollFailuresRef.current >= 2) {
-          setApiError('Нет связи с сервером данных');
-        }
       }
     }
   }, [updateVehicleMarkers]);
@@ -1966,6 +2170,8 @@ export function TransportMap({
         const canvasHost = map.getCanvasContainer();
         const z = map.getZoom();
         const { bodyScale, badgeBoost } = computeMarkerScales(z);
+        vmScaleRef.current = bodyScale;
+        badgeBoostRef.current = badgeBoost;
         const bodyStr = bodyScale.toFixed(3);
         const boostStr = badgeBoost.toFixed(3);
         if (bodyStr !== lastBodyStr) {
@@ -2651,24 +2857,16 @@ export function TransportMap({
         </div>
       )}
 
-      {/* Top-left alerts only (network error / out-of-region) — no zoom/LOD clutter */}
-      {(apiError || outOfRegion) && (
+      {/* Top-left out-of-region pill — no network-error or zoom/LOD clutter */}
+      {outOfRegion && (
         <div className="map-status-stack">
-          {apiError && (
-            <div className="map-warning-pill ctrl-fade-in" role="alert">
-              {apiError}
-            </div>
-          )}
-
-          {outOfRegion && (
-            <button
-              type="button"
-              className="map-region-pill ctrl-fade-in"
-              onClick={handleReturnToRegion}
-            >
-              Вне выбранных населённых пунктов · Вернуться
-            </button>
-          )}
+          <button
+            type="button"
+            className="map-region-pill ctrl-fade-in"
+            onClick={handleReturnToRegion}
+          >
+            Вне выбранных населённых пунктов · Вернуться
+          </button>
         </div>
       )}
 

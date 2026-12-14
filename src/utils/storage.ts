@@ -177,11 +177,28 @@ export function saveCachedTramStopIds(settlementIds: string[], stopIds: string[]
   } satisfies CachedTramStops);
 }
 
-export function loadCachedCatalog(settlementIds: string[]): CatalogRouteEntry[] | null {
+const SCHEDULE_SYNC_KEY = 'tby_schedule_sync_at_v1';
+
+export function getLastScheduleSyncAt(): number | null {
+  const raw = safeRead<number | null>(SCHEDULE_SYNC_KEY, null);
+  return typeof raw === 'number' && Number.isFinite(raw) && raw > 0 ? raw : null;
+}
+
+export function touchLastScheduleSyncAt(ts = Date.now()): void {
+  safeWrite(SCHEDULE_SYNC_KEY, ts);
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new Event('tby-schedule-sync'));
+  }
+}
+
+export function loadCachedCatalog(
+  settlementIds: string[],
+  allowStale = false
+): CatalogRouteEntry[] | null {
   const key = [...settlementIds].sort().join(',');
   const cached = safeRead<CachedCatalog | null>(KEYS.CATALOG, null);
   if (!cached || cached.settlementKey !== key) return null;
-  if (Date.now() - cached.updatedAt > CATALOG_TTL_MS) return null;
+  if (!allowStale && Date.now() - cached.updatedAt > CATALOG_TTL_MS) return null;
   if (!Array.isArray(cached.routes)) return null;
   return cached.routes.map((r) => ({
     ...r,
@@ -193,11 +210,13 @@ export function loadCachedCatalog(settlementIds: string[]): CatalogRouteEntry[] 
 
 export function saveCachedCatalog(settlementIds: string[], routes: CatalogRouteEntry[]): void {
   const key = [...settlementIds].sort().join(',');
+  const now = Date.now();
   safeWrite(KEYS.CATALOG, {
     settlementKey: key,
-    updatedAt: Date.now(),
+    updatedAt: now,
     routes,
   } satisfies CachedCatalog);
+  touchLastScheduleSyncAt(now);
 }
 
 export interface BackupPayload {

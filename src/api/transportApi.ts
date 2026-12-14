@@ -27,6 +27,18 @@ import {
   loadCachedTracksBatch,
   saveCachedTrack,
 } from '../utils/trackCache';
+import {
+  loadPersistedRouteStops,
+  loadPersistedSchedule,
+  loadPersistedSchedulesForStop,
+  loadPersistedStopRoutes,
+  loadPersistedStopsInRect,
+  savePersistedRouteStops,
+  savePersistedSchedule,
+  savePersistedStopRoutes,
+  savePersistedStopsBatch,
+} from '../utils/transitCache';
+import { touchLastScheduleSyncAt } from '../utils/storage';
 
 // Browsers cannot forge Origin/Referer/User-Agent, so production always uses the
 // VPS relay. The local Vite proxy provides the same behaviour in development.
@@ -227,8 +239,18 @@ export async function getStopsInRectangle(
   se: GeoPoint,
   signal?: AbortSignal
 ): Promise<ApiStop[]> {
-  const list = await postNdjson<ApiStop>('GetStops', { Point1: nw, Point2: se }, signal);
-  return list.map(normalizeStop);
+  try {
+    const list = await postNdjson<ApiStop>('GetStops', { Point1: nw, Point2: se }, signal);
+    const normalized = list.map(normalizeStop);
+    if (normalized.length > 0) {
+      void savePersistedStopsBatch(normalized);
+    }
+    return normalized;
+  } catch (err) {
+    if ((err as Error).name === 'AbortError') throw err;
+    const offline = await loadPersistedStopsInRect(nw, se);
+    return offline.map(normalizeStop);
+  }
 }
 
 /**
@@ -300,14 +322,32 @@ export async function getStopRoutes(
   const cached = stopRoutesCache.get(cacheKey);
   if (cached) return cached;
 
-  const rawList = await postNdjson<ApiRouteSummary>(
-    'GetStopRouts',
-    { StopId: String(stopId), Types: types },
-    signal
-  );
-  const list = rawList.map(normalizeRouteSummary);
-  stopRoutesCache.set(cacheKey, list);
-  return list;
+  try {
+    const rawList = await postNdjson<ApiRouteSummary>(
+      'GetStopRouts',
+      { StopId: String(stopId), Types: types },
+      signal
+    );
+    const list = rawList.map(normalizeRouteSummary);
+    stopRoutesCache.set(cacheKey, list);
+    if (types.length >= 5) {
+      void savePersistedStopRoutes(String(stopId), list);
+    }
+    if (list.length > 0) touchLastScheduleSyncAt();
+    return list;
+  } catch (err) {
+    if ((err as Error).name === 'AbortError') throw err;
+    const persisted = await loadPersistedStopRoutes(String(stopId));
+    if (persisted) {
+      const allowed = new Set(types);
+      const filtered = persisted
+        .map(normalizeRouteSummary)
+        .filter((r) => allowed.has(r.Type));
+      stopRoutesCache.set(cacheKey, filtered);
+      return filtered;
+    }
+    return [];
+  }
 }
 
 /**
@@ -332,7 +372,7 @@ export async function getScoreboard(
 }
 
 /**
- * Full timetable for a specific stop + route (cached per session).
+ * Full timetable for a specific stop + route (cached in memory + IndexedDB for offline fallback).
  */
 export async function getSchedule(
   stopId: string,
@@ -343,26 +383,133 @@ export async function getSchedule(
   const cached = scheduleCache.get(cacheKey);
   if (cached) return cached;
 
-  const numRoute = Number(routeId);
-  const raw = await postJson<ApiScheduleResponse>(
-    'GetSchedule',
-    {
-      StopId: String(stopId),
-      RouteId: Number.isFinite(numRoute) ? numRoute : routeId,
-    },
-    signal
-  );
-  const data: ApiScheduleResponse = {
-    ...raw,
-    Items: Array.isArray(raw?.Items)
-      ? raw.Items.map((it) => ({
-          ...it,
-          StopName: normalizeTypographyQuotes(it?.StopName),
-        }))
-      : [],
-  };
-  scheduleCache.set(cacheKey, data);
-  return data;
+  try {
+    const numRoute = Number(routeId);
+    const raw = await postJson<ApiScheduleResponse>(
+      'GetSchedule',
+      {
+        StopId: String(stopId),
+        RouteId: Number.isFinite(numRoute) ? numRoute : routeId,
+      },
+      signal
+    );
+    const data: ApiScheduleResponse = {
+      ...raw,
+      Items: Array.isArray(raw?.Items)
+        ? raw.Items.map((it) => ({
+            ...it,
+            StopName: normalizeTypographyQuotes(it?.StopName),
+          }))
+        : [],
+    };
+    scheduleCache.set(cacheKey, data);
+    void savePersistedSchedule(String(stopId), routeId, data);
+    if (data.Items.length > 0) touchLastScheduleSyncAt();
+    return data;
+  } catch (err) {
+    if ((err as Error).name === 'AbortError') throw err;
+    const persisted = await loadPersistedSchedule(String(stopId), routeId);
+    if (persisted) {
+      scheduleCache.set(cacheKey, persisted);
+      return persisted;
+    }
+    return { Id: { StopId: String(stopId), RouteId: String(routeId) }, Items: [] };
+  }
+}
+
+/**
+ * Synthesizes upcoming scheduled departures for a stop from locally cached routes & timetables
+ * when the live scoreboard server is unreachable or slow (seamless offline timetable fallback).
+ */
+export async function buildOfflineScoreboardFromCache(
+  stopId: string,
+  enabledTypes: TransportType[],
+  now = new Date()
+): Promise<ApiScoreboardItem[]> {
+  const sid = String(stopId);
+  const allowed = new Set(enabledTypes);
+
+  let routes =
+    stopRoutesCache.get(makeStopKey(sid, [0, 1, 2, 3, 4])) ??
+    stopRoutesCache.get(makeStopKey(sid, enabledTypes));
+  if (!routes) {
+    const persisted = await loadPersistedStopRoutes(sid);
+    if (persisted) {
+      routes = persisted.map(normalizeRouteSummary);
+    }
+  }
+  if (!routes || routes.length === 0) return [];
+
+  const filteredRoutes = routes.filter((r) => allowed.has(r.Type));
+  if (filteredRoutes.length === 0) return [];
+
+  const routeIds = Array.from(new Set(filteredRoutes.map((r) => String(r.RouteId))));
+  const persistedSchedules = await loadPersistedSchedulesForStop(sid, routeIds);
+
+  // JS getDay(): 0=Sun..6=Sat -> API Days uses '1'=Mon..'7'=Sun
+  const jsDay = now.getDay();
+  const todayApiDay = String(jsDay === 0 ? 7 : jsDay);
+  const tomorrowApiDay = String(jsDay === 6 ? 7 : jsDay === 0 ? 1 : jsDay + 1);
+  const nowSec = now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds();
+
+  const out: ApiScoreboardItem[] = [];
+  const seenKeys = new Set<string>();
+
+  for (const r of filteredRoutes) {
+    const rid = String(r.RouteId);
+    const key = `${rid}|${r.FinishStopName}`;
+    if (seenKeys.has(key)) continue;
+    seenKeys.add(key);
+
+    const sched = scheduleCache.get(`${sid}|${rid}`) ?? persistedSchedules.get(rid);
+    if (!sched || !Array.isArray(sched.Items) || sched.Items.length === 0) continue;
+
+    const deltas: number[] = [];
+    for (const it of sched.Items) {
+      const h = Number(it.Hour);
+      const m = Number(it.Minutes);
+      if (!Number.isFinite(h) || !Number.isFinite(m)) continue;
+      const itemSec = h * 3600 + m * 60;
+      const daysStr = String(it.Days || '');
+      if (!daysStr || daysStr.includes(todayApiDay)) {
+        const d = itemSec - nowSec;
+        if (d >= -30) deltas.push(Math.max(0, d));
+      }
+      if (!daysStr || daysStr.includes(tomorrowApiDay)) {
+        const dNext = itemSec + 86400 - nowSec;
+        if (dNext >= 0 && dNext <= 86400) deltas.push(dNext);
+      }
+    }
+
+    if (deltas.length === 0) continue;
+    deltas.sort((a, b) => a - b);
+    // Deduplicate identical departure times
+    const uniq: number[] = [];
+    for (const d of deltas) {
+      if (uniq.length === 0 || d - uniq[uniq.length - 1] >= 30) {
+        uniq.push(d);
+        if (uniq.length >= 2) break;
+      }
+    }
+
+    out.push({
+      Type: r.Type,
+      Number: r.Number,
+      EndStop: r.FinishStopName,
+      RouteId: rid,
+      Info: uniq,
+      InfoM: [],
+      IsScheduled1: true,
+      IsScheduled2: true,
+      IdVehicle1: '',
+      IdVehicle2: '',
+      TrafficCategory: r.TrafficCategory,
+      RouteCategory: r.RouteCategory,
+    });
+  }
+
+  out.sort((a, b) => (a.Info[0] ?? 999999) - (b.Info[0] ?? 999999));
+  return out;
 }
 
 function awaitWithSignal<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
@@ -462,18 +609,43 @@ export async function getRouteStops(
   const key = String(routeId);
   if (routeStopsCache.has(key)) return routeStopsCache.get(key)!;
   const numId = Number(routeId);
-  const data = await postJson<ApiRouteStops>(
-    'GetRouteStops',
-    { RouteId: Number.isFinite(numId) ? numId : routeId },
-    signal
-  );
-  const normalized: ApiRouteStops = {
-    Route: data?.Route ? normalizeRouteSummary(data.Route) : data.Route,
-    StopsA: Array.isArray(data?.StopsA) ? data.StopsA.map(normalizeStop) : [],
-    StopsB: Array.isArray(data?.StopsB) ? data.StopsB.map(normalizeStop) : [],
-  };
-  routeStopsCache.set(key, normalized);
-  return normalized;
+  try {
+    const data = await postJson<ApiRouteStops>(
+      'GetRouteStops',
+      { RouteId: Number.isFinite(numId) ? numId : routeId },
+      signal
+    );
+    const normalized: ApiRouteStops = {
+      Route: data?.Route ? normalizeRouteSummary(data.Route) : data.Route,
+      StopsA: Array.isArray(data?.StopsA) ? data.StopsA.map(normalizeStop) : [],
+      StopsB: Array.isArray(data?.StopsB) ? data.StopsB.map(normalizeStop) : [],
+    };
+    routeStopsCache.set(key, normalized);
+    void savePersistedRouteStops(key, normalized);
+    if (normalized.StopsA.length > 0 || normalized.StopsB.length > 0) {
+      touchLastScheduleSyncAt();
+    }
+    return normalized;
+  } catch (err) {
+    if ((err as Error).name === 'AbortError') throw err;
+    const persisted = await loadPersistedRouteStops(key);
+    if (persisted) {
+      routeStopsCache.set(key, persisted);
+      return persisted;
+    }
+    return {
+      Route: {
+        RouteId: key,
+        Type: 0,
+        Number: '',
+        Direction: false,
+        StartStopName: '',
+        FinishStopName: '',
+      },
+      StopsA: [],
+      StopsB: [],
+    };
+  }
 }
 
 export function getCachedRouteTrack(routeId: string): ApiRouteTrack | undefined {
@@ -600,11 +772,12 @@ export async function fetchSettlementsRouteCatalog(
     }
   }
 
-  // Run with bounded concurrency
-  const CONCURRENCY = 4;
+  // Run with gentle bounded concurrency so adding many regions never saturates the relay
+  const CONCURRENCY = 2;
   let cursor = 0;
   async function worker() {
     while (cursor < queries.length) {
+      if (signal?.aborted) return;
       const q = queries[cursor++];
       try {
         const list = await getRectangleRoutes(q.nw, q.se, signal);
@@ -638,16 +811,19 @@ export async function fetchSettlementsRouteCatalog(
 
 /**
  * Resolves the exact set of StopIds served by tram routes (Type === 2) in the active settlements.
- * In Minsk there are only ~12 tram routes, so this finishes in under a second and is cached for 24h.
+ * Runs with gentle concurrency (max 2) so adding many regions at once never triggers server rate-limits.
  */
 export async function fetchSettlementTramStopIds(
   settlements: Settlement[],
   signal?: AbortSignal
 ): Promise<string[]> {
   const tramRouteIds = new Set<string>();
+  let sCursor = 0;
 
-  await Promise.all(
-    settlements.map(async (s) => {
+  async function settlementWorker() {
+    while (sCursor < settlements.length) {
+      if (signal?.aborted) return;
+      const s = settlements[sCursor++];
       const [minLng, minLat, maxLng, maxLat] = s.bbox;
       try {
         const list = await getRectangleRoutes(
@@ -663,14 +839,18 @@ export async function fetchSettlementTramStopIds(
       } catch {
         // ignore individual settlement failure
       }
-    })
+    }
+  }
+
+  await Promise.all(
+    Array.from({ length: Math.min(2, settlements.length) }, settlementWorker)
   );
 
   if (tramRouteIds.size === 0 || signal?.aborted) return [];
 
   const stopIds = new Set<string>();
   const ids = Array.from(tramRouteIds);
-  const CONCURRENCY = 4;
+  const CONCURRENCY = 2;
   let cursor = 0;
 
   async function worker() {

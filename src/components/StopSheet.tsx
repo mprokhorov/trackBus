@@ -10,11 +10,8 @@ import {
 } from 'react';
 import {
   IconBack,
-  IconClock,
   IconClose,
   IconMinskMetro,
-  IconRoute,
-  IconSignal,
   IconStar,
   IconStopShelter,
 } from './Icons';
@@ -40,6 +37,7 @@ import {
   normalizeTransportType,
 } from '../types/transport';
 import {
+  buildOfflineScoreboardFromCache,
   getCachedRouteTrack,
   getCachedSchedule,
   getCachedStopRoutes,
@@ -819,7 +817,20 @@ export function StopSheet({
         void enrichApproachingVehicles(items, signal);
       } catch (err) {
         if ((err as Error).name !== 'AbortError' && seq === boardReqSeqRef.current) {
-          setError('Не удалось загрузить табло прибытия');
+          // Seamless offline/poor-network fallback to locally cached timetable — never show "no connection"
+          const offlineItems = await buildOfflineScoreboardFromCache(
+            stop.StopId,
+            enabledTypes
+          );
+          if (!signal?.aborted && seq === boardReqSeqRef.current) {
+            if (offlineItems.length > 0) {
+              setScoreboard(offlineItems);
+              const nowWall = Date.now();
+              setBoardFetchedAt(nowWall);
+              setNowTs(nowWall);
+            }
+            setError(null);
+          }
         }
       } finally {
         if (!signal?.aborted && seq === boardReqSeqRef.current) {
@@ -1267,6 +1278,26 @@ export function StopSheet({
       setRoutes(unique);
       if (unique.length > 0) {
         setSelectedScheduleRouteId((prev) => prev ?? unique[0].RouteId);
+        // Gently warm IndexedDB schedule cache for this stop (max 8 routes, 2 concurrent) for offline fallback
+        const toWarm = unique
+          .filter((r) => !getCachedSchedule(stop.StopId, r.RouteId))
+          .slice(0, 8);
+        if (toWarm.length > 0) {
+          let cursor = 0;
+          const warmWorker = async () => {
+            while (cursor < toWarm.length) {
+              const r = toWarm[cursor++];
+              try {
+                await getSchedule(stop.StopId, r.RouteId);
+              } catch {
+                // best-effort background warm
+              }
+            }
+          };
+          void Promise.all(
+            Array.from({ length: Math.min(2, toWarm.length) }, warmWorker)
+          );
+        }
       }
     } catch {
       // handled gracefully
@@ -1564,7 +1595,6 @@ export function StopSheet({
           className={`sheet-tab ${tab === 'scoreboard' ? 'is-active' : ''}`}
           onClick={() => switchTab('scoreboard')}
         >
-          <IconSignal size={14} />
           <span>Табло</span>
         </button>
         <button
@@ -1574,7 +1604,6 @@ export function StopSheet({
           className={`sheet-tab ${tab === 'schedule' ? 'is-active' : ''}`}
           onClick={() => switchTab('schedule')}
         >
-          <IconClock size={14} />
           <span>Расписание</span>
         </button>
         <button
@@ -1584,7 +1613,6 @@ export function StopSheet({
           className={`sheet-tab ${tab === 'routes' ? 'is-active' : ''}`}
           onClick={() => switchTab('routes')}
         >
-          <IconRoute size={14} />
           <span>Маршруты</span>
         </button>
       </nav>

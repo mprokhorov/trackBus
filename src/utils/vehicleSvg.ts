@@ -264,6 +264,7 @@ export function renderVehicleMarkerHtml(params: {
   if (mode === 'classic') {
     return `
       <div class="vm-root vm-classic ${isFavorite ? 'is-fav' : ''} ${isSelected ? 'is-selected' : ''}">
+        <span class="vm-tether" style="--badge-bg: ${meta.minskColor}" aria-hidden="true"></span>
         <div class="vm-rotator" style="transform: rotate(${bearing}deg)">
           ${getClassicDropSvg(type)}
         </div>
@@ -280,6 +281,7 @@ export function renderVehicleMarkerHtml(params: {
   // Realistic top-down model mode
   return `
     <div class="vm-root vm-figure ${isFavorite ? 'is-fav' : ''} ${isSelected ? 'is-selected' : ''}">
+      <span class="vm-tether" style="--badge-bg: ${meta.minskColor}" aria-hidden="true"></span>
       <div class="vm-rotator" style="transform: rotate(${bearing}deg)">
         ${getVehicleFigureSvg(type, isSelected ? 1.06 : 0.92)}
       </div>

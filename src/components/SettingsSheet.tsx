@@ -1,4 +1,4 @@
-import { useState, type CSSProperties } from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
 import {
   IconBack,
   IconCheck,
@@ -25,6 +25,7 @@ import {
   getVehicleMiniGlyph,
 } from '../utils/vehicleSvg';
 import { triggerHaptic } from '../utils/haptics';
+import { getLastScheduleSyncAt } from '../utils/storage';
 
 interface SettingsSheetProps {
   settings: AppSettings;
@@ -80,6 +81,16 @@ export function SettingsSheet({
   onClose,
 }: SettingsSheetProps) {
   const [regionQuery, setRegionQuery] = useState('');
+  const [lastScheduleSyncAt, setLastScheduleSyncAt] = useState<number | null>(() =>
+    getLastScheduleSyncAt()
+  );
+
+  useEffect(() => {
+    const sync = () => setLastScheduleSyncAt(getLastScheduleSyncAt());
+    window.addEventListener('tby-schedule-sync', sync);
+    return () => window.removeEventListener('tby-schedule-sync', sync);
+  }, []);
+
   const { sheetRef, detent, isCollapsed, isExpanded, sheetStyle, dragBind } =
     useSheetDragClose(onClose, expandSignal, closing, {
       initialDetent: 'full',
@@ -465,6 +476,29 @@ export function SettingsSheet({
               );
             })}
           </InAppScrollY>
+        </div>
+
+        {/* 6. Offline timetable cache status */}
+        <div className="settings-card">
+          <div className="settings-sync-row">
+            <span className="settings-card-title" style={{ marginBottom: 0 }}>
+              Обновление расписания
+            </span>
+            <span className="settings-sync-time mono-num">
+              {lastScheduleSyncAt
+                ? new Intl.DateTimeFormat('ru-RU', {
+                    day: 'numeric',
+                    month: 'short',
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  }).format(new Date(lastScheduleSyncAt))
+                : 'Ещё не обновлялось'}
+            </span>
+          </div>
+          <p className="settings-card-hint" style={{ marginTop: 6, marginBottom: 0 }}>
+            Маршруты и расписания сохраняются на устройстве и показываются автоматически при
+            слабом интернете.
+          </p>
         </div>
       </AnimatedSheetBody>
     </section>

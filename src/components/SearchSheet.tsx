@@ -156,13 +156,18 @@ export function SearchSheet({
     fetchSettlementsRouteCatalog(settlements)
       .then((list) => {
         if (cancelled) return;
-        setCatalog(list);
         if (list.length > 0) {
+          setCatalog(list);
           saveCachedCatalog(settings.selectedSettlementIds, list);
+        } else {
+          const stale = loadCachedCatalog(settings.selectedSettlementIds, true);
+          if (stale && stale.length > 0) setCatalog(stale);
         }
       })
       .catch(() => {
-        // keep existing catalog if any
+        if (cancelled) return;
+        const stale = loadCachedCatalog(settings.selectedSettlementIds, true);
+        if (stale && stale.length > 0) setCatalog(stale);
       })
       .finally(() => {
         if (!cancelled) setLoadingCatalog(false);
@@ -226,7 +231,7 @@ export function SearchSheet({
     });
   }, [hasMinskSelected, query, typeFilter]);
 
-  // Surface transport routes filtered by selected transport category
+  // Surface transport routes filtered by selected transport category (all routes, no 40-item cap)
   const matchingSurfaceRoutes = useMemo(() => {
     if (typeFilter === 4) return [];
     const q = query.trim().toLowerCase();
@@ -248,8 +253,7 @@ export function SearchSheet({
           if (aExact !== bExact) return aExact - bExact;
         }
         return a.number.localeCompare(b.number, 'ru', { numeric: true });
-      })
-      .slice(0, 40);
+      });
   }, [catalog, query, typeFilter]);
 
   const totalMatches = matchingMetroLines.length + matchingSurfaceRoutes.length;

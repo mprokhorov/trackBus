@@ -796,10 +796,28 @@ input[type='range']::-webkit-slider-thumb {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  transform: scale(var(--vm-scale, 0.72));
+  transform: translate3d(var(--fig-dx, 0px), var(--fig-dy, 0px), 0)
+    scale(var(--vm-scale, 0.72));
   transform-origin: center center;
   opacity: 1;
   transition: opacity 0.48s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.vm-tether {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: var(--tether-len, 0px);
+  height: 1.75px;
+  border-radius: 2px;
+  background: var(--badge-bg, #141416);
+  box-shadow: 0 0 0 0.75px rgba(15, 23, 42, 0.35);
+  transform-origin: 0 50%;
+  transform: rotate(var(--tether-deg, 90deg));
+  opacity: var(--tether-op, 0);
+  pointer-events: none;
+  z-index: 0;
+  transition: opacity 0.18s ease;
 }
 
 .vehicle-marker-shell.is-entering .vm-root,
@@ -810,6 +828,8 @@ input[type='range']::-webkit-slider-thumb {
 }
 
 .vm-rotator {
+  position: relative;
+  z-index: 1;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -869,7 +889,9 @@ input[type='range']::-webkit-slider-thumb {
   position: absolute;
   bottom: -11px;
   left: 50%;
-  transform: translateX(-50%) scale(var(--vm-badge-boost, 1));
+  z-index: 3;
+  transform: translate3d(calc(-50% + var(--badge-dx, 0px)), var(--badge-dy, 0px), 0)
+    scale(var(--vm-badge-boost, 1));
   transform-origin: center top;
   display: inline-flex;
   align-items: center;
@@ -4011,6 +4033,20 @@ input[type='range']::-webkit-slider-thumb {
   font-size: 13px;
   color: var(--ink-secondary);
   line-height: 1.42;
+}
+
+.settings-sync-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.settings-sync-time {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-secondary);
+  white-space: nowrap;
 }
 
 .mode-toggle-grid {

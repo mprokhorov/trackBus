@@ -1949,28 +1949,29 @@ input[type='range']::-webkit-slider-thumb {
 .re-part-finish {
   display: inline;
   color: inherit;
+  font-weight: 600;
 }
 
 .re-prep {
   display: inline;
   font-weight: 400;
   font-size: inherit;
-  color: var(--ink-muted);
-  opacity: 0.76;
+  color: inherit;
+  opacity: 1;
   letter-spacing: 0;
 }
 
 .route-endpoints-v.is-sm .re-inline-flow,
 .route-endpoints-v.is-sm .re-single-text {
   font-size: 12.5px;
-  font-weight: 500;
+  font-weight: 600;
   line-height: 1.32;
 }
 
 .route-endpoints-v.is-md .re-inline-flow,
 .route-endpoints-v.is-md .re-single-text {
   font-size: 13.5px;
-  font-weight: 500;
+  font-weight: 600;
   line-height: 1.32;
 }
 
@@ -1985,7 +1986,8 @@ input[type='range']::-webkit-slider-thumb {
 .route-endpoints-v.is-lg .re-prep {
   font-weight: 400;
   font-size: inherit;
-  opacity: 0.74;
+  color: inherit;
+  opacity: 1;
 }
 
 .dir-endpoints {
@@ -2416,6 +2418,257 @@ input[type='range']::-webkit-slider-thumb {
 .scoreboard-list.is-mini .eta-chip {
   font-size: 13px;
   line-height: 1.15;
+}
+
+/* ===== Metro Mini-Scoreboard (mid detent) ===== */
+
+.scoreboard-list.is-mini.is-metro-mini {
+  justify-content: center;
+  gap: 10px;
+}
+
+.metro-mini-tile {
+  flex: 1 1 0;
+  min-width: 132px;
+  max-width: 204px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 6px;
+  padding: 4px 2px 4px;
+  border-radius: 14px;
+  border: 1px solid transparent;
+  background: transparent;
+  text-align: center;
+  cursor: pointer;
+  transition:
+    background-color 0.2s var(--ease-fluid),
+    transform 0.22s var(--ease-spring-snappy);
+}
+
+.metro-mini-tile:hover {
+  background: var(--surface-hover);
+}
+
+.metro-mini-tile:active {
+  transform: scale(0.97);
+}
+
+.metro-mini-pill {
+  position: relative;
+  width: 100%;
+  min-height: 36px;
+  padding: 7px 11px;
+  border-radius: 12px;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0) 56%),
+    var(--metro-color, #393186);
+  color: #ffffff;
+  font-size: 13px;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.34),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.16),
+    0 3px 10px -2px color-mix(in srgb, var(--metro-color, #393186) 44%, transparent);
+}
+
+.metro-mini-prep {
+  font-weight: 400;
+  color: inherit;
+  opacity: 1;
+}
+
+.metro-mini-dest {
+  font-weight: 700;
+  color: inherit;
+}
+
+.skeleton-mini-row.is-metro-mini {
+  justify-content: center;
+  gap: 10px;
+}
+
+.skeleton-mini-row.is-metro-mini .skeleton-mini-tile {
+  flex: 1 1 0;
+  max-width: 180px;
+}
+
+.skeleton-mini-row.is-metro-mini .skeleton-pill {
+  width: 100%;
+  height: 36px;
+  border-radius: 12px;
+}
+
+/* ===== Metro Full Scoreboard: Two Side-by-Side Station Rectangles ===== */
+
+.scoreboard-list.is-metro-columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+  align-items: stretch;
+}
+
+.scoreboard-list.is-metro-columns.is-single-col {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.metro-column-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  padding: 0;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--surface-card);
+  box-shadow: var(--shadow-card);
+  overflow: hidden;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color 0.16s ease,
+    background-color 0.16s ease,
+    transform 0.25s var(--ease-spring-snappy);
+}
+
+.metro-column-card:hover {
+  background: var(--surface-hover);
+}
+
+.metro-column-card:active {
+  transform: scale(0.985);
+}
+
+.metro-col-times {
+  position: relative;
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  padding: 12px 10px 9px;
+  box-shadow: inset 0 3px 0 0 var(--metro-color, #393186);
+  border-bottom: 1px solid var(--border);
+  background: color-mix(in srgb, var(--metro-color, #393186) 8%, transparent);
+}
+
+[data-theme='dark'] .metro-col-times {
+  background: color-mix(in srgb, var(--metro-color, #393186) 16%, transparent);
+}
+
+.metro-col-times .eta-chip {
+  font-size: 16px;
+  line-height: 1.15;
+}
+
+.metro-col-times .eta-sub {
+  font-size: 12.5px;
+  line-height: 1.15;
+}
+
+.metro-col-stations {
+  list-style: none;
+  margin: 0;
+  padding: 10px 10px 12px 11px;
+  display: flex;
+  flex-direction: column;
+}
+
+.metro-col-station {
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr);
+  align-items: stretch;
+  gap: 7px;
+  min-height: 24px;
+}
+
+.metro-col-rail {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+}
+
+.metro-col-rail::before,
+.metro-col-rail::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  width: 2.5px;
+  transform: translateX(-50%);
+  background: var(--metro-color, #393186);
+}
+
+.metro-col-rail::before {
+  top: 0;
+  height: 10px;
+}
+
+.metro-col-rail::after {
+  top: 10px;
+  bottom: 0;
+}
+
+.metro-col-station:first-child .metro-col-rail::before {
+  display: none;
+}
+
+.metro-col-station:last-child .metro-col-rail::after {
+  display: none;
+}
+
+.metro-col-dot {
+  position: relative;
+  z-index: 1;
+  width: 8px;
+  height: 8px;
+  margin-top: 6px;
+  border-radius: 50%;
+  background: var(--surface-card);
+  border: 2px solid var(--metro-color, #393186);
+  flex-shrink: 0;
+}
+
+.metro-col-station.is-current .metro-col-dot {
+  width: 10px;
+  height: 10px;
+  margin-top: 5px;
+  background: var(--metro-color, #393186);
+  border: none;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--metro-color, #393186) 24%, transparent);
+}
+
+.metro-col-station.is-terminus .metro-col-dot {
+  background: var(--metro-color, #393186);
+}
+
+.metro-col-name {
+  padding: 2.5px 0 6px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.25;
+  color: var(--ink-secondary);
+  word-break: break-word;
+}
+
+.metro-col-station:last-child .metro-col-name {
+  padding-bottom: 1px;
+}
+
+.metro-col-station.is-current .metro-col-name {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.metro-col-station.is-terminus .metro-col-name {
+  font-weight: 600;
+  color: var(--ink);
 }
 
 .sb-endpoints-wrap {

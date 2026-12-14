@@ -496,11 +496,10 @@ export function StopSheet({
   }
   const effectiveVisualDetent = detent === 'peek' ? lastOpenDetentRef.current : detent;
 
-  const isMiniScoreboard =
+  const isMetroScoreboard =
     tab === 'scoreboard' &&
-    effectiveVisualDetent === 'mid' &&
-    !isMetroStop &&
-    (scoreboard.length === 0 || scoreboard.some((it) => it.Type !== 4));
+    (isMetroStop || (scoreboard.length > 0 && scoreboard.every((it) => it.Type === 4)));
+  const isMiniScoreboard = tab === 'scoreboard' && effectiveVisualDetent === 'mid';
 
   const isMiniScoreboardRef = useRef(isMiniScoreboard);
   isMiniScoreboardRef.current = isMiniScoreboard;
@@ -1605,7 +1604,13 @@ export function StopSheet({
           >
             <div
               ref={scoreboardListRef}
-              className={`scoreboard-list ${isMiniScoreboard ? 'is-mini' : ''}`}
+              className={`scoreboard-list ${isMiniScoreboard ? 'is-mini' : ''} ${
+                isMiniScoreboard && isMetroScoreboard ? 'is-metro-mini' : ''
+              } ${
+                !isMiniScoreboard && isMetroScoreboard && scoreboard.length > 0
+                  ? `is-metro-columns ${scoreboard.length === 1 ? 'is-single-col' : ''}`
+                  : ''
+              }`}
               onPointerDown={handleMiniPointerDown}
               onPointerMove={handleMiniPointerMove}
               onPointerUp={handleMiniPointerEnd}
@@ -1616,8 +1621,11 @@ export function StopSheet({
               {loadingBoard &&
                 scoreboard.length === 0 &&
                 (isMiniScoreboard ? (
-                  <div className="skeleton-mini-row" aria-label="Загрузка табло">
-                    {Array.from({ length: 5 }).map((_, idx) => (
+                  <div
+                    className={`skeleton-mini-row ${isMetroScoreboard ? 'is-metro-mini' : ''}`}
+                    aria-label="Загрузка табло"
+                  >
+                    {Array.from({ length: isMetroScoreboard ? 2 : 5 }).map((_, idx) => (
                       <div key={idx} className="skeleton-mini-tile">
                         <span className="skeleton-pill" />
                         <span className="skeleton-bar skeleton-mini-eta" />
@@ -1711,15 +1719,75 @@ export function StopSheet({
                       }
                     : undefined;
 
-                  // Compact diagonal platform diagram on top for Minsk Metro directions
+                  // Minsk Metro scoreboard:
+                  // - mid (mini): compact badge "к <Конечная>" + nearest train ETA
+                  // - full: two side-by-side rectangles (left & right) with primary/secondary ETAs on top
+                  //   and vertical station list starting from the current station downward
                   if (metroLine) {
+                    if (isMiniScoreboard) {
+                      return (
+                        <button
+                          key={isExiting ? `exit-${rowKey}-${exitingMeta?.expiresAt}` : rowKey}
+                          data-sb-key={isExiting ? undefined : rowKey}
+                          type="button"
+                          aria-hidden={isExiting || undefined}
+                          tabIndex={isExiting ? -1 : undefined}
+                          className={`metro-mini-tile ${useInitialEnter ? 'list-item-enter' : ''} ${
+                            isExiting ? 'is-exiting' : ''
+                          }`}
+                          style={
+                            {
+                              '--metro-color': metroLine.color,
+                              ...(useInitialEnter ? { '--stagger-i': Math.min(idx, 8) } : {}),
+                              ...exitingPosStyle,
+                            } as CSSProperties
+                          }
+                          onClick={
+                            isExiting
+                              ? undefined
+                              : () => {
+                                  if (suppressMiniClickRef.current) {
+                                    suppressMiniClickRef.current = false;
+                                    return;
+                                  }
+                                  handleOpenRouteWithResolvedDir(
+                                    item.RouteId,
+                                    item.Number,
+                                    item.Type,
+                                    { finishStopName },
+                                    veh1
+                                  );
+                                }
+                          }
+                        >
+                          <span className="metro-mini-pill">
+                            <span className="metro-mini-prep">к{'\u00A0'}</span>
+                            <span className="metro-mini-dest">{finishStopName}</span>
+                          </span>
+                          <div className="scoreboard-times">
+                            {rec.primaryMinutes !== null && (
+                              <span
+                                className={`eta-chip mono-num ${
+                                  rec.isLivePrimary ? 'is-live' : 'is-sched'
+                                }`}
+                              >
+                                {formatEtaMinutes(rec.primaryMinutes, rec.isArriving)}
+                              </span>
+                            )}
+                          </div>
+                        </button>
+                      );
+                    }
+
                     const remainingStations = getRemainingMetroStations(metroLine, stop.StopName);
                     return (
-                      <div
+                      <button
                         key={isExiting ? `exit-${rowKey}-${exitingMeta?.expiresAt}` : rowKey}
                         data-sb-key={isExiting ? undefined : rowKey}
+                        type="button"
                         aria-hidden={isExiting || undefined}
-                        className={`metro-direction-card ${useInitialEnter ? 'list-item-enter' : ''} ${
+                        tabIndex={isExiting ? -1 : undefined}
+                        className={`metro-column-card ${useInitialEnter ? 'list-item-enter' : ''} ${
                           isExiting ? 'is-exiting' : ''
                         }`}
                         style={
@@ -1742,45 +1810,49 @@ export function StopSheet({
                                 )
                         }
                       >
-                        <MetroDiagonalStrip
-                          stations={remainingStations}
-                          color={metroLine.color}
-                        />
-                        <button
-                          type="button"
-                          className="metro-direction-head"
-                          tabIndex={isExiting ? -1 : undefined}
-                          onClick={
-                            isExiting
-                              ? undefined
-                              : (e) => {
-                                  e.stopPropagation();
-                                  handleOpenRouteWithResolvedDir(
-                                    item.RouteId,
-                                    item.Number,
-                                    item.Type,
-                                    { finishStopName },
-                                    veh1
-                                  );
-                                }
-                          }
+                        <div className="metro-col-times">
+                          {rec.primaryMinutes !== null && (
+                            <span
+                              className={`eta-chip mono-num ${
+                                rec.isLivePrimary ? 'is-live' : 'is-sched'
+                              }`}
+                            >
+                              {formatEtaMinutes(rec.primaryMinutes, rec.isArriving)}
+                            </span>
+                          )}
+                          {rec.secondaryMinutes !== null && (
+                            <span
+                              className={`eta-sub mono-num ${
+                                rec.isLiveSecondary ? 'is-live-text' : ''
+                              }`}
+                            >
+                              {formatEtaMinutes(rec.secondaryMinutes, rec.secondaryMinutes <= 0)}
+                            </span>
+                          )}
+                        </div>
+                        <ol
+                          className="metro-col-stations"
+                          aria-label={`Направление к ${finishStopName}`}
                         >
-                          <div className="scoreboard-times">
-                            {rec.primaryMinutes !== null && (
-                              <span
-                                className={`eta-chip mono-num ${rec.isLivePrimary ? 'is-live' : 'is-sched'}`}
+                          {remainingStations.map((stName, stIdx) => {
+                            const isCurrent = stIdx === 0;
+                            const isLast = stIdx === remainingStations.length - 1;
+                            return (
+                              <li
+                                key={`${stName}-${stIdx}`}
+                                className={`metro-col-station ${isCurrent ? 'is-current' : ''} ${
+                                  isLast ? 'is-terminus' : ''
+                                }`}
                               >
-                                {formatEtaMinutes(rec.primaryMinutes, rec.isArriving)}
-                              </span>
-                            )}
-                            {rec.secondaryMinutes !== null && (
-                              <span className={`eta-sub mono-num ${rec.isLiveSecondary ? 'is-live-text' : ''}`}>
-                                {formatEtaMinutes(rec.secondaryMinutes, rec.secondaryMinutes <= 0)}
-                              </span>
-                            )}
-                          </div>
-                        </button>
-                      </div>
+                                <span className="metro-col-rail" aria-hidden="true">
+                                  <span className="metro-col-dot" />
+                                </span>
+                                <span className="metro-col-name">{stName}</span>
+                              </li>
+                            );
+                          })}
+                        </ol>
+                      </button>
                     );
                   }
 

@@ -358,7 +358,17 @@ export function SearchSheet({
         })}
       </InAppScrollX>
 
-      <AnimatedSheetBody resetScrollKey={typeFilter} detent={detent}>
+      <AnimatedSheetBody
+        resetScrollKey={typeFilter}
+        detent={detent}
+        onSwipeX={(dir) => {
+          const idx = ALL_TRANSPORT_TYPES.indexOf(typeFilter);
+          const nextIdx = idx + (dir === 'next' ? 1 : -1);
+          if (nextIdx >= 0 && nextIdx < ALL_TRANSPORT_TYPES.length) {
+            handleSelectTypeFilter(ALL_TRANSPORT_TYPES[nextIdx]);
+          }
+        }}
+      >
         {/* Minsk Metro Lines (3 named lines with official colors) */}
         {typeFilter === 4 && (
           <div

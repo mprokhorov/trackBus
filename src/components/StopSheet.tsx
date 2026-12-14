@@ -1593,6 +1593,13 @@ export function StopSheet({
         resetScrollKey={`${tab}-${selectedTrip ? selectedTrip.timeLabel : 'grid'}`}
         detent={detent}
         fitContent={isMiniScoreboard}
+        onSwipeX={(dir) => {
+          const idx = TAB_ORDER.indexOf(tab);
+          const nextIdx = idx + (dir === 'next' ? 1 : -1);
+          if (nextIdx >= 0 && nextIdx < TAB_ORDER.length) {
+            switchTab(TAB_ORDER[nextIdx]);
+          }
+        }}
       >
         {tab === 'scoreboard' && (
           <div

@@ -41,8 +41,10 @@ interface AnimatedSheetBodyProps {
   resetScrollKey?: string | number;
   /** Current sheet detent ('peek' | 'mid' | 'full') */
   detent?: SheetDetent;
-  /** When true (ground mini-scoreboard in 'mid'), size body tightly to content height */
+  /** When true (mini-scoreboard in 'mid'), size body tightly to content height */
   fitContent?: boolean;
+  /** Optional horizontal swipe handler to switch tabs/filters inside the sheet */
+  onSwipeX?: (direction: 'next' | 'prev') => void;
 }
 
 /**
@@ -57,6 +59,7 @@ export function AnimatedSheetBody({
   resetScrollKey,
   detent = 'mid',
   fitContent = false,
+  onSwipeX,
 }: AnimatedSheetBodyProps) {
   const shellRef = useRef<HTMLDivElement | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
@@ -69,6 +72,8 @@ export function AnimatedSheetBody({
   detentRef.current = detent;
   const fitContentRef = useRef<boolean>(fitContent);
   fitContentRef.current = fitContent;
+  const onSwipeXRef = useRef(onSwipeX);
+  onSwipeXRef.current = onSwipeX;
 
   useInAppScrollbar(scrollRef, thumbRef, trackRef, 'y', { wrapRef: shellRef });
 
@@ -184,6 +189,162 @@ export function AnimatedSheetBody({
       scrollRef.current.scrollTop = 0;
     }
   }, [resetScrollKey]);
+
+  // Horizontal swipe-to-switch-tab gesture (touch + mouse), yielding to any inner horizontal scroller
+  const hasSwipeX = Boolean(onSwipeX);
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el || !hasSwipeX) return;
+
+    type SwipeState = {
+      startX: number;
+      startY: number;
+      startTime: number;
+      locked: 'none' | 'x' | 'y';
+      hScroller: HTMLElement | null;
+      startScrollLeft: number;
+      maxScrollLeft: number;
+    };
+
+    let swipe: SwipeState | null = null;
+    let suppressClickUntil = 0;
+
+    const findHorizontalScroller = (target: EventTarget | null): HTMLElement | null => {
+      let node = target instanceof HTMLElement ? target : null;
+      while (node && node !== el) {
+        if (node.scrollWidth > node.clientWidth + 4) {
+          const ovx = getComputedStyle(node).overflowX;
+          if (ovx === 'auto' || ovx === 'scroll') {
+            return node;
+          }
+        }
+        node = node.parentElement;
+      }
+      return null;
+    };
+
+    const startGesture = (x: number, y: number, target: EventTarget | null) => {
+      if (target instanceof HTMLElement && target.closest('input, textarea, select')) {
+        swipe = null;
+        return;
+      }
+      const hScroller = findHorizontalScroller(target);
+      swipe = {
+        startX: x,
+        startY: y,
+        startTime: performance.now(),
+        locked: 'none',
+        hScroller,
+        startScrollLeft: hScroller ? hScroller.scrollLeft : 0,
+        maxScrollLeft: hScroller ? Math.max(0, hScroller.scrollWidth - hScroller.clientWidth) : 0,
+      };
+    };
+
+    const moveGesture = (x: number, y: number) => {
+      if (!swipe || swipe.locked !== 'none') return;
+      const dx = x - swipe.startX;
+      const dy = y - swipe.startY;
+      if (Math.hypot(dx, dy) < 12) return;
+      swipe.locked = Math.abs(dx) > Math.abs(dy) * 1.25 ? 'x' : 'y';
+    };
+
+    const endGesture = (x: number, y: number) => {
+      const st = swipe;
+      swipe = null;
+      if (!st || st.locked === 'y') return;
+
+      const dx = x - st.startX;
+      const dy = y - st.startY;
+      const dt = performance.now() - st.startTime;
+
+      if (Math.abs(dx) < 46 || Math.abs(dx) < Math.abs(dy) * 1.4 || dt > 750) {
+        return;
+      }
+
+      const direction: 'next' | 'prev' = dx < 0 ? 'next' : 'prev';
+
+      // Yield to inner horizontal scrollers unless already at the edge and untouched
+      if (st.hScroller) {
+        const scrolledDelta = Math.abs(st.hScroller.scrollLeft - st.startScrollLeft);
+        if (scrolledDelta > 2) return;
+        if (direction === 'next' && st.startScrollLeft < st.maxScrollLeft - 2) return;
+        if (direction === 'prev' && st.startScrollLeft > 2) return;
+      }
+
+      suppressClickUntil = performance.now() + 180;
+      onSwipeXRef.current?.(direction);
+    };
+
+    const onTouchStart = (e: TouchEvent) => {
+      if (e.touches.length !== 1) {
+        swipe = null;
+        return;
+      }
+      const t = e.touches[0];
+      startGesture(t.clientX, t.clientY, e.target);
+    };
+
+    const onTouchMove = (e: TouchEvent) => {
+      if (e.touches.length !== 1) return;
+      const t = e.touches[0];
+      moveGesture(t.clientX, t.clientY);
+    };
+
+    const onTouchEnd = (e: TouchEvent) => {
+      const t = e.changedTouches[0];
+      if (!t) {
+        swipe = null;
+        return;
+      }
+      endGesture(t.clientX, t.clientY);
+    };
+
+    const onTouchCancel = () => {
+      swipe = null;
+    };
+
+    const onPointerDown = (e: PointerEvent) => {
+      if (e.pointerType !== 'mouse' || e.button !== 0) return;
+      startGesture(e.clientX, e.clientY, e.target);
+    };
+
+    const onPointerMove = (e: PointerEvent) => {
+      if (e.pointerType !== 'mouse') return;
+      moveGesture(e.clientX, e.clientY);
+    };
+
+    const onPointerUp = (e: PointerEvent) => {
+      if (e.pointerType !== 'mouse') return;
+      endGesture(e.clientX, e.clientY);
+    };
+
+    const onClickCapture = (e: MouseEvent) => {
+      if (performance.now() < suppressClickUntil) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    };
+
+    el.addEventListener('touchstart', onTouchStart, { passive: true });
+    el.addEventListener('touchmove', onTouchMove, { passive: true });
+    el.addEventListener('touchend', onTouchEnd, { passive: true });
+    el.addEventListener('touchcancel', onTouchCancel, { passive: true });
+    el.addEventListener('pointerdown', onPointerDown, { passive: true });
+    el.addEventListener('pointermove', onPointerMove, { passive: true });
+    el.addEventListener('pointerup', onPointerUp, { passive: true });
+    el.addEventListener('click', onClickCapture, true);
+
+    return () => {
+      el.removeEventListener('touchstart', onTouchStart);
+      el.removeEventListener('touchmove', onTouchMove);
+      el.removeEventListener('touchend', onTouchEnd);
+      el.removeEventListener('touchcancel', onTouchCancel);
+      el.removeEventListener('pointerdown', onPointerDown);
+      el.removeEventListener('pointermove', onPointerMove);
+      el.removeEventListener('pointerup', onPointerUp);
+      el.removeEventListener('click', onClickCapture, true);
+    };
+  }, [hasSwipeX]);
 
   return (
     <div ref={shellRef} className="sheet-body-shell">

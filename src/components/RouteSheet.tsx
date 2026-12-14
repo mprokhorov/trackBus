@@ -482,10 +482,7 @@ export function RouteSheet({
       )}
 
       <AnimatedSheetBody
-        minHeight={148}
         resetScrollKey={`${route.routeId}-${effectiveDir}`}
-        loading={isStopsLoading}
-        preserveHeight={navMode !== 'open'}
         detent={detent}
       >
         {isStopsLoading && (

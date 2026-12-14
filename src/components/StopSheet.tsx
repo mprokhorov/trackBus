@@ -357,7 +357,6 @@ export function StopSheet({
     wasMini: boolean;
   } | null>(null);
   const pendingMorphRef = useRef<MorphSnapshot | null>(null);
-  const skipMorphOnceRef = useRef(false);
   const morphTimerRef = useRef<number | null>(null);
   const miniSwipeRef = useRef<{
     pointerId: number;
@@ -402,13 +401,8 @@ export function StopSheet({
 
   const captureMorphBeforeChange = useCallback(
     (nextDetent: SheetDetent, prevDetent: SheetDetent) => {
-      if (skipMorphOnceRef.current) {
-        skipMorphOnceRef.current = false;
-        pendingMorphRef.current = null;
-        return;
-      }
-      const wasMini = prevDetent === 'mini';
-      const nextMini = nextDetent === 'mini';
+      const wasMini = prevDetent === 'mid';
+      const nextMini = nextDetent === 'mid';
       if (wasMini === nextMini || prevDetent === 'peek' || nextDetent === 'peek') {
         pendingMorphRef.current = null;
         return;
@@ -491,15 +485,12 @@ export function StopSheet({
 
   const { sheetRef, detent, isCollapsed, isExpanded, setDetent, sheetStyle, dragBind } =
     useSheetDragClose(onClose, expandSignal, closing, {
-      initialDetent: initialTab === 'scoreboard' && !isMetroStop ? 'mini' : 'mid',
-      hasMiniDetent: tab === 'scoreboard' && !isMetroStop,
+      initialDetent: 'mid',
       mapInteractSignal,
       onBeforeDetentChange: captureMorphBeforeChange,
     });
 
-  const lastOpenDetentRef = useRef<Exclude<SheetDetent, 'peek'>>(
-    initialTab === 'scoreboard' && !isMetroStop ? 'mini' : 'mid'
-  );
+  const lastOpenDetentRef = useRef<Exclude<SheetDetent, 'peek'>>('mid');
   if (detent !== 'peek') {
     lastOpenDetentRef.current = detent;
   }
@@ -507,7 +498,7 @@ export function StopSheet({
 
   const isMiniScoreboard =
     tab === 'scoreboard' &&
-    effectiveVisualDetent === 'mini' &&
+    effectiveVisualDetent === 'mid' &&
     !isMetroStop &&
     (scoreboard.length === 0 || scoreboard.some((it) => it.Type !== 4));
 
@@ -537,12 +528,12 @@ export function StopSheet({
       if (!st || st.pointerId !== e.pointerId || st.triggered) return;
       const dx = e.clientX - st.startX;
       const dy = e.clientY - st.startY;
-      // Clear upward swipe on mini-scoreboard opens mid-height full scoreboard cards
-      if (dy < -24 && Math.abs(dy) > Math.abs(dx) * 1.35) {
+      // Vertical swipe on mini-scoreboard: UP -> full detailed list, DOWN -> peek header
+      if (Math.abs(dy) > 24 && Math.abs(dy) > Math.abs(dx) * 1.35) {
         st.triggered = true;
         suppressMiniClickRef.current = true;
         triggerHaptic('light');
-        setDetent('mid');
+        setDetent(dy < 0 ? 'full' : 'peek');
       }
     },
     [setDetent]
@@ -566,10 +557,6 @@ export function StopSheet({
   const switchTab = (next: StopTab) => {
     if (next === tab) return;
     triggerHaptic('selection');
-    if (next !== 'scoreboard' && detent === 'mini') {
-      skipMorphOnceRef.current = true;
-      setDetent('mid');
-    }
     setTabDir(TAB_ORDER.indexOf(next) > TAB_ORDER.indexOf(tab) ? 'right' : 'left');
     setTab(next);
     onTabChange?.(next);
@@ -1497,13 +1484,6 @@ export function StopSheet({
       (currentScheduleKey !== null &&
         (loadingSchedule || loadedScheduleKey !== currentScheduleKey)));
 
-  const isBodyLoading =
-    tab === 'scoreboard'
-      ? loadingBoard && scoreboard.length === 0
-      : tab === 'routes'
-      ? loadingRoutes && routes.length === 0
-      : isScheduleLoading;
-
   const navClass =
     navMode === 'push' ? 'is-nav-push' : navMode === 'pop' ? 'is-nav-pop' : '';
 
@@ -1611,11 +1591,9 @@ export function StopSheet({
       </nav>
 
       <AnimatedSheetBody
-        minHeight={isMiniScoreboard ? 76 : 150}
         resetScrollKey={`${tab}-${selectedTrip ? selectedTrip.timeLabel : 'grid'}`}
-        loading={isBodyLoading}
-        preserveHeight={navMode !== 'open'}
         detent={detent}
+        fitContent={isMiniScoreboard}
       >
         {tab === 'scoreboard' && (
           <div

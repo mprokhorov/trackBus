@@ -33,10 +33,7 @@ import { RouteSheet } from './components/RouteSheet';
 import { SearchSheet } from './components/SearchSheet';
 import { FavoritesSheet } from './components/FavoritesSheet';
 import { SettingsSheet } from './components/SettingsSheet';
-import {
-  resetSharedSheetBodyHeight,
-  type SheetNavMode,
-} from './components/SheetMotion';
+import { type SheetNavMode } from './components/SheetMotion';
 
 type ActiveOverlay =
   | { kind: 'none' }
@@ -174,7 +171,6 @@ export default function App() {
       setCanGoBack(false);
       searchDraftRef.current = { query: '', typeFilter: 0 };
       stopTabByIdRef.current.clear();
-      resetSharedSheetBodyHeight();
       if (clearHighlight) setHighlightedVehicleId(null);
       setOverlay({ kind: 'none' });
       setIsClosing(false);

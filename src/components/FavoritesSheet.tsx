@@ -107,11 +107,7 @@ export function FavoritesSheet({
         </header>
       </div>
 
-      <AnimatedSheetBody
-        minHeight={180}
-        preserveHeight={navMode !== 'open'}
-        detent={detent}
-      >
+      <AnimatedSheetBody detent={detent}>
         {isEmpty && (
           <div className="empty-state-card panel-fade">
             <IconStar size={28} className="empty-star-icon" />

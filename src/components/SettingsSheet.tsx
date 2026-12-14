@@ -163,12 +163,7 @@ export function SettingsSheet({
         </header>
       </div>
 
-      <AnimatedSheetBody
-        className="settings-body"
-        minHeight={300}
-        preserveHeight={navMode !== 'open'}
-        detent={detent}
-      >
+      <AnimatedSheetBody className="settings-body" detent={detent}>
         {/* 1. Theme */}
         <div className="settings-card">
           <div className="settings-card-title">Тема оформления</div>

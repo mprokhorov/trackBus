@@ -253,9 +253,6 @@ export function SearchSheet({
   }, [catalog, query, typeFilter]);
 
   const totalMatches = matchingMetroLines.length + matchingSurfaceRoutes.length;
-  const isSearchLoading =
-    (typeFilter !== 4 && loadingCatalog && catalog.length === 0) ||
-    (query.trim().length >= 2 && searching && stops.length === 0);
   const navClass =
     navMode === 'push' ? 'is-nav-push' : navMode === 'pop' ? 'is-nav-pop' : '';
 
@@ -361,13 +358,7 @@ export function SearchSheet({
         })}
       </InAppScrollX>
 
-      <AnimatedSheetBody
-        minHeight={240}
-        resetScrollKey={typeFilter}
-        loading={isSearchLoading}
-        preserveHeight={navMode !== 'open'}
-        detent={detent}
-      >
+      <AnimatedSheetBody resetScrollKey={typeFilter} detent={detent}>
         {/* Minsk Metro Lines (3 named lines with official colors) */}
         {typeFilter === 4 && (
           <div

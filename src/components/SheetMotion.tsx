@@ -330,8 +330,8 @@ export function AnimatedSheetBody({
     el.addEventListener('touchend', onTouchEnd, { passive: true });
     el.addEventListener('touchcancel', onTouchCancel, { passive: true });
     el.addEventListener('pointerdown', onPointerDown, { passive: true });
-    el.addEventListener('pointermove', onPointerMove, { passive: true });
-    el.addEventListener('pointerup', onPointerUp, { passive: true });
+    window.addEventListener('pointermove', onPointerMove, { passive: true });
+    window.addEventListener('pointerup', onPointerUp, { passive: true });
     el.addEventListener('click', onClickCapture, true);
 
     return () => {
@@ -340,8 +340,8 @@ export function AnimatedSheetBody({
       el.removeEventListener('touchend', onTouchEnd);
       el.removeEventListener('touchcancel', onTouchCancel);
       el.removeEventListener('pointerdown', onPointerDown);
-      el.removeEventListener('pointermove', onPointerMove);
-      el.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
       el.removeEventListener('click', onClickCapture, true);
     };
   }, [hasSwipeX]);
@@ -628,15 +628,10 @@ export function useSheetDragClose(
     [commitDetent, computePeekOffset, springTo]
   );
 
-  const onPointerDown = useCallback(
-    (e: ReactPointerEvent<HTMLDivElement>) => {
-      if (closing) return;
-      if (e.button !== 0 && e.pointerType === 'mouse') return;
-      const target = e.target as HTMLElement | null;
-      if (target?.closest('button, input, a, select, textarea, label')) return;
-
+  const beginDrag = useCallback(
+    (pointerId: number, clientY: number, startedOnHandle: boolean) => {
       const sheetEl = sheetRef.current;
-      if (!sheetEl) return;
+      if (!sheetEl) return false;
 
       const p = physicsRef.current;
       const wasSpringing = p.mode === 'spring';
@@ -651,42 +646,37 @@ export function useSheetDragClose(
 
       const now = performance.now();
       dragStateRef.current = {
-        pointerId: e.pointerId,
-        startY: e.clientY,
-        lastY: e.clientY,
+        pointerId,
+        startY: clientY,
+        lastY: clientY,
         startOffset,
         peekMax,
         startedCollapsed: isPeek,
-        startedOnHandle: Boolean(target?.closest('.sheet-handle')),
-        samples: [{ y: e.clientY, t: now }],
+        startedOnHandle,
+        samples: [{ y: clientY, t: now }],
       };
 
       sheetEl.style.animation = 'none';
       sheetEl.classList.add('is-dragging');
       applyDomPosition(startOffset, peekMax, true);
-
-      try {
-        e.currentTarget.setPointerCapture(e.pointerId);
-      } catch {
-        // Ignore if pointer capture is unavailable
-      }
+      return true;
     },
-    [applyDomPosition, closing, computePeekOffset, stopSpring]
+    [applyDomPosition, computePeekOffset, stopSpring]
   );
 
-  const onPointerMove = useCallback(
-    (e: ReactPointerEvent<HTMLDivElement>) => {
+  const moveDrag = useCallback(
+    (pointerId: number, clientY: number) => {
       const st = dragStateRef.current;
-      if (!st || st.pointerId !== e.pointerId) return;
+      if (!st || st.pointerId !== pointerId) return;
 
       const now = performance.now();
-      st.lastY = e.clientY;
-      st.samples.push({ y: e.clientY, t: now });
+      st.lastY = clientY;
+      st.samples.push({ y: clientY, t: now });
       while (st.samples.length > 2 && now - st.samples[0].t > 90) {
         st.samples.shift();
       }
 
-      const raw = st.startOffset + (e.clientY - st.startY);
+      const raw = st.startOffset + (clientY - st.startY);
       let nextY: number;
       if (raw < 0) {
         nextY = rubberBand(raw, 64);
@@ -702,24 +692,16 @@ export function useSheetDragClose(
     [applyDomPosition]
   );
 
-  const finishPointer = useCallback(
-    (e: ReactPointerEvent<HTMLDivElement>, canceled = false) => {
+  const endDrag = useCallback(
+    (pointerId: number, clientY: number, canceled = false) => {
       const st = dragStateRef.current;
-      if (!st || st.pointerId !== e.pointerId) return;
+      if (!st || st.pointerId !== pointerId) return;
       dragStateRef.current = null;
-
-      try {
-        if (e.currentTarget.hasPointerCapture(e.pointerId)) {
-          e.currentTarget.releasePointerCapture(e.pointerId);
-        }
-      } catch {
-        // Ignore
-      }
 
       const sheetEl = sheetRef.current;
       sheetEl?.classList.remove('is-dragging');
 
-      const endY = canceled ? st.lastY : e.clientY;
+      const endY = canceled ? st.lastY : clientY;
       const dy = endY - st.startY;
       const now = performance.now();
       const oldest = st.samples[0];
@@ -809,6 +791,196 @@ export function useSheetDragClose(
       }
     },
     [commitDetent, onClose, springTo]
+  );
+
+  // Allow dragging the sheet by empty spaces inside tabs/body (outside interactive controls),
+  // yielding cleanly to vertical body scrolling and horizontal tab swipes.
+  useEffect(() => {
+    const sheetEl = sheetRef.current;
+    if (!sheetEl) return;
+
+    const EMPTY_DRAG_TOUCH_ID = -101;
+    const EMPTY_DRAG_MOUSE_ID = -102;
+
+    type PendingBodyDrag = {
+      id: number;
+      startX: number;
+      startY: number;
+      bodyEl: HTMLElement | null;
+      canScrollY: boolean;
+      active: boolean;
+    };
+
+    let pending: PendingBodyDrag | null = null;
+
+    const canStartEmptyDrag = (target: EventTarget | null): boolean => {
+      if (closing || dragStateRef.current) return false;
+      if (!(target instanceof HTMLElement)) return false;
+      if (target.closest('.sheet-drag-zone')) return false;
+      if (
+        target.closest(
+          'button, a, input, select, textarea, label, .scoreboard-list.is-mini, .inapp-scroll-x'
+        )
+      ) {
+        return false;
+      }
+      return true;
+    };
+
+    const initPending = (id: number, x: number, y: number, target: EventTarget | null) => {
+      if (!canStartEmptyDrag(target)) {
+        pending = null;
+        return;
+      }
+      const el = target as HTMLElement;
+      const bodyEl = el.closest('.sheet-body') as HTMLElement | null;
+      const canScrollY = bodyEl ? bodyEl.scrollHeight > bodyEl.clientHeight + 2 : false;
+      pending = { id, startX: x, startY: y, bodyEl, canScrollY, active: false };
+    };
+
+    const handleMove = (x: number, y: number, preventNative?: () => void) => {
+      if (!pending) return;
+      if (pending.active) {
+        preventNative?.();
+        moveDrag(pending.id, y);
+        return;
+      }
+
+      const dx = x - pending.startX;
+      const dy = y - pending.startY;
+      if (Math.hypot(dx, dy) < 10) return;
+
+      // Horizontal gesture -> yield to horizontal tab swipe
+      if (Math.abs(dx) > Math.abs(dy) * 1.1) {
+        pending = null;
+        return;
+      }
+
+      // Vertical gesture inside a scrollable body: allow native scroll when dragging up or already scrolled down
+      if (pending.bodyEl && pending.canScrollY) {
+        if (dy < 0 || pending.bodyEl.scrollTop > 1) {
+          pending = null;
+          return;
+        }
+      }
+
+      if (beginDrag(pending.id, pending.startY, false)) {
+        pending.active = true;
+        preventNative?.();
+        moveDrag(pending.id, y);
+      } else {
+        pending = null;
+      }
+    };
+
+    const handleEnd = (y: number, canceled = false) => {
+      const p = pending;
+      pending = null;
+      if (!p || !p.active) return;
+      endDrag(p.id, y, canceled);
+    };
+
+    const onTouchStart = (e: TouchEvent) => {
+      if (e.touches.length !== 1) {
+        pending = null;
+        return;
+      }
+      const t = e.touches[0];
+      initPending(EMPTY_DRAG_TOUCH_ID, t.clientX, t.clientY, e.target);
+    };
+
+    const onTouchMove = (e: TouchEvent) => {
+      if (!pending || pending.id !== EMPTY_DRAG_TOUCH_ID || e.touches.length !== 1) return;
+      const t = e.touches[0];
+      handleMove(t.clientX, t.clientY, () => {
+        if (e.cancelable) e.preventDefault();
+      });
+    };
+
+    const onTouchEnd = (e: TouchEvent) => {
+      if (!pending || pending.id !== EMPTY_DRAG_TOUCH_ID) return;
+      const t = e.changedTouches[0];
+      handleEnd(t ? t.clientY : pending.startY, false);
+    };
+
+    const onTouchCancel = () => {
+      if (!pending || pending.id !== EMPTY_DRAG_TOUCH_ID) return;
+      handleEnd(pending.startY, true);
+    };
+
+    const onMouseDown = (e: PointerEvent) => {
+      if (e.pointerType !== 'mouse' || e.button !== 0) return;
+      initPending(EMPTY_DRAG_MOUSE_ID, e.clientX, e.clientY, e.target);
+    };
+
+    const onMouseMove = (e: PointerEvent) => {
+      if (e.pointerType !== 'mouse' || !pending || pending.id !== EMPTY_DRAG_MOUSE_ID) return;
+      handleMove(e.clientX, e.clientY);
+    };
+
+    const onMouseUp = (e: PointerEvent) => {
+      if (e.pointerType !== 'mouse' || !pending || pending.id !== EMPTY_DRAG_MOUSE_ID) return;
+      handleEnd(e.clientY, false);
+    };
+
+    sheetEl.addEventListener('touchstart', onTouchStart, { passive: true });
+    sheetEl.addEventListener('touchmove', onTouchMove, { passive: false });
+    sheetEl.addEventListener('touchend', onTouchEnd, { passive: true });
+    sheetEl.addEventListener('touchcancel', onTouchCancel, { passive: true });
+    sheetEl.addEventListener('pointerdown', onMouseDown, { passive: true });
+    window.addEventListener('pointermove', onMouseMove, { passive: true });
+    window.addEventListener('pointerup', onMouseUp, { passive: true });
+
+    return () => {
+      sheetEl.removeEventListener('touchstart', onTouchStart);
+      sheetEl.removeEventListener('touchmove', onTouchMove);
+      sheetEl.removeEventListener('touchend', onTouchEnd);
+      sheetEl.removeEventListener('touchcancel', onTouchCancel);
+      sheetEl.removeEventListener('pointerdown', onMouseDown);
+      window.removeEventListener('pointermove', onMouseMove);
+      window.removeEventListener('pointerup', onMouseUp);
+    };
+  }, [beginDrag, closing, endDrag, moveDrag]);
+
+  const onPointerDown = useCallback(
+    (e: ReactPointerEvent<HTMLDivElement>) => {
+      if (closing) return;
+      if (e.button !== 0 && e.pointerType === 'mouse') return;
+      const target = e.target as HTMLElement | null;
+      if (target?.closest('button, input, a, select, textarea, label')) return;
+
+      if (!beginDrag(e.pointerId, e.clientY, Boolean(target?.closest('.sheet-handle')))) {
+        return;
+      }
+
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId);
+      } catch {
+        // Ignore if pointer capture is unavailable
+      }
+    },
+    [beginDrag, closing]
+  );
+
+  const onPointerMove = useCallback(
+    (e: ReactPointerEvent<HTMLDivElement>) => {
+      moveDrag(e.pointerId, e.clientY);
+    },
+    [moveDrag]
+  );
+
+  const finishPointer = useCallback(
+    (e: ReactPointerEvent<HTMLDivElement>, canceled = false) => {
+      try {
+        if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+          e.currentTarget.releasePointerCapture(e.pointerId);
+        }
+      } catch {
+        // Ignore
+      }
+      endDrag(e.pointerId, e.clientY, canceled);
+    },
+    [endDrag]
   );
 
   const sheetStyle: CSSProperties = {};

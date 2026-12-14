@@ -690,19 +690,24 @@ input[type='range']::-webkit-slider-thumb {
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .map-ctrl-btn:hover {
+  .map-ctrl-btn:hover:not(:disabled) {
     background: var(--surface-card);
   }
 
-  .map-zoom-group .map-ctrl-btn:hover {
+  .map-zoom-group .map-ctrl-btn:hover:not(:disabled) {
     background: var(--surface-hover);
   }
 }
 
-.map-ctrl-btn:active {
+.map-ctrl-btn:active:not(:disabled) {
   transform: scale(0.92);
   background: var(--surface-hover);
   transition: transform 0.08s var(--ease-press), background-color 0.08s ease;
+}
+
+.map-ctrl-btn:disabled {
+  opacity: 0.32;
+  cursor: default;
 }
 
 .map-ctrl-btn:focus-visible {

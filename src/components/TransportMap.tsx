@@ -243,6 +243,8 @@ export function TransportMap({
   const [mapReady, setMapReady] = useState(false);
   const [showCompass, setShowCompass] = useState(false);
   const showCompassRef = useRef(false);
+  const [zoomLimit, setZoomLimit] = useState<'min' | 'max' | null>(null);
+  const zoomLimitRef = useRef<'min' | 'max' | null>(null);
   const vmScaleRef = useRef(0.72);
   const badgeBoostRef = useRef(1);
   const declutterFrameRef = useRef(0);
@@ -2172,6 +2174,12 @@ export function TransportMap({
         const { bodyScale, badgeBoost } = computeMarkerScales(z);
         vmScaleRef.current = bodyScale;
         badgeBoostRef.current = badgeBoost;
+        const nextLimit: 'min' | 'max' | null =
+          z >= map.getMaxZoom() - 0.02 ? 'max' : z <= map.getMinZoom() + 0.02 ? 'min' : null;
+        if (nextLimit !== zoomLimitRef.current) {
+          zoomLimitRef.current = nextLimit;
+          setZoomLimit(nextLimit);
+        }
         const bodyStr = bodyScale.toFixed(3);
         const boostStr = badgeBoost.toFixed(3);
         if (bodyStr !== lastBodyStr) {
@@ -2903,7 +2911,9 @@ export function TransportMap({
           <button
             type="button"
             className="map-ctrl-btn"
+            disabled={zoomLimit === 'max'}
             onClick={(e) => {
+              if (zoomLimitRef.current === 'max') return;
               if (e.detail > 0) e.currentTarget.blur();
               triggerHaptic('selection');
               onMapInteractStartRef.current?.();
@@ -2916,7 +2926,9 @@ export function TransportMap({
           <button
             type="button"
             className="map-ctrl-btn"
+            disabled={zoomLimit === 'min'}
             onClick={(e) => {
+              if (zoomLimitRef.current === 'min') return;
               if (e.detail > 0) e.currentTarget.blur();
               triggerHaptic('selection');
               onMapInteractStartRef.current?.();

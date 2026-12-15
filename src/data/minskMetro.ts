@@ -419,6 +419,14 @@ export function getRoutePillStyle(
         cutoutColor: '#0E4B52',
         lineColor: '#00BAC9',
       };
+    case 5: // Belarus Railway (ГЛ / РЛЭ)
+      return {
+        backgroundColor: '#B9382C',
+        color: '#FFFFFF',
+        borderColor: '#8A251C',
+        cutoutColor: '#FDECEC',
+        lineColor: '#B9382C',
+      };
     case 3: // White-Gray Marshrutka
     default:
       return {

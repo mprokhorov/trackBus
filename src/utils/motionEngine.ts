@@ -629,6 +629,20 @@ const VEHICLE_PHYSICS: Record<TransportType, VehiclePhysicsProfile> = {
     lateralAccelComfortMs2: 2.0,
     isRailBogie: true,
   },
+  // Belarus Railway (timetable-based fallback profile)
+  5: {
+    wheelbaseM: 12.0,
+    anchorAheadOfRearRatio: 0.5,
+    maxSteerRad: 25 * DEG_TO_RAD,
+    maxSteerRateRadS: 1.5,
+    maxAccelMs2: 1.1,
+    comfortBrakeMs2: 1.3,
+    firmBrakeMs2: 2.2,
+    accelJerkMs3: 1.5,
+    releaseJerkMs3: 2.0,
+    lateralAccelComfortMs2: 1.5,
+    isRailBogie: true,
+  },
 };
 
 function getVehiclePhysicsProfile(type: TransportType): VehiclePhysicsProfile {

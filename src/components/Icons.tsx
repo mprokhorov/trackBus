@@ -692,3 +692,32 @@ export function IconMinskMetro({
   );
 }
 
+/**
+ * Crisp Belarus Railway suburban/city train icon (front silhouette + rails).
+ */
+export function IconTrain({ size = 20, className, style }: IconProps) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      className={className}
+      style={style}
+      aria-hidden="true"
+    >
+      <rect x="6" y="3.5" width="12" height="13.5" rx="3" stroke="currentColor" strokeWidth="1.9" />
+      <rect x="8.2" y="6" width="7.6" height="4.8" rx="1" stroke="currentColor" strokeWidth="1.6" />
+      <circle cx="9.2" cy="14" r="1.1" fill="currentColor" />
+      <circle cx="14.8" cy="14" r="1.1" fill="currentColor" />
+      <path
+        d="M8.5 17.2L6.2 20.8M15.5 17.2L17.8 20.8M6.5 20.2H17.5"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
+

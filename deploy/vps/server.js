@@ -1,7 +1,15 @@
 import http from 'node:http';
+import { RAIL_METHODS, RailError, handleRailMethod } from './rail.js';
 
 const PORT = Number(process.env.PORT || 3000);
 const ALLOWED_ORIGIN = process.env.ALLOWED_ORIGIN || 'https://track-bus-seven.vercel.app';
+const ALLOWED_ORIGINS = new Set([
+  ALLOWED_ORIGIN,
+  'https://track-bus-seven.vercel.app',
+  'https://mprokhorov.github.io',
+  'http://localhost:5173',
+  'http://127.0.0.1:4179',
+]);
 const ALLOWED_METHODS = new Set([
   'GetMap', 'GetStops', 'GetRectangleRoutes', 'GetVehiclePosition',
   'GetRectangleVehicles', 'GetRectangleClusterVehicles', 'GetOptimumRoutes',
@@ -28,16 +36,20 @@ const responseCache = new Map();
 const pendingRequests = new Map();
 const requestRates = new Map();
 
-const corsHeaders = {
-  'Access-Control-Allow-Origin': ALLOWED_ORIGIN,
-  'Access-Control-Allow-Methods': 'POST, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type, Accept-Language',
-  Vary: 'Origin',
-};
+function getCorsHeaders(req) {
+  const origin = req?.headers?.origin;
+  const allowOrigin = origin && ALLOWED_ORIGINS.has(origin) ? origin : ALLOWED_ORIGIN;
+  return {
+    'Access-Control-Allow-Origin': allowOrigin,
+    'Access-Control-Allow-Methods': 'POST, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type, Accept-Language',
+    Vary: 'Origin',
+  };
+}
 
-function sendJson(res, status, payload) {
+function sendJson(req, res, status, payload) {
   res.writeHead(status, {
-    ...corsHeaders,
+    ...getCorsHeaders(req),
     'Content-Type': 'application/json; charset=utf-8',
     'Cache-Control': 'no-store',
   });
@@ -111,9 +123,9 @@ async function loadUpstream(method, body, language) {
   };
 }
 
-function sendUpstream(res, result, cacheState) {
+function sendUpstream(req, res, result, cacheState) {
   res.writeHead(result.status, {
-    ...corsHeaders,
+    ...getCorsHeaders(req),
     'Content-Type': result.contentType,
     'Cache-Control': 'no-store',
     'X-Relay-Cache': cacheState,
@@ -123,26 +135,57 @@ function sendUpstream(res, result, cacheState) {
 
 const server = http.createServer(async (req, res) => {
   if (req.url === '/healthz') {
-    sendJson(res, 200, { ok: true });
+    sendJson(req, res, 200, { ok: true });
     return;
   }
   if (req.method === 'OPTIONS') {
-    res.writeHead(204, corsHeaders);
+    res.writeHead(204, getCorsHeaders(req));
     res.end();
     return;
   }
 
   const match = req.url?.match(/^\/api\/([A-Za-z]+)\/?$/);
   const method = match?.[1];
-  if (req.method !== 'POST' || !method || !ALLOWED_METHODS.has(method)) {
-    sendJson(res, 404, { error: 'Unknown API endpoint' });
+  const isRail = Boolean(method && RAIL_METHODS.has(method));
+  if (req.method !== 'POST' || !method || (!ALLOWED_METHODS.has(method) && !isRail)) {
+    sendJson(req, res, 404, { error: 'Unknown API endpoint' });
     return;
   }
   const clientIp = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || 'unknown')
     .split(',')[0]
     .trim();
   if (isRateLimited(clientIp)) {
-    sendJson(res, 429, { error: 'Too many requests' });
+    sendJson(req, res, 429, { error: 'Too many requests' });
+    return;
+  }
+
+  if (isRail) {
+    try {
+      const rawBody = await readBody(req);
+      let parsed = {};
+      if (rawBody.length > 0) {
+        try {
+          parsed = JSON.parse(rawBody.toString('utf8'));
+        } catch {
+          sendJson(req, res, 400, { error: 'Invalid JSON body' });
+          return;
+        }
+      }
+      const data = await handleRailMethod(method, parsed, {
+        apiKey: process.env.YANDEX_RASP_API_KEY || '',
+        dailyLimit: process.env.RAIL_DAILY_UPSTREAM_LIMIT,
+      });
+      sendJson(req, res, 200, data);
+    } catch (error) {
+      if (error instanceof RailError) {
+        sendJson(req, res, error.status, { code: error.code, error: error.message });
+      } else {
+        sendJson(req, res, 502, {
+          error: 'Rail API request failed',
+          detail: error instanceof Error ? error.message : String(error),
+        });
+      }
+    }
     return;
   }
 
@@ -152,7 +195,7 @@ const server = http.createServer(async (req, res) => {
     const cacheKey = `${method}\0${language}\0${body.toString('utf8')}`;
     const cached = responseCache.get(cacheKey);
     if (cached && cached.expiresAt > Date.now()) {
-      sendUpstream(res, cached, 'HIT');
+      sendUpstream(req, res, cached, 'HIT');
       return;
     }
     responseCache.delete(cacheKey);
@@ -172,12 +215,12 @@ const server = http.createServer(async (req, res) => {
         if (responseCache.size >= 200) responseCache.delete(responseCache.keys().next().value);
         responseCache.set(cacheKey, { ...result, expiresAt: Date.now() + ttl });
       }
-      sendUpstream(res, result, ttl > 0 ? cacheState : 'BYPASS');
+      sendUpstream(req, res, result, ttl > 0 ? cacheState : 'BYPASS');
     } finally {
       pendingRequests.delete(cacheKey);
     }
   } catch (error) {
-    sendJson(res, 502, {
+    sendJson(req, res, 502, {
       error: 'Upstream transport-by.app request failed',
       detail: error instanceof Error ? error.message : String(error),
     });

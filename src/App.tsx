@@ -29,11 +29,13 @@ import {
   type MapCameraSnapshot,
 } from './components/TransportMap';
 import { StopSheet, type StopTab } from './components/StopSheet';
+import { RailStationSheet, RailThreadSheet } from './components/RailSheets';
 import { RouteSheet } from './components/RouteSheet';
 import { SearchSheet } from './components/SearchSheet';
 import { FavoritesSheet } from './components/FavoritesSheet';
 import { SettingsSheet } from './components/SettingsSheet';
 import { type SheetNavMode } from './components/SheetMotion';
+import { RAIL_STOP_TYPE, type RailDeparture } from './types/rail';
 
 type ActiveOverlay =
   | { kind: 'none' }
@@ -41,6 +43,7 @@ type ActiveOverlay =
   | { kind: 'favorites' }
   | { kind: 'settings' }
   | { kind: 'stop'; stop: ApiStop }
+  | { kind: 'railThread'; stop: ApiStop; departure: RailDeparture }
   | { kind: 'route'; route: SelectedRouteState; vehicle: ApiVehicle | null };
 
 interface HistoryEntry {
@@ -55,6 +58,9 @@ function isSameOverlay(a: ActiveOverlay, b: ActiveOverlay): boolean {
   if (a.kind !== b.kind) return false;
   if (a.kind === 'stop' && b.kind === 'stop') {
     return a.stop.StopId === b.stop.StopId;
+  }
+  if (a.kind === 'railThread' && b.kind === 'railThread') {
+    return a.departure.uid === b.departure.uid && a.departure.departure === b.departure.departure;
   }
   if (a.kind === 'route' && b.kind === 'route') {
     return (
@@ -483,7 +489,40 @@ export default function App() {
         </nav>
 
         {/* Active Bottom Sheet */}
-        {overlay.kind === 'stop' && (
+        {overlay.kind === 'stop' && overlay.stop.StopType === RAIL_STOP_TYPE && (
+          <RailStationSheet
+            key={overlay.stop.StopId}
+            stop={overlay.stop}
+            isFavorite={favoriteStops.some((s) => s.stopId === overlay.stop.StopId)}
+            closing={isClosing}
+            expandSignal={sheetExpandSeq}
+            mapInteractSignal={sheetMidSeq}
+            navMode={navMode}
+            canGoBack={canGoBack}
+            onBack={goBackOverlay}
+            onToggleFavoriteStop={handleToggleFavoriteStop}
+            onOpenThread={(stop, departure) => openOverlay({ kind: 'railThread', stop, departure })}
+            onClose={() => closeOverlay()}
+          />
+        )}
+
+        {overlay.kind === 'railThread' && (
+          <RailThreadSheet
+            key={`${overlay.departure.uid}-${overlay.departure.departure}`}
+            stop={overlay.stop}
+            departure={overlay.departure}
+            closing={isClosing}
+            expandSignal={sheetExpandSeq}
+            mapInteractSignal={sheetMidSeq}
+            navMode={navMode}
+            canGoBack={canGoBack}
+            onBack={goBackOverlay}
+            onSelectStation={handleSelectStopFromList}
+            onClose={() => closeOverlay()}
+          />
+        )}
+
+        {overlay.kind === 'stop' && overlay.stop.StopType !== RAIL_STOP_TYPE && (
           <StopSheet
             key={overlay.stop.StopId}
             stop={overlay.stop}

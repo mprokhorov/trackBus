@@ -4824,3 +4824,308 @@ input[type='range']::-webkit-slider-thumb {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* ===== Belarus Railway: station mini-scoreboard, departures, and thread timeline ===== */
+.stop-title-badge.is-rail,
+.stop-dot-badge.is-rail,
+.fav-stop-star.is-rail {
+  background: rgba(185, 56, 44, 0.14);
+  color: #b9382c;
+}
+
+.rail-mini-scroll {
+  padding: 6px 14px 12px;
+}
+
+.rail-mini-row {
+  display: inline-flex;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.rail-mini-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-width: 112px;
+  max-width: 170px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.rail-mini-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  max-width: 100%;
+  padding: 6px 11px;
+  border-radius: 12px;
+  background: linear-gradient(180deg, #c74236 0%, #a52c21 100%);
+  color: #ffffff;
+  font-size: 13px;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    0 3px 10px -2px rgba(185, 56, 44, 0.36);
+}
+
+.rail-mini-pill.is-city {
+  background: linear-gradient(180deg, #c9384f 0%, #a52438 100%);
+}
+
+.rail-mini-pill.is-regional_economy {
+  background: linear-gradient(180deg, #b3592d 0%, #8e421d 100%);
+}
+
+.rail-mini-time {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--ink);
+  line-height: 1.2;
+}
+
+.rail-service-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 48px;
+  height: 30px;
+  padding: 0 4px;
+  border-radius: 10px;
+  background: linear-gradient(180deg, #c74236 0%, #a52c21 100%);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+
+.rail-service-badge.is-city {
+  background: linear-gradient(180deg, #c9384f 0%, #a52438 100%);
+}
+
+.rail-service-badge.is-regional_economy {
+  background: linear-gradient(180deg, #b3592d 0%, #8e421d 100%);
+}
+
+.rail-departure-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 4px 12px 12px;
+}
+
+.rail-departure-row {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: 100%;
+  padding: 11px 12px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--surface-card);
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+
+.rail-departure-row:active {
+  transform: scale(0.985);
+}
+
+.rail-departure-main {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.rail-departure-title {
+  font-size: 13.5px;
+  line-height: 1.25;
+}
+
+.rail-departure-sub {
+  overflow: hidden;
+  color: var(--ink-secondary);
+  font-size: 11px;
+  line-height: 1.3;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.rail-departure-time {
+  display: flex;
+  flex: 0 0 auto;
+  min-width: 62px;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  text-align: center;
+}
+
+.rail-departure-time strong {
+  font-size: 17px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.rail-departure-time > span {
+  color: var(--ink-secondary);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.rail-meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.rail-platform {
+  display: inline-flex;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: rgba(185, 56, 44, 0.12);
+  color: #a52c21;
+  font-size: 10.5px;
+  font-weight: 700;
+}
+
+.rail-delay {
+  font-size: 10.5px;
+  font-weight: 700;
+}
+
+.rail-delay.is-late {
+  color: var(--danger);
+}
+
+.rail-delay.is-early {
+  color: var(--live);
+}
+
+.rail-thread-list {
+  margin: 0;
+  padding: 6px 14px 14px;
+  list-style: none;
+}
+
+.rail-thread-stop {
+  position: relative;
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+  gap: 10px;
+  min-height: 54px;
+  padding: 8px 6px;
+  border-radius: 12px;
+  color: var(--ink);
+  transition: background-color 0.15s ease;
+}
+
+.rail-thread-stop.is-clickable {
+  cursor: pointer;
+}
+
+.rail-thread-stop.is-clickable:hover {
+  background: var(--surface-hover, rgba(128, 128, 128, 0.06));
+}
+
+.rail-thread-rail {
+  position: relative;
+  display: flex;
+  justify-content: center;
+}
+
+.rail-thread-rail::before {
+  content: '';
+  position: absolute;
+  top: -10px;
+  bottom: -10px;
+  width: 3px;
+  background: rgba(185, 56, 44, 0.28);
+}
+
+.rail-thread-stop:first-child .rail-thread-rail::before {
+  top: 12px;
+}
+
+.rail-thread-stop:last-child .rail-thread-rail::before {
+  bottom: calc(100% - 12px);
+}
+
+.rail-thread-rail > span {
+  z-index: 1;
+  width: 10px;
+  height: 10px;
+  margin-top: 5px;
+  border: 2.5px solid #b9382c;
+  border-radius: 50%;
+  background: var(--surface-solid);
+}
+
+.rail-thread-stop.is-current .rail-thread-rail > span {
+  background: #b9382c;
+  box-shadow: 0 0 0 4px rgba(185, 56, 44, 0.18);
+}
+
+.rail-thread-main {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.rail-thread-main > strong {
+  font-size: 13.5px;
+  line-height: 1.3;
+}
+
+.rail-current-label {
+  color: #b9382c;
+  font-size: 10.5px;
+  font-weight: 700;
+}
+
+.rail-thread-times {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  color: var(--ink-secondary);
+  font-size: 10px;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.rail-thread-times b {
+  color: var(--ink);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.rail-source-footer {
+  padding: 6px 16px 18px;
+  text-align: center;
+  font-size: 11px;
+}
+
+.rail-source-footer a {
+  color: var(--ink-muted);
+  text-decoration: none;
+}
+
+.rail-source-footer a:hover {
+  text-decoration: underline;
+}
+

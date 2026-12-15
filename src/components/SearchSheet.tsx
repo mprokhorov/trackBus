@@ -8,6 +8,7 @@ import {
   IconSettings,
   IconStar,
   IconStopShelter,
+  IconTrain,
 } from './Icons';
 import { RouteEndpoints } from './RouteEndpoints';
 import { RoutePill } from './RoutePill';
@@ -33,6 +34,8 @@ import {
   fetchSettlementsRouteCatalog,
   searchStopsAndPlaces,
 } from '../api/transportApi';
+import { getRailStations } from '../api/railApi';
+import { RAIL_STOP_TYPE, railStationToStop, type RailStation } from '../types/rail';
 import { getSelectedSettlements } from '../data/settlements';
 import {
   MINSK_METRO_LINES,
@@ -92,6 +95,50 @@ export function SearchSheet({
   const [stops, setStops] = useState<ApiStop[]>([]);
   const [addresses, setAddresses] = useState<SearchAddressHit[]>([]);
   const [searching, setSearching] = useState(false);
+  const [railStations, setRailStations] = useState<RailStation[]>([]);
+  const [loadingRail, setLoadingRail] = useState(false);
+  const [railError, setRailError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (typeFilter !== RAIL_STOP_TYPE || railStations.length > 0) return;
+    let cancelled = false;
+    setLoadingRail(true);
+    setRailError(null);
+    getRailStations()
+      .then((res) => {
+        if (!cancelled) setRailStations(res.stations);
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          const msg = err instanceof Error ? err.message : String(err);
+          setRailError(
+            msg === 'RAIL_NOT_CONFIGURED'
+              ? 'Ключ Яндекс Расписаний не настроен на сервере.'
+              : 'Не удалось загрузить список станций БЖД.'
+          );
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingRail(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [typeFilter, railStations.length]);
+
+  const filteredRailStations = useMemo(() => {
+    if (typeFilter !== RAIL_STOP_TYPE) return [];
+    const q = query.trim().toLowerCase();
+    const list = q
+      ? railStations.filter(
+          (st) =>
+            st.title.toLowerCase().includes(q) ||
+            st.settlement.toLowerCase().includes(q) ||
+            st.region.toLowerCase().includes(q)
+        )
+      : railStations;
+    return list.slice(0, 60);
+  }, [typeFilter, query, railStations]);
 
   const inputRef = useRef<HTMLInputElement | null>(null);
   const { sheetRef, detent, isCollapsed, isExpanded, expand, sheetStyle, dragBind } =
@@ -540,8 +587,55 @@ export function SearchSheet({
           </div>
         )}
 
+        {/* Belarus Railway stations when Электрички tab is active */}
+        {typeFilter === RAIL_STOP_TYPE && (
+          <div className="search-section">
+            <div className="section-label">
+              Станции и о.п. БЖД {loadingRail ? '' : `(${filteredRailStations.length})`}
+            </div>
+            {loadingRail && (
+              <div className="skeleton-stack" aria-label="Загрузка станций БЖД">
+                {Array.from({ length: 4 }).map((_, idx) => (
+                  <div key={idx} className="skeleton-row-card">
+                    <span className="skeleton-square" />
+                    <div className="skeleton-col">
+                      <span className="skeleton-bar" style={{ width: `${55 + idx * 10}%` }} />
+                      <span className="skeleton-bar short" style={{ width: '40%' }} />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+            {railError && <div className="empty-inline">{railError}</div>}
+            {!loadingRail && !railError && filteredRailStations.length === 0 && (
+              <div className="empty-inline">Станции не найдены</div>
+            )}
+            {filteredRailStations.map((st, idx) => {
+              const stop = railStationToStop(st);
+              const cleanAddr = formatStopAddress(stop.Address);
+              return (
+                <button
+                  key={st.id}
+                  type="button"
+                  className="search-stop-row list-item-enter"
+                  style={{ '--stagger-i': Math.min(idx, 8) } as CSSProperties}
+                  onClick={() => onSelectStop(stop)}
+                >
+                  <span className="stop-dot-badge is-rail">
+                    <IconTrain size={16} />
+                  </span>
+                  <div className="search-stop-text">
+                    <div className="search-stop-name">{st.title}</div>
+                    {cleanAddr && <div className="search-stop-addr">{cleanAddr}</div>}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        )}
+
         {/* Matching Stops */}
-        {query.trim().length >= 2 && (
+        {typeFilter !== RAIL_STOP_TYPE && query.trim().length >= 2 && (
           <div className="search-section">
             <div className="section-label">
               Остановки {searching ? '' : `(${stops.length})`}

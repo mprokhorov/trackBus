@@ -60,6 +60,8 @@ import {
 } from '../utils/storage';
 import { renderVehicleMarkerHtml } from '../utils/vehicleSvg';
 import { motionEngine } from '../utils/motionEngine';
+import { getRailStations } from '../api/railApi';
+import { RAIL_STOP_TYPE, type RailStation } from '../types/rail';
 
 export interface MapCameraSnapshot {
   center: [number, number];
@@ -279,6 +281,7 @@ export function TransportMap({
 
   // Data caches for map layers
   const regularStopsRef = useRef<ApiStop[]>([]);
+  const railStationsRef = useRef<RailStation[]>([]);
   const tramStopIdsRef = useRef<Set<string>>(new Set());
   const favTracksRef = useRef<Map<string, ApiRouteTrack>>(new Map());
   const selectedTrackRef = useRef<ApiRouteTrack | null>(null);
@@ -552,6 +555,37 @@ export function TransportMap({
       }
     }
 
+    if (!map.hasImage('rail-station-pin')) {
+      const img = makeSquareBadge(28, '#B9382C', (ctx, c) => {
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.fillStyle = '#FFFFFF';
+        ctx.lineWidth = 1.6;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        ctx.roundRect(c - 5.6, c - 7.2, 11.2, 13.2, 2.4);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.rect(c - 3.9, c - 5.3, 7.8, 4.3);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(c - 2.9, c + 3.0, 0.95, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(c + 2.9, c + 3.0, 0.95, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(c - 3.6, c + 6.0);
+        ctx.lineTo(c - 5.5, c + 8.1);
+        ctx.moveTo(c + 3.6, c + 6.0);
+        ctx.lineTo(c + 5.5, c + 8.1);
+        ctx.moveTo(c - 5.2, c + 8.1);
+        ctx.lineTo(c + 5.2, c + 8.1);
+        ctx.stroke();
+      });
+      if (img) map.addImage('rail-station-pin', img, { pixelRatio: spriteDpr });
+    }
+
     if (!map.hasImage('fav-stop-pin')) {
       const img = makeSquareBadge(29, '#D97706', (ctx, c) => {
         ctx.fillStyle = '#FFFFFF';
@@ -648,6 +682,7 @@ export function TransportMap({
         addSourceIfMissing('selected-route-src', true);
         addSourceIfMissing('selected-route-stops-src');
         addSourceIfMissing('regular-stops-src');
+        addSourceIfMissing('rail-stations-src');
         addSourceIfMissing('fav-stops-src');
 
         // 1. Favorite routes track lines (crisp binary threshold at FAV_ROUTES_ZOOM with 480ms GPU fade)
@@ -819,6 +854,47 @@ export function TransportMap({
           });
         }
 
+        // Belarus Railway stations & halts (non-linear zoom scaling, clean collision padding)
+        if (!map.getLayer('rail-stations-circle')) {
+          map.addLayer({
+            id: 'rail-stations-circle',
+            type: 'symbol',
+            source: 'rail-stations-src',
+            minzoom: 10.5,
+            layout: {
+              'icon-image': 'rail-station-pin',
+              'icon-size': ['interpolate', ['exponential', 1.35], ['zoom'], 10.5, 0.56, 14, 0.84, 18, 1.12],
+              'icon-allow-overlap': false,
+              'icon-padding': 2,
+              'symbol-sort-key': 0,
+            },
+          });
+        }
+        if (!map.getLayer('rail-stations-label')) {
+          map.addLayer({
+            id: 'rail-stations-label',
+            type: 'symbol',
+            source: 'rail-stations-src',
+            minzoom: 11.5,
+            layout: {
+              'text-field': ['get', 'stopName'],
+              'text-font': ['Open Sans Semibold'],
+              'text-size': ['interpolate', ['exponential', 1.35], ['zoom'], 11.5, 9.5, 18, 13.5],
+              'text-offset': [0, 1.25],
+              'text-anchor': 'top',
+              'text-max-width': 11,
+              'text-optional': true,
+              'text-padding': 3,
+            },
+            paint: {
+              'text-color': isDarkSurface ? '#FF9B91' : '#91261C',
+              'text-halo-color': haloColor,
+              'text-halo-width': 1,
+              'text-halo-blur': 0.4,
+            },
+          });
+        }
+
         // 4. Stops along selected route (same squircle pin shape & crisp glyph as regular stops, tinted in route color)
         if (!map.getLayer('selected-route-stops-circle')) {
           map.addLayer({
@@ -918,6 +994,34 @@ export function TransportMap({
     },
     [registerStopImages]
   );
+
+  const syncRailStationsSource = useCallback(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    const source = map.getSource('rail-stations-src') as maplibregl.GeoJSONSource | undefined;
+    if (!source) return;
+    if (!settingsRef.current.enabledTypes.includes(RAIL_STOP_TYPE)) {
+      source.setData(EMPTY_FC);
+      return;
+    }
+    const favoriteIds = new Set(favStopsRef.current.map((stop) => stop.stopId));
+    source.setData({
+      type: 'FeatureCollection',
+      features: railStationsRef.current
+        .filter((station) => !favoriteIds.has(station.id))
+        .map((station) => ({
+          type: 'Feature',
+          geometry: { type: 'Point', coordinates: [station.lng, station.lat] },
+          properties: {
+            stopId: station.id,
+            stopName: station.title,
+            address: [station.settlement, station.region].filter(Boolean).join(', '),
+            bearing: 0,
+            stopType: RAIL_STOP_TYPE,
+          },
+        })),
+    });
+  }, []);
 
   // Update ONLY regular-stops-src so viewport stop refreshes never re-tile route lines
   const syncRegularStopsSource = useCallback(() => {
@@ -1073,6 +1177,7 @@ export function TransportMap({
 
     // Regular stops (kept intact during 480ms fade-out; cleared only by post-fade timer when zoomed out)
     syncRegularStopsSource();
+    syncRailStationsSource();
 
     // Selected route track + stops (always visible while a route is selected)
     const selRouteSrc = map.getSource('selected-route-src') as maplibregl.GeoJSONSource | undefined;
@@ -1164,7 +1269,32 @@ export function TransportMap({
         selStopsSrc.setData(EMPTY_FC);
       }
     }
-  }, [ensureCustomLayers, syncRegularStopsSource]);
+  }, [ensureCustomLayers, syncRegularStopsSource, syncRailStationsSource]);
+
+  const railwayEnabled = settings.enabledTypes.includes(RAIL_STOP_TYPE);
+  useEffect(() => {
+    if (!mapReady || !railwayEnabled) {
+      syncRailStationsSource();
+      return;
+    }
+    if (railStationsRef.current.length > 0) {
+      syncRailStationsSource();
+      return;
+    }
+    let cancelled = false;
+    getRailStations()
+      .then((res) => {
+        if (cancelled) return;
+        railStationsRef.current = res.stations;
+        syncRailStationsSource();
+      })
+      .catch(() => {
+        // Search and station sheets surface any configuration/network error directly.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [mapReady, railwayEnabled, syncRailStationsSource]);
 
   // Load exact tram stop IDs for active settlements (instant from 24h cache, debounced background refresh)
   const settlementKey = settings.selectedSettlementIds.slice().sort().join(',');
@@ -2319,6 +2449,7 @@ export function TransportMap({
         'fav-stops-circle',
         'selected-route-stops-circle',
         'regular-stops-circle',
+        'rail-stations-circle',
       ];
 
       const queryNearbyStop = (point: maplibregl.Point, pad: number) => {

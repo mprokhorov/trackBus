@@ -6,6 +6,7 @@ import {
   IconRoute,
   IconStar,
   IconStopShelter,
+  IconTrain,
   IconTrash,
 } from './Icons';
 import { RouteEndpoints } from './RouteEndpoints';
@@ -148,9 +149,15 @@ export function FavoritesSheet({
                       })
                     }
                   >
-                    <span className={`fav-stop-star ${st.stopType === 2 ? 'is-metro' : ''}`}>
+                    <span
+                      className={`fav-stop-star ${
+                        st.stopType === 2 ? 'is-metro' : st.stopType === 5 ? 'is-rail' : ''
+                      }`}
+                    >
                       {st.stopType === 2 ? (
                         <IconMinskMetro size={26} />
+                      ) : st.stopType === 5 ? (
+                        <IconTrain size={16} />
                       ) : (
                         <IconStar size={15} filled />
                       )}

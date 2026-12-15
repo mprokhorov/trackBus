@@ -135,9 +135,29 @@ function normalizeSettings(raw: LegacySettings | undefined): AppSettings {
   };
 }
 
+const RAIL_MIGRATED_KEY = 'tby_rail_enabled_migrated_v1';
+
 export function loadSettings(): AppSettings {
   const raw = safeRead<LegacySettings>(KEYS.SETTINGS, {});
-  return normalizeSettings(raw);
+  const settings = normalizeSettings(raw);
+  try {
+    if (!window.localStorage.getItem(RAIL_MIGRATED_KEY)) {
+      window.localStorage.setItem(RAIL_MIGRATED_KEY, '1');
+      if (!settings.enabledTypes.includes(5)) {
+        const next: AppSettings = {
+          ...settings,
+          enabledTypes: ([...settings.enabledTypes, 5] as AppSettings['enabledTypes']).sort(
+            (a, b) => a - b
+          ),
+        };
+        saveSettings(next);
+        return next;
+      }
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return settings;
 }
 
 export function saveSettings(settings: AppSettings): void {

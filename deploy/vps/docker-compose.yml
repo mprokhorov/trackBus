@@ -5,8 +5,11 @@ services:
     command: ['node', 'server.js']
     volumes:
       - ./server.js:/app/server.js:ro
+      - ./rail.js:/app/rail.js:ro
     environment:
       ALLOWED_ORIGIN: https://track-bus-seven.vercel.app
+      YANDEX_RASP_API_KEY: ${YANDEX_RASP_API_KEY:-}
+      RAIL_DAILY_UPSTREAM_LIMIT: ${RAIL_DAILY_UPSTREAM_LIMIT:-450}
     expose:
       - '3000'
     restart: unless-stopped

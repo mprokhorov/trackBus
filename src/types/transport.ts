@@ -1,5 +1,5 @@
-export type TransportType = 0 | 1 | 2 | 3 | 4;
-// 0 = Автобус, 1 = Троллейбус, 2 = Трамвай, 3 = Маршрутка, 4 = Метро
+export type TransportType = 0 | 1 | 2 | 3 | 4 | 5;
+// 0 = Автобус, 1 = Троллейбус, 2 = Трамвай, 3 = Маршрутка, 4 = Метро, 5 = Электричка
 
 export type RouteDirection = 'A' | 'B';
 
@@ -255,9 +255,18 @@ export const TRANSPORT_META: Record<
     minskAccent: '#2A2368',
     inkOnColor: '#FFFFFF',
   },
+  5: {
+    label: 'Электричка',
+    pluralLabel: 'Электрички',
+    shortLabel: 'Электрички',
+    classicColor: '#B9382C',
+    minskColor: '#B9382C',
+    minskAccent: '#8A251C',
+    inkOnColor: '#FFFFFF',
+  },
 };
 
-export const ALL_TRANSPORT_TYPES: TransportType[] = [0, 1, 2, 3, 4];
+export const ALL_TRANSPORT_TYPES: TransportType[] = [0, 1, 2, 3, 4, 5];
 
 /**
  * Safely coerces upstream transport Type values (Protobuf3 JSON omits default enum 0 for buses).
@@ -267,6 +276,7 @@ export function normalizeTransportType(raw: unknown): TransportType {
   if (raw === 2 || raw === '2') return 2;
   if (raw === 3 || raw === '3') return 3;
   if (raw === 4 || raw === '4') return 4;
+  if (raw === 5 || raw === '5') return 5;
   return 0;
 }
 

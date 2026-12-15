@@ -1983,7 +1983,7 @@ input[type='range']::-webkit-slider-thumb {
   display: inline;
   font-weight: 400;
   font-size: inherit;
-  color: inherit;
+  color: color-mix(in srgb, currentColor 70%, transparent);
   opacity: 1;
   letter-spacing: 0;
 }
@@ -2013,7 +2013,7 @@ input[type='range']::-webkit-slider-thumb {
 .route-endpoints-v.is-lg .re-prep {
   font-weight: 400;
   font-size: inherit;
-  color: inherit;
+  color: color-mix(in srgb, currentColor 70%, transparent);
   opacity: 1;
 }
 
@@ -2507,8 +2507,21 @@ input[type='range']::-webkit-slider-thumb {
 
 .metro-mini-prep {
   font-weight: 400;
-  color: inherit;
+  color: rgba(255, 255, 255, 0.8);
   opacity: 1;
+}
+
+.eta-lt-wrap {
+  position: relative;
+  display: inline-block;
+}
+
+.eta-lt {
+  position: absolute;
+  right: 100%;
+  top: 0;
+  margin-right: 0.5px;
+  pointer-events: none;
 }
 
 .metro-mini-dest {

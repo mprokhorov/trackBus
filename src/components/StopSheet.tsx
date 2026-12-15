@@ -15,6 +15,7 @@ import {
   IconStar,
   IconStopShelter,
 } from './Icons';
+import { EtaText } from './EtaText';
 import { InAppScrollX, useInAppScrollbar } from './InAppScroll';
 import { RouteEndpoints } from './RouteEndpoints';
 import { FitChipText, RoutePill } from './RoutePill';
@@ -31,7 +32,6 @@ import type {
   VehicleIconMode,
 } from '../types/transport';
 import {
-  formatEtaMinutes,
   formatStopAddress,
   makeFavoriteRouteKey,
   normalizeTransportType,
@@ -1806,7 +1806,7 @@ export function StopSheet({
                                   rec.isLivePrimary ? 'is-live' : 'is-sched'
                                 }`}
                               >
-                                {formatEtaMinutes(rec.primaryMinutes, rec.isArriving)}
+                                <EtaText minutes={rec.primaryMinutes} isArriving={rec.isArriving} />
                               </span>
                             )}
                           </div>
@@ -1852,7 +1852,7 @@ export function StopSheet({
                                 rec.isLivePrimary ? 'is-live' : 'is-sched'
                               }`}
                             >
-                              {formatEtaMinutes(rec.primaryMinutes, rec.isArriving)}
+                              <EtaText minutes={rec.primaryMinutes} isArriving={rec.isArriving} />
                             </span>
                           )}
                           {rec.secondaryMinutes !== null && (
@@ -1861,7 +1861,10 @@ export function StopSheet({
                                 rec.isLiveSecondary ? 'is-live-text' : ''
                               }`}
                             >
-                              {formatEtaMinutes(rec.secondaryMinutes, rec.secondaryMinutes <= 0)}
+                              <EtaText
+                                minutes={rec.secondaryMinutes}
+                                isArriving={rec.secondaryMinutes <= 0}
+                              />
                             </span>
                           )}
                         </div>
@@ -1942,12 +1945,15 @@ export function StopSheet({
                           <span
                             className={`eta-chip mono-num ${rec.isLivePrimary ? 'is-live' : 'is-sched'}`}
                           >
-                            {formatEtaMinutes(rec.primaryMinutes, rec.isArriving)}
+                            <EtaText minutes={rec.primaryMinutes} isArriving={rec.isArriving} />
                           </span>
                         )}
                         {rec.secondaryMinutes !== null && (
                           <span className={`eta-sub mono-num ${rec.isLiveSecondary ? 'is-live-text' : ''}`}>
-                            {formatEtaMinutes(rec.secondaryMinutes, rec.secondaryMinutes <= 0)}
+                            <EtaText
+                              minutes={rec.secondaryMinutes}
+                              isArriving={rec.secondaryMinutes <= 0}
+                            />
                           </span>
                         )}
                       </div>

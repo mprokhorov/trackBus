@@ -8,6 +8,7 @@ import {
   IconSwap,
   IconSyncArrows,
 } from './Icons';
+import { EtaText } from './EtaText';
 import { RouteEndpoints } from './RouteEndpoints';
 import { RoutePill } from './RoutePill';
 import { AnimatedSheetBody, useSheetDragClose, type SheetNavMode } from './SheetMotion';
@@ -22,7 +23,6 @@ import type {
   VehicleIconMode,
 } from '../types/transport';
 import {
-  formatEtaMinutes,
   formatStopAddress,
   makeFavoriteRouteKey,
 } from '../types/transport';
@@ -536,7 +536,7 @@ export function RouteSheet({
                         className={`timeline-eta-chip mono-num ${eta.isArriving ? 'is-arriving' : ''}`}
                         title="Расчётное время до прибытия ближайшего ТС этого маршрута"
                       >
-                        {formatEtaMinutes(eta.minutes, eta.isArriving)}
+                        <EtaText minutes={eta.minutes} isArriving={eta.isArriving} />
                       </span>
                     ) : (
                       <IconPin size={14} className="timeline-pin" />

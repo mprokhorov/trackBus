@@ -357,6 +357,15 @@ export function normalizeTypographyQuotes(raw?: string | null): string {
 }
 
 const ADDRESS_ABBREVIATIONS: ReadonlyArray<[RegExp, string]> = [
+  // Multi-word administrative & settlement terms first
+  [/(^|[\s,(«\-–—])(?:сельский\s+совет|сельскі\s+савет|сельсовет)(?=$|[\s,.)»\-–—])/giu, '$1с/с'],
+  [/(^|[\s,(«\-–—])(?:поселковый\s+совет|пасялковы\s+савет)(?=$|[\s,.)»\-–—])/giu, '$1п/с'],
+  [/(^|[\s,(«\-–—])(?:городской\s+совет|гарадскі\s+савет)(?=$|[\s,.)»\-–—])/giu, '$1г/с'],
+  [/(^|[\s,(«\-–—])(?:городской\s+пос[ёе]лок|гарадскі\s+пасёлак)(?=$|[\s,.)»\-–—])/giu, '$1г.п.'],
+  [/(^|[\s,(«\-–—])(?:курортный\s+пос[ёе]лок|курортны\s+пасёлак)(?=$|[\s,.)»\-–—])/giu, '$1к.п.'],
+  [/(^|[\s,(«\-–—])(?:рабочий\s+пос[ёе]лок|рабочы\s+пасёлак)(?=$|[\s,.)»\-–—])/giu, '$1р.п.'],
+  [/(^|[\s,(«\-–—])(?:садоводческое\s+товарищество|садовое\s+товарищество|садаводчае\s+таварыства)(?=$|[\s,.)»\-–—])/giu, '$1с/т'],
+  // Thoroughfare & place designators
   [/(^|[\s,(«\-–—])(?:улица|вуліца)(?=$|[\s,.)»\-–—])/giu, '$1ул.'],
   [/(^|[\s,(«\-–—])(?:проспект|праспект)(?=$|[\s,.)»\-–—])/giu, '$1пр.'],
   [/(^|[\s,(«\-–—])(?:переулок|завулак)(?=$|[\s,.)»\-–—])/giu, '$1пер.'],
@@ -369,16 +378,65 @@ const ADDRESS_ABBREVIATIONS: ReadonlyArray<[RegExp, string]> = [
   [/(^|[\s,(«\-–—])(?:тупик)(?=$|[\s,.)»\-–—])/giu, '$1туп.'],
   [/(^|[\s,(«\-–—])(?:аллея|алея)(?=$|[\s,.)»\-–—])/giu, '$1ал.'],
   [/(^|[\s,(«\-–—])(?:микрорайон|мікрараён)(?=$|[\s,.)»\-–—])/giu, '$1мкр.'],
+  [/(^|[\s,(«\-–—])(?:город|горад)(?=$|[\s,.)»\-–—])/giu, '$1г.'],
   [/(^|[\s,(«\-–—])(?:деревня|вёска)(?=$|[\s,.)»\-–—])/giu, '$1д.'],
-  [/(^|[\s,(«\-–—])(?:посёлок|поселок|пасёлак)(?=$|[\s,.)»\-–—])/giu, '$1пос.'],
+  [/(^|[\s,(«\-–—])(?:пос[ёе]лок|пасёлак)(?=$|[\s,.)»\-–—])/giu, '$1пос.'],
   [/(^|[\s,(«\-–—])(?:агрогородок|аграгарадок)(?=$|[\s,.)»\-–—])/giu, '$1аг.'],
+  [/(^|[\s,(«\-–—])(?:хутор|хутар)(?=$|[\s,.)»\-–—])/giu, '$1х.'],
+  [/(^|[\s,(«\-–—])(?:район|раён)(?=$|[\s,.)»\-–—])/giu, '$1р-н'],
+  [/(^|[\s,(«\-–—])(?:область|вобласць)(?=$|[\s,.)»\-–—])/giu, '$1обл.'],
 ];
+
+// Official settlement type prefixes for bare Belarusian locality names returned by API without a type word
+const SETTLEMENT_PREFIX_BY_NAME: ReadonlyMap<string, string> = new Map<string, string>([
+  // Cities (г.)
+  ...[
+    'минск', 'брест', 'витебск', 'гомель', 'гродно', 'могилёв', 'могилев',
+    'заславль', 'фаниполь', 'дзержинск', 'смолевичи', 'жодино', 'борисов',
+    'молодечно', 'солигорск', 'слуцк', 'барановичи', 'пинск', 'кобрин',
+    'полоцк', 'новополоцк', 'орша', 'мозырь', 'жлобин', 'речица', 'светлогорск',
+    'лида', 'слоним', 'волковыск', 'бобруйск', 'осиповичи', 'горки', 'логойск',
+    'марьина горка', 'столбцы', 'несвиж', 'клецк', 'березино', 'червень',
+    'узда', 'вилейка', 'мядель', 'воложин', 'крупки', 'любань', 'старые дороги',
+    'копыль', 'берёза', 'береза', 'ивацевичи', 'лунинец', 'пружаны', 'столин',
+    'глубокое', 'лепель', 'поставы', 'браслав', 'калинковичи', 'рогачёв', 'рогачев',
+    'добруш', 'сморгонь', 'новогрудок', 'островец', 'ошмяны', 'мосты', 'щучин',
+    'кричев', 'быхов', 'климовичи', 'шклов', 'костюковичи',
+  ].map((n): [string, string] => [n, 'г.']),
+  // Urban-type settlements (г.п.)
+  ...[
+    'мачулищи', 'смиловичи', 'руденск', 'радошковичи', 'плещеницы', 'ивенец',
+    'мир', 'кореличи', 'зельва', 'россь', 'красносельский', 'бешенковичи',
+    'шумилино', 'лиозно', 'ушачи', 'шарковщина', 'октябрьский', 'лельчицы',
+    'лоев', 'брагин', 'корма', 'телеханы', 'ружаны', 'логишин', 'белыничи',
+    'глуск', 'дрибин', 'краснополье', 'круглое', 'хотимск', 'свислочь',
+  ].map((n): [string, string] => [n, 'г.п.']),
+  // Agro-towns (аг.)
+  ...[
+    'колодищи', 'лесной', 'ждановичи', 'сеница', 'гатово', 'прилуки',
+    'михановичи', 'острошицкий городок', 'ратомка', 'хатежино', 'щомыслица',
+    'самохваловичи', 'новый двор', 'большевик', 'лошаны', 'петришки',
+    'сёмково', 'семково', 'чуриловичи', 'атолино', 'луговослободской', 'замосточье',
+  ].map((n): [string, string] => [n, 'аг.']),
+  // Villages (д.)
+  ...[
+    'боровляны', 'валерьяново', 'дроздово', 'копище', 'тарасово', 'богатырёво',
+    'богатырево', 'озерцо', 'королёв стан', 'королев стан', 'юхновка', 'глебковичи',
+    'цнянка', 'зацень', 'ярково', 'дегтярёвка', 'дегтяревка', 'качино', 'паперня',
+    'дубовляны', 'боровцы', 'лесковка',
+  ].map((n): [string, string] => [n, 'д.']),
+  // Settlements (пос.)
+  ...[
+    'опытный', 'юбилейный', 'дружный', 'солнечный', 'привольный', 'энергетиков',
+  ].map((n): [string, string] => [n, 'пос.']),
+]);
 
 // Natural Russian word order:
 // - Prefix types go BEFORE the name: "ул. Волгоградская", "пр. Независимости", "пер. Козлова", "пл. Победы", "бул. Шевченко", "наб. Свислочи", "мкр. Уручье"
-// - Suffix types go AFTER the name: "Долгиновский тр.", "Минское ш.", "Заводской туп."
-const PREFIX_TYPE_GROUP = 'ул\\.|пр\\.|пер\\.|бул\\.|пл\\.|пр-д|наб\\.|ал\\.|мкр\\.|пос\\.|аг\\.';
-const SUFFIX_TYPE_GROUP = 'тр\\.|ш\\.|туп\\.';
+// - Suffix types go AFTER the name: "Долгиновский тр.", "Минское ш.", "Заводской туп.", "Боровлянский с/с", "Минский р-н", "Минская обл."
+const PREFIX_TYPE_GROUP =
+  'ул\\.|пр\\.|пер\\.|бул\\.|пл\\.|пр-д|наб\\.|ал\\.|мкр\\.|г\\.п\\.|к\\.п\\.|р\\.п\\.|г\\.|д\\.|пос\\.|аг\\.|х\\.|с\\/т';
+const SUFFIX_TYPE_GROUP = 'тр\\.|ш\\.|туп\\.|с\\/с|п\\/с|г\\/с|р-н|обл\\.';
 
 const TRAILING_PREFIX_TYPE_RE = new RegExp(
   `^(.+?)\\s+(${PREFIX_TYPE_GROUP})(\\s+(?:д\\.\\s*)?\\d+[\\dа-яА-Яa-zA-Z/\\-]*)?$`,
@@ -425,13 +483,19 @@ function normalizeAddressSegment(rawSegment: string): string {
   let s = rawSegment.trim();
   if (!s) return '';
 
-  // 1. Abbreviate street/place designators
+  // 1. Abbreviate administrative, settlement & street designators
   for (const [pattern, replacement] of ADDRESS_ABBREVIATIONS) {
     s = s.replace(pattern, replacement);
   }
   s = s.replace(/\.\.(?=\s|$|,)/g, '.').replace(/\s{2,}/g, ' ').trim();
 
-  // 2. Enforce fixed natural Russian word order:
+  // 2. Add official settlement prefix for bare known Belarusian locality names (e.g. "Минск" -> "г. Минск", "Боровляны" -> "д. Боровляны")
+  const knownPrefix = SETTLEMENT_PREFIX_BY_NAME.get(s.toLowerCase());
+  if (knownPrefix) {
+    return `${knownPrefix} ${s}`;
+  }
+
+  // 3. Enforce fixed natural Russian word order:
   //    "Волгоградская ул." -> "ул. Волгоградская"
   //    "Независимости пр. 50" -> "пр. Независимости 50"
   const trailMatch = s.match(TRAILING_PREFIX_TYPE_RE);
@@ -439,7 +503,6 @@ function normalizeAddressSegment(rawSegment: string): string {
     const name = trailMatch[1].trim();
     const typeToken = trailMatch[2].toLowerCase();
     const house = (trailMatch[3] || '').trim();
-    // Avoid reordering if name already starts with a prefix type
     if (name && !new RegExp(`^(?:${PREFIX_TYPE_GROUP})\\b`, 'iu').test(name)) {
       s = house ? `${typeToken} ${name} ${house}` : `${typeToken} ${name}`;
     }
@@ -456,16 +519,15 @@ function normalizeAddressSegment(rawSegment: string): string {
     }
   }
 
-  // 3. Classify bare Belarus road/highway codes ("P40" -> "дорога Р40", "M1" -> "трасса М1")
+  // 4. Classify bare Belarus road/highway codes ("P40" -> "дорога Р40", "M1" -> "трасса М1")
   s = expandRoadCodes(s);
   return s;
 }
 
 /**
- * Abbreviates street/thoroughfare words, enforces natural Russian word order
- * ("Волгоградская ул." -> "ул. Волгоградская", "ш. Минское" -> "Минское ш."),
- * and expands bare Belarus road codes ("P40" -> "дорога Р40", "M1" -> "трасса М1")
- * without adding "г." before city names.
+ * Abbreviates street & administrative terms ("сельский Совет" -> "с/с", "улица" -> "ул.", etc.),
+ * prepends official settlement prefixes ("Минск" -> "г. Минск", "Боровляны" -> "д. Боровляны"),
+ * enforces natural Russian word order, and expands bare Belarus road codes ("Р40" -> "дорога Р40").
  */
 export function abbreviateAddressTerms(text: string): string {
   if (!text) return '';
@@ -478,7 +540,7 @@ export function abbreviateAddressTerms(text: string): string {
 
 /**
  * Strips leading/trailing commas, collapses empty segments, normalizes guillemet quotes,
- * enforces natural Russian street word order, and expands road codes.
+ * enforces natural Russian street word order, abbreviates councils/settlements, and expands road codes.
  */
 export function formatStopAddress(raw?: string | null): string {
   if (!raw) return '';

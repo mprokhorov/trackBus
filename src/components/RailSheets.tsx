@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { IconBack, IconClose, IconStar, IconTrain } from './Icons';
+import { BchLineIcon, IconBack, IconClose, IconStar, IconTrain } from './Icons';
 import { EtaText } from './EtaText';
 import { InAppScrollX } from './InAppScroll';
 import { RouteEndpoints } from './RouteEndpoints';
@@ -12,7 +12,6 @@ import type {
   RailThread as RailThreadModel,
 } from '../types/rail';
 import {
-  railCategoryLabel,
   railCategoryName,
   railStationToStop,
   railStopCode,
@@ -50,6 +49,12 @@ function splitRailEndpoints(title: string): { start: string; finish: string } {
     return { start: parts[0].trim(), finish: parts[parts.length - 1].trim() };
   }
   return { start: '', finish: title.trim() };
+}
+
+function formatRailStopsNote(stops: string | null | undefined): string {
+  const trimmed = (stops ?? '').trim();
+  if (!trimmed || /^везде\.?$/i.test(trimmed)) return '';
+  return trimmed;
 }
 
 function errorText(error: unknown): string {
@@ -297,6 +302,7 @@ export function RailStationSheet({
                 Math.floor((parseRailTimestamp(item.departure) - now) / 60_000)
               );
               const { start, finish } = splitRailEndpoints(item.title);
+              const stopsNote = formatRailStopsNote(item.stops);
               return (
                 <button
                   key={`${item.uid}-${item.departure}`}
@@ -307,30 +313,29 @@ export function RailStationSheet({
                     onOpenThread(stop, item);
                   }}
                 >
-                  <span className={`rail-service-badge is-${item.category}`}>
-                    {railCategoryLabel(item.category)}
+                  <span className="rail-card-head">
+                    <BchLineIcon category={item.category} size={15} className="rail-line-icon" />
+                    <span className="rail-line-label">{railCategoryName(item.category)}</span>
                   </span>
-                  <span className="rail-departure-main">
-                    <span className="rail-departure-title">
-                      <RouteEndpoints start={start} finish={finish} size="md" />
+                  <span className="rail-card-body">
+                    <span className="rail-departure-main">
+                      <span className="rail-departure-title">
+                        <RouteEndpoints start={start} finish={finish} size="md" />
+                      </span>
+                      {stopsNote && <span className="rail-departure-stops">{stopsNote}</span>}
+                      <RailMeta platform={item.platform} delayMinutes={item.delayMinutes} />
                     </span>
-                    <span className="rail-departure-sub">
-                      {item.number ? `№ ${item.number} · ` : ''}
-                      {railCategoryName(item.category)}
-                      {item.stops ? ` · ${item.stops}` : ''}
-                    </span>
-                    <RailMeta platform={item.platform} delayMinutes={item.delayMinutes} />
-                  </span>
-                  <span className="rail-departure-time mono-num">
-                    <strong>{formatRailTime(item.departure)}</strong>
-                    <span>
-                      {item.cancelled ? (
-                        'Отменён'
-                      ) : minutes < 60 ? (
-                        <EtaText minutes={minutes} isArriving={minutes <= 0} />
-                      ) : (
-                        `${Math.floor(minutes / 60)} ч ${minutes % 60} мин`
-                      )}
+                    <span className="rail-departure-time mono-num">
+                      <strong>{formatRailTime(item.departure)}</strong>
+                      <span>
+                        {item.cancelled ? (
+                          'Отменён'
+                        ) : minutes < 60 ? (
+                          <EtaText minutes={minutes} isArriving={minutes <= 0} />
+                        ) : (
+                          `${Math.floor(minutes / 60)} ч ${minutes % 60} мин`
+                        )}
+                      </span>
                     </span>
                   </span>
                 </button>
@@ -428,12 +433,8 @@ export function RailThreadSheet({
           )}
           <div className="sheet-title-block">
             <div className="stop-title-row">
-              <span className={`rail-service-badge is-${departure.category}`}>
-                {railCategoryLabel(departure.category)}
-              </span>
-              <h2 className="sheet-title">
-                {departure.number ? `№ ${departure.number}` : 'Электричка'}
-              </h2>
+              <BchLineIcon category={departure.category} size={20} className="rail-line-icon" />
+              <h2 className="sheet-title">{railCategoryName(departure.category)}</h2>
             </div>
             <p className="sheet-subtitle">
               <RouteEndpoints start={start} finish={finish} size="md" />

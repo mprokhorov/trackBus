@@ -121,8 +121,6 @@ interface ManagedMarker {
   removeTimer: number | null;
   awaitingTrack: boolean;
   revealTimer: number | null;
-  figDx: number;
-  figDy: number;
   badgeDx: number;
   badgeDy: number;
   lastDeclutterSig: string;
@@ -1453,8 +1451,8 @@ export function TransportMap({
     }
   }, []);
 
-  // Screen-space decluttering for clustered vehicles:
-  // - Gently nudges truly overlapping vehicle figures by a few pixels (<= 6.5px)
+  // Screen-space decluttering for clustered vehicle bubbles:
+  // - Vehicle figures stay strictly at their true GPS/track coordinates (no pushing apart)
   // - Separates route-number bubbles (.vm-badge) via AABB relaxation so they never overlap (only touch)
   // - Draws a crisp connecting .vm-tether whenever a bubble is shifted > 6px from its default anchor
   const declutterVehicleMarkers = useCallback((map: maplibregl.Map) => {
@@ -1473,10 +1471,6 @@ export function TransportMap({
     type Item = {
       id: string;
       m: ManagedMarker;
-      sx: number;
-      sy: number;
-      fx: number;
-      fy: number;
       bx0: number;
       by0: number;
       bx: number;
@@ -1503,10 +1497,6 @@ export function TransportMap({
       items.push({
         id,
         m,
-        sx: pt.x,
-        sy: pt.y,
-        fx: 0,
-        fy: 0,
         bx0: pt.x,
         by0: pt.y + badgeBaseScreenY,
         bx: pt.x,
@@ -1519,47 +1509,7 @@ export function TransportMap({
     const n = items.length;
     if (n === 0) return;
 
-    // 1. Gentle figure separation (only when figures are genuinely stacked on top of each other)
-    const minFigDist = Math.max(11, 16 * vmScale);
-    const maxFigNudge = 6.5;
-    for (let i = 0; i < n; i++) {
-      const a = items[i];
-      for (let j = i + 1; j < n; j++) {
-        const b = items[j];
-        let dx = b.sx + b.fx - (a.sx + a.fx);
-        let dy = b.sy + b.fy - (a.sy + a.fy);
-        const dist = Math.hypot(dx, dy);
-        if (dist < minFigDist) {
-          if (dist < 0.01) {
-            const angle = ((i * 2.39996 + j * 1.1) % (Math.PI * 2));
-            dx = Math.cos(angle);
-            dy = Math.sin(angle);
-          } else {
-            dx /= dist;
-            dy /= dist;
-          }
-          const push = (minFigDist - dist) * 0.38;
-          a.fx -= dx * push;
-          a.fy -= dy * push;
-          b.fx += dx * push;
-          b.fy += dy * push;
-        }
-      }
-    }
-
-    for (const it of items) {
-      const fLen = Math.hypot(it.fx, it.fy);
-      if (fLen > maxFigNudge) {
-        it.fx = (it.fx / fLen) * maxFigNudge;
-        it.fy = (it.fy / fLen) * maxFigNudge;
-      }
-      it.bx0 = it.sx + it.fx;
-      it.by0 = it.sy + it.fy + badgeBaseScreenY;
-      it.bx = it.bx0;
-      it.by = it.by0;
-    }
-
-    // 2. Zero-overlap AABB relaxation for route-number bubbles (touching allowed, 0.5px hairline gap)
+    // 1. Zero-overlap AABB relaxation for route-number bubbles (touching allowed, 0.5px hairline gap)
     const gap = 0.5;
     const maxBadgeRadius = 40;
     for (let iter = 0; iter < 5; iter++) {
@@ -1600,19 +1550,15 @@ export function TransportMap({
       if (!movedAny) break;
     }
 
-    // 3. Smooth exponential damping + minimal DOM CSS-variable writes
+    // 2. Smooth exponential damping + minimal DOM CSS-variable writes
     for (const it of items) {
       const m = it.m;
       const targetBdx = it.bx - it.bx0;
       const targetBdy = it.by - it.by0;
 
-      m.figDx += (it.fx - m.figDx) * 0.28;
-      m.figDy += (it.fy - m.figDy) * 0.28;
       m.badgeDx += (targetBdx - m.badgeDx) * 0.3;
       m.badgeDy += (targetBdy - m.badgeDy) * 0.3;
 
-      if (Math.abs(m.figDx) < 0.08) m.figDx = 0;
-      if (Math.abs(m.figDy) < 0.08) m.figDy = 0;
       if (Math.abs(m.badgeDx) < 0.08) m.badgeDx = 0;
       if (Math.abs(m.badgeDy) < 0.08) m.badgeDy = 0;
 
@@ -1625,13 +1571,11 @@ export function TransportMap({
       const tetherLen = showTether ? Math.max(0, Math.hypot(localBdx, tetherEndY) - 6) : 0;
       const tetherDeg = showTether ? (Math.atan2(tetherEndY, localBdx) * 180) / Math.PI : 90;
 
-      const sig = `${m.figDx.toFixed(1)}|${m.figDy.toFixed(1)}|${localBdx.toFixed(1)}|${localBdy.toFixed(1)}|${showTether ? 1 : 0}`;
+      const sig = `${localBdx.toFixed(1)}|${localBdy.toFixed(1)}|${showTether ? 1 : 0}`;
       if (sig === m.lastDeclutterSig) continue;
       m.lastDeclutterSig = sig;
 
       const s = m.el.style;
-      s.setProperty('--fig-dx', `${m.figDx.toFixed(2)}px`);
-      s.setProperty('--fig-dy', `${m.figDy.toFixed(2)}px`);
       s.setProperty('--badge-dx', `${localBdx.toFixed(2)}px`);
       s.setProperty('--badge-dy', `${localBdy.toFixed(2)}px`);
       s.setProperty('--tether-len', `${tetherLen.toFixed(1)}px`);
@@ -1831,8 +1775,6 @@ export function TransportMap({
             removeTimer: null,
             awaitingTrack: needsTrack,
             revealTimer: null,
-            figDx: 0,
-            figDy: 0,
             badgeDx: 0,
             badgeDy: 0,
             lastDeclutterSig: '',

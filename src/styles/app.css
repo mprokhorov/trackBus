@@ -801,8 +801,7 @@ input[type='range']::-webkit-slider-thumb {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  transform: translate3d(var(--fig-dx, 0px), var(--fig-dy, 0px), 0)
-    scale(var(--vm-scale, 0.72));
+  transform: scale(var(--vm-scale, 0.72));
   transform-origin: center center;
   opacity: 1;
   transition: opacity 0.48s cubic-bezier(0.22, 1, 0.36, 1);

@@ -23,7 +23,7 @@ const NON_RAIL_STATION_TYPES = new Set([
   'post',
 ]);
 
-const NON_PASSENGER_STATION_RE = /\(город\)|сортировочн|товарный двор|^пост\s/i;
+const NON_PASSENGER_STATION_RE = /\(город\)|\(мджд\)|сортировочн|товарный двор|^пост\s/i;
 
 const cache = new Map();
 const inFlight = new Map();

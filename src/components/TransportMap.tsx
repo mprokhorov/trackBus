@@ -854,42 +854,33 @@ export function TransportMap({
           });
         }
 
-        // Belarus Railway stations & halts (non-linear zoom scaling, clean collision padding)
+        // Belarus Railway stations & halts (unified icon+label symbol layer matching regular-stops-circle)
         if (!map.getLayer('rail-stations-circle')) {
           map.addLayer({
             id: 'rail-stations-circle',
             type: 'symbol',
             source: 'rail-stations-src',
-            minzoom: 10.5,
+            minzoom: 11.0,
             layout: {
               'icon-image': 'rail-station-pin',
-              'icon-size': ['interpolate', ['exponential', 1.35], ['zoom'], 10.5, 0.56, 14, 0.84, 18, 1.12],
-              'icon-allow-overlap': false,
-              'icon-padding': 2,
+              'icon-size': ['interpolate', ['exponential', 1.32], ['zoom'], 11.0, 0.52, 18.0, 1.14],
+              'icon-allow-overlap': true,
+              'icon-ignore-placement': true,
               'symbol-sort-key': 0,
-            },
-          });
-        }
-        if (!map.getLayer('rail-stations-label')) {
-          map.addLayer({
-            id: 'rail-stations-label',
-            type: 'symbol',
-            source: 'rail-stations-src',
-            minzoom: 11.5,
-            layout: {
               'text-field': ['get', 'stopName'],
               'text-font': ['Open Sans Semibold'],
-              'text-size': ['interpolate', ['exponential', 1.35], ['zoom'], 11.5, 9.5, 18, 13.5],
-              'text-offset': [0, 1.25],
+              'text-letter-spacing': -0.035,
+              'text-size': ['interpolate', ['exponential', 1.24], ['zoom'], 12.0, 8.2, 18.0, 14.0],
+              'text-offset': [0, 1.26],
               'text-anchor': 'top',
               'text-max-width': 11,
               'text-optional': true,
               'text-padding': 3,
             },
             paint: {
-              'text-color': isDarkSurface ? '#FF9B91' : '#91261C',
+              'text-color': isDarkSurface ? '#FFB4AC' : '#91261C',
               'text-halo-color': haloColor,
-              'text-halo-width': 1,
+              'text-halo-width': ['interpolate', ['linear'], ['zoom'], 12.0, 0.85, 17.5, 1.15],
               'text-halo-blur': 0.4,
             },
           });

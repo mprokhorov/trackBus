@@ -136,9 +136,21 @@ export function SearchSheet({
             st.settlement.toLowerCase().includes(q) ||
             st.region.toLowerCase().includes(q)
         )
-      : railStations;
+      : [...railStations].sort((a, b) => {
+          const centers = getSelectedSettlements(settings.selectedSettlementIds);
+          if (centers.length === 0) return a.title.localeCompare(b.title, 'ru');
+          const dist = (st: RailStation) =>
+            Math.min(
+              ...centers.map((c) => {
+                const dLat = st.lat - c.center[1];
+                const dLng = (st.lng - c.center[0]) * 0.6;
+                return dLat * dLat + dLng * dLng;
+              })
+            );
+          return dist(a) - dist(b);
+        });
     return list.slice(0, 60);
-  }, [typeFilter, query, railStations]);
+  }, [typeFilter, query, railStations, settings.selectedSettlementIds]);
 
   const inputRef = useRef<HTMLInputElement | null>(null);
   const { sheetRef, detent, isCollapsed, isExpanded, expand, sheetStyle, dragBind } =
@@ -488,7 +500,7 @@ export function SearchSheet({
         )}
 
         {/* Matching Surface Routes */}
-        {typeFilter !== 4 && (
+        {typeFilter !== 4 && typeFilter !== RAIL_STOP_TYPE && (
           <div
             key={`search-cat-${typeFilter}`}
             className={`search-section tab-pane tab-pane-${filterDir}`}

@@ -19,7 +19,11 @@ const NON_RAIL_STATION_TYPES = new Set([
   'marine_station',
   'helicopter_pad',
   'port',
+  'checkpoint',
+  'post',
 ]);
+
+const NON_PASSENGER_STATION_RE = /\(город\)|сортировочн|товарный двор|^пост\s/i;
 
 const cache = new Map();
 const inFlight = new Map();
@@ -101,6 +105,7 @@ export function normalizeRailStations(payload) {
             lng === null ||
             (ttype !== 'train' && ttype !== 'suburban') ||
             NON_RAIL_STATION_TYPES.has(stype) ||
+            NON_PASSENGER_STATION_RE.test(title) ||
             seen.has(code)
           ) {
             continue;

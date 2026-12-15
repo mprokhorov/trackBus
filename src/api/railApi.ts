@@ -11,8 +11,19 @@ const API_BASE = (
   env?.VITE_API_PROXY_URL || (env?.DEV ? '/api' : 'https://api.31.76.16.80.sslip.io/api')
 ).replace(/\/+$/, '');
 
-const STATIONS_LS_KEY = 'tby_rail_stations_v3';
+const STATIONS_LS_KEY = 'tby_rail_stations_v4';
 const STATIONS_LS_TTL_MS = 24 * 60 * 60_000;
+const NON_PASSENGER_RE = /\(город\)|сортировочн|товарный двор|^пост\s/i;
+const NON_PASSENGER_TYPES = new Set(['checkpoint', 'post']);
+
+function filterPassengerStations(data: RailStationsResponse): RailStationsResponse {
+  return {
+    ...data,
+    stations: (data.stations ?? []).filter(
+      (st) => !NON_PASSENGER_TYPES.has(st.stationType) && !NON_PASSENGER_RE.test(st.title)
+    ),
+  };
+}
 
 let stationsPromise: Promise<RailStationsResponse> | null = null;
 let stationsByCode: Map<string, RailStationsResponse['stations'][number]> | null = null;
@@ -30,7 +41,7 @@ function readCachedStations(): RailStationsResponse | null {
       Array.isArray(parsed.data.stations) &&
       parsed.data.stations.length > 0
     ) {
-      return parsed.data;
+      return filterPassengerStations(parsed.data);
     }
   } catch {
     // ignore storage errors
@@ -93,7 +104,8 @@ export function getRailStations(): Promise<RailStationsResponse> {
       return stationsPromise;
     }
     stationsPromise = postRail<RailStationsResponse>('RailStations', {})
-      .then((res) => {
+      .then((raw) => {
+        const res = filterPassengerStations(raw);
         if (res.stations.length === 0) {
           stationsPromise = null;
         } else {

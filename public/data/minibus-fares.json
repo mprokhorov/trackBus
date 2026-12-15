@@ -1,0 +1,3100 @@
+{
+  "updatedAt": "2026-12-15",
+  "statutory": {
+    "currency": "BYN",
+    "expressPerKm": 0.17,
+    "fastPerKm": 0.16,
+    "regularPerKm": 0.14,
+    "source": "minsktrans.by / minoblavtotrans.by"
+  },
+  "routes": {
+    "minsk": {
+      "314": {
+        "mode": "flat",
+        "min": 4,
+        "max": 4,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=72316"
+      },
+      "334": {
+        "mode": "flat",
+        "min": 4,
+        "max": 4,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=70403"
+      },
+      "470": {
+        "mode": "flat",
+        "min": 2.5,
+        "max": 2.5,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=23693"
+      },
+      "485": {
+        "mode": "flat",
+        "min": 2,
+        "max": 2,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=60134"
+      },
+      "492": {
+        "mode": "flat",
+        "min": 2.3,
+        "max": 2.3,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=60140"
+      },
+      "493": {
+        "mode": "flat",
+        "min": 2.3,
+        "max": 2.3,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=60171"
+      },
+      "499": {
+        "mode": "flat",
+        "min": 2.5,
+        "max": 2.5,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=60173"
+      },
+      "516": {
+        "mode": "flat",
+        "min": 18.54,
+        "max": 18.54,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=79779"
+      },
+      "517": {
+        "mode": "flat",
+        "min": 18.12,
+        "max": 18.12,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=79782"
+      },
+      "518": {
+        "mode": "flat",
+        "min": 15.85,
+        "max": 15.85,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=79836"
+      },
+      "522": {
+        "mode": "flat",
+        "min": 18.59,
+        "max": 18.59,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=79783"
+      },
+      "546": {
+        "mode": "flat",
+        "min": 4,
+        "max": 4,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=33396"
+      },
+      "598": {
+        "mode": "flat",
+        "min": 19.79,
+        "max": 19.79,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=79776"
+      },
+      "700": {
+        "mode": "flat",
+        "min": 6.5,
+        "max": 6.5,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=39379"
+      },
+      "803": {
+        "mode": "flat",
+        "min": 20,
+        "max": 20,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=25590"
+      },
+      "874": {
+        "mode": "flat",
+        "min": 20,
+        "max": 20,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=25591"
+      },
+      "1001": {
+        "mode": "flat",
+        "min": 1.5,
+        "max": 1.5,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=5889"
+      },
+      "1002": {
+        "mode": "range",
+        "min": 2,
+        "max": 3,
+        "carrier": "ООО «Супербус», ООО «СуперБус Плюс»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=50722"
+      },
+      "1004": {
+        "mode": "flat",
+        "min": 1.2,
+        "max": 1.2,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=54277"
+      },
+      "1006": {
+        "mode": "flat",
+        "min": 1,
+        "max": 1,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=5891"
+      },
+      "1008": {
+        "mode": "flat",
+        "min": 3.3,
+        "max": 3.3,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=74270"
+      },
+      "1009": {
+        "mode": "range",
+        "min": 0.8,
+        "max": 1.5,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=63532"
+      },
+      "1024": {
+        "mode": "flat",
+        "min": 1.5,
+        "max": 1.5,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=28418"
+      },
+      "1026": {
+        "mode": "flat",
+        "min": 3,
+        "max": 3,
+        "carrier": "ООО «СуперБус Плюс»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=5897"
+      },
+      "1033": {
+        "mode": "flat",
+        "min": 1,
+        "max": 1,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=68162"
+      },
+      "1035": {
+        "mode": "flat",
+        "min": 2,
+        "max": 2,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=5933"
+      },
+      "1051": {
+        "mode": "flat",
+        "min": 1.2,
+        "max": 1.2,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=5900"
+      },
+      "1052": {
+        "mode": "flat",
+        "min": 0.65,
+        "max": 0.65,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=5901"
+      },
+      "1053": {
+        "mode": "flat",
+        "min": 3.5,
+        "max": 3.5,
+        "carrier": "ООО «ДэйвАвто Плюс»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=5902"
+      },
+      "1054": {
+        "mode": "flat",
+        "min": 2.5,
+        "max": 2.5,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=5997"
+      },
+      "1056": {
+        "mode": "flat",
+        "min": 1.5,
+        "max": 1.5,
+        "carrier": "ИП Крупенькин Ю. А., ООО «Эве Ти»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=5909"
+      },
+      "1062": {
+        "mode": "flat",
+        "min": 2.6,
+        "max": 2.6,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=54037"
+      },
+      "1063": {
+        "mode": "flat",
+        "min": 1.5,
+        "max": 1.5,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=5906"
+      },
+      "1064": {
+        "mode": "flat",
+        "min": 3.5,
+        "max": 3.5,
+        "carrier": "ООО «Обычный сервис»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=5948"
+      },
+      "1073": {
+        "mode": "flat",
+        "min": 1.5,
+        "max": 1.5,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=5950"
+      },
+      "1075": {
+        "mode": "flat",
+        "min": 4,
+        "max": 4,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=33583"
+      },
+      "1076": {
+        "mode": "flat",
+        "min": 3.5,
+        "max": 3.5,
+        "carrier": "ООО «АВТО-ЧЕТВЕРГ-ПЛЮС», ООО «Автобудни»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=5951"
+      },
+      "1077": {
+        "mode": "flat",
+        "min": 2,
+        "max": 2,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=5952"
+      },
+      "1088": {
+        "mode": "flat",
+        "min": 3,
+        "max": 3,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=5953"
+      },
+      "1097": {
+        "mode": "flat",
+        "min": 2,
+        "max": 2,
+        "carrier": "ОДО «БЕЛЭКСПРЕССМАРШРУТ», ООО «Белэкспрессмаршрут Транс Групп»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=5956"
+      },
+      "1106": {
+        "mode": "flat",
+        "min": 0.7,
+        "max": 0.7,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=5958"
+      },
+      "1107": {
+        "mode": "range",
+        "min": 1,
+        "max": 1.5,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=26405"
+      },
+      "1109": {
+        "mode": "flat",
+        "min": 2,
+        "max": 2,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=5959"
+      },
+      "1111": {
+        "mode": "flat",
+        "min": 3.3,
+        "max": 3.3,
+        "carrier": "ООО «Столичный регулярный транспорт»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=5960"
+      },
+      "1112": {
+        "mode": "range",
+        "min": 1,
+        "max": 1.5,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=5961"
+      },
+      "1118": {
+        "mode": "flat",
+        "min": 1,
+        "max": 1,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=65100"
+      },
+      "1119": {
+        "mode": "flat",
+        "min": 2,
+        "max": 2,
+        "carrier": "ООО «БМН», ООО «БусПлюсБус»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=41424"
+      },
+      "1121": {
+        "mode": "flat",
+        "min": 2.6,
+        "max": 2.6,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=60770"
+      },
+      "1130": {
+        "mode": "flat",
+        "min": 2,
+        "max": 2,
+        "carrier": "ЧП «АвтоМинТакси», ЧУП «МинТакси»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=5964"
+      },
+      "1131": {
+        "mode": "flat",
+        "min": 2.4,
+        "max": 2.4,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=5934"
+      },
+      "1134": {
+        "mode": "flat",
+        "min": 2,
+        "max": 2,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=5965"
+      },
+      "1146": {
+        "mode": "flat",
+        "min": 3.5,
+        "max": 3.5,
+        "carrier": "ОАО «ЗОРГ-Бел»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=24488"
+      },
+      "1151": {
+        "mode": "flat",
+        "min": 2,
+        "max": 2,
+        "carrier": "ООО «АВТО-ЧЕТВЕРГ-ПЛЮС», ООО «Автобудни»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=5969"
+      },
+      "1152": {
+        "mode": "flat",
+        "min": 3,
+        "max": 3,
+        "carrier": "ООО «Спринтера-Драйв», ООО «Столичный регулярный транспорт»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=5970"
+      },
+      "1153": {
+        "mode": "flat",
+        "min": 3.5,
+        "max": 3.5,
+        "carrier": "ООО «ДэйвАвто Плюс»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=5971"
+      },
+      "1183": {
+        "mode": "flat",
+        "min": 3,
+        "max": 3,
+        "carrier": "ИП Гуренчик С.А., ООО «Никулич и Ко»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=5976"
+      },
+      "1187": {
+        "mode": "flat",
+        "min": 1.5,
+        "max": 1.5,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=5979"
+      },
+      "1191": {
+        "mode": "flat",
+        "min": 3.5,
+        "max": 3.5,
+        "carrier": "ООО «Минэкспресс», ООО «Мэйнтрансглобал»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=5981"
+      },
+      "1202": {
+        "mode": "flat",
+        "min": 2,
+        "max": 2,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=5998"
+      },
+      "1210": {
+        "mode": "flat",
+        "min": 1.5,
+        "max": 1.5,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=72910"
+      },
+      "1211": {
+        "mode": "flat",
+        "min": 3,
+        "max": 3,
+        "carrier": "ООО «Делориан»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=5982"
+      },
+      "1212": {
+        "mode": "flat",
+        "min": 2,
+        "max": 2,
+        "carrier": "ООО «Удобный транспорт», ООО «Ваджен плюс»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=5985"
+      },
+      "1218": {
+        "mode": "flat",
+        "min": 2,
+        "max": 2,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=29807"
+      },
+      "1222": {
+        "mode": "flat",
+        "min": 3,
+        "max": 3,
+        "carrier": "ООО «Удобный транспорт»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=95409"
+      },
+      "1230": {
+        "mode": "range",
+        "min": 1,
+        "max": 2,
+        "carrier": "ЧП «АлекТантакси»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=5986"
+      },
+      "1242": {
+        "mode": "flat",
+        "min": 1.5,
+        "max": 1.5,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=33327"
+      },
+      "1243": {
+        "mode": "flat",
+        "min": 1.5,
+        "max": 1.5,
+        "carrier": "ГП «Минсктранс»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=98575"
+      },
+      "1254": {
+        "mode": "flat",
+        "min": 2.5,
+        "max": 2.5,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=61004"
+      },
+      "1259": {
+        "mode": "flat",
+        "min": 1.5,
+        "max": 1.5,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=24486"
+      },
+      "1261": {
+        "mode": "flat",
+        "min": 4,
+        "max": 4,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=65598"
+      },
+      "1277": {
+        "mode": "flat",
+        "min": 2.5,
+        "max": 2.5,
+        "carrier": "ООО «К Перевозки»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=58818"
+      },
+      "1280": {
+        "mode": "flat",
+        "min": 2,
+        "max": 2,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=5989"
+      },
+      "1303": {
+        "mode": "flat",
+        "min": 2,
+        "max": 2,
+        "carrier": "ООО «Супербус»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=61005"
+      },
+      "1308": {
+        "mode": "flat",
+        "min": 2,
+        "max": 2,
+        "carrier": "ООО «К Перевозки»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=61008"
+      },
+      "1312": {
+        "mode": "flat",
+        "min": 3,
+        "max": 3,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=24468"
+      },
+      "1318": {
+        "mode": "flat",
+        "min": 2,
+        "max": 2,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=46671"
+      },
+      "1346": {
+        "mode": "flat",
+        "min": 3.5,
+        "max": 3.5,
+        "carrier": "ОАО «ЗОРГ-Бел»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=5992"
+      },
+      "1397": {
+        "mode": "flat",
+        "min": 0.8,
+        "max": 0.8,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=27163"
+      },
+      "1400": {
+        "mode": "flat",
+        "min": 8,
+        "max": 8,
+        "payment": [
+          "cash",
+          "card",
+          "oplati"
+        ],
+        "carrier": "ГП «Минсктранс» / экспресс Аэропорт",
+        "source": "verified",
+        "verifiedAt": "2026-12-15",
+        "note": "АВ Центральный — Национальный аэропорт Минск"
+      },
+      "1409": {
+        "mode": "flat",
+        "min": 2,
+        "max": 2,
+        "carrier": "ООО «БМН», ОДО «АвтоБелКарСтрой»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=6000"
+      },
+      "1412": {
+        "mode": "flat",
+        "min": 1.5,
+        "max": 1.5,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=56331"
+      },
+      "1419": {
+        "mode": "range",
+        "min": 1.5,
+        "max": 2,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=61011"
+      },
+      "1430": {
+        "mode": "flat",
+        "min": 8,
+        "max": 8,
+        "payment": [
+          "cash",
+          "card",
+          "oplati"
+        ],
+        "carrier": "ГП «Минсктранс» / экспресс Аэропорт",
+        "source": "verified",
+        "verifiedAt": "2026-12-15",
+        "note": "АВ Центральный — Национальный аэропорт Минск (через Сокол)"
+      },
+      "1444": {
+        "mode": "flat",
+        "min": 2,
+        "max": 2,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=72392"
+      },
+      "1466": {
+        "mode": "flat",
+        "min": 3.5,
+        "max": 3.5,
+        "carrier": "ЧУП «Хоттей-Авто»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=73313"
+      },
+      "1468": {
+        "mode": "flat",
+        "min": 2,
+        "max": 2,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=66891"
+      },
+      "1469": {
+        "mode": "flat",
+        "min": 2.5,
+        "max": 2.5,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=94837"
+      },
+      "1485": {
+        "mode": "flat",
+        "min": 2,
+        "max": 2,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=84521"
+      },
+      "1492": {
+        "mode": "flat",
+        "min": 2.3,
+        "max": 2.3,
+        "carrier": "ОДО «ТРАНСПАССАЖИРСЕРВИС»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=85227"
+      },
+      "1493": {
+        "mode": "flat",
+        "min": 2.3,
+        "max": 2.3,
+        "carrier": "ООО «К Перевозки», ОДО «ТРАНСПАССАЖИРСЕРВИС»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=84510"
+      },
+      "1499": {
+        "mode": "flat",
+        "min": 5,
+        "max": 5,
+        "carrier": "ООО «И.Шевченко», ООО «МАРКИЗЕТСТИЛЬ»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=84408"
+      },
+      "1500": {
+        "mode": "flat",
+        "min": 4,
+        "max": 4,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=69739"
+      },
+      "1515": {
+        "mode": "range",
+        "min": 0.8,
+        "max": 1.5,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=53595"
+      },
+      "1545": {
+        "mode": "flat",
+        "min": 2.4,
+        "max": 2.4,
+        "carrier": "ОДО «Актрия», ООО «Ирида-Авто»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=40238"
+      },
+      "1547": {
+        "mode": "flat",
+        "min": 3,
+        "max": 3,
+        "carrier": "ООО «БусПлюсБус», ООО «Спринтера-Драйв»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=66216"
+      },
+      "1548": {
+        "mode": "flat",
+        "min": 1.5,
+        "max": 1.5,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=59222"
+      },
+      "1560": {
+        "mode": "flat",
+        "min": 2,
+        "max": 2,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=79486"
+      },
+      "1564": {
+        "mode": "flat",
+        "min": 2.5,
+        "max": 2.5,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=58820"
+      },
+      "1567": {
+        "mode": "flat",
+        "min": 1.5,
+        "max": 1.5,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=59329"
+      },
+      "1589": {
+        "mode": "flat",
+        "min": 2,
+        "max": 2,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=54863"
+      },
+      "2430": {
+        "mode": "flat",
+        "min": 3,
+        "max": 3,
+        "carrier": "ООО «КомфортБас»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=75968"
+      },
+      "2435": {
+        "mode": "flat",
+        "min": 3.4,
+        "max": 3.4,
+        "carrier": "ООО «Супербус»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=72922"
+      },
+      "2483": {
+        "mode": "flat",
+        "min": 6,
+        "max": 6,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=159638"
+      },
+      "3410": {
+        "mode": "flat",
+        "min": 5,
+        "max": 5,
+        "carrier": "ООО «Первый Авто», ЧП «ДаМаксТрейд»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=70138"
+      },
+      "3420": {
+        "mode": "flat",
+        "min": 5,
+        "max": 5,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=94503"
+      },
+      "3500": {
+        "mode": "flat",
+        "min": 6.5,
+        "max": 6.5,
+        "carrier": "ООО «Первый Авто», ООО АП «Евровиза»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=87357"
+      },
+      "3501": {
+        "mode": "flat",
+        "min": 17.88,
+        "max": 17.88,
+        "carrier": "ООО «Винтакс»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=79631"
+      },
+      "3521": {
+        "mode": "flat",
+        "min": 21.8,
+        "max": 21.8,
+        "carrier": "ЧТУП «ЭкспрессНиЗавДиал»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=79632"
+      },
+      "3652": {
+        "mode": "flat",
+        "min": 6,
+        "max": 6,
+        "carrier": "ООО «Супербус»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=75961"
+      },
+      "3669": {
+        "mode": "flat",
+        "min": 8,
+        "max": 8,
+        "carrier": "ООО «Техпромполис»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=76395"
+      },
+      "3700": {
+        "mode": "flat",
+        "min": 6.5,
+        "max": 6.5,
+        "carrier": "ОАО «Миноблавтотранс» филиал «Автобусный парк №4» г. Молодечно, ТПЧУП «Маркизет Стиль»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=86998"
+      },
+      "3712": {
+        "mode": "flat",
+        "min": 12,
+        "max": 12,
+        "carrier": "ООО «ИдеяВел»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=86707"
+      },
+      "7203": {
+        "mode": "flat",
+        "min": 18,
+        "max": 18,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=73177"
+      },
+      "7206": {
+        "mode": "flat",
+        "min": 21.6,
+        "max": 21.6,
+        "carrier": "ГП «Минсктранс», ООО «Винтакс»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=63728"
+      },
+      "7406": {
+        "mode": "flat",
+        "min": 17.3,
+        "max": 17.3,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=65042"
+      },
+      "7408": {
+        "mode": "flat",
+        "min": 41.54,
+        "max": 41.54,
+        "carrier": "ЧУП «ВЛАДТРАНСАВТО»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=91259"
+      },
+      "7606": {
+        "mode": "flat",
+        "min": 39,
+        "max": 39,
+        "carrier": "ООО «Удобный транспорт»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=149710"
+      },
+      "485б": {
+        "mode": "flat",
+        "min": 2,
+        "max": 2,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=60135"
+      },
+      "485р": {
+        "mode": "flat",
+        "min": 2,
+        "max": 2,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=60136"
+      },
+      "485ш": {
+        "mode": "flat",
+        "min": 2,
+        "max": 2,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=60137"
+      },
+      "555ск": {
+        "mode": "flat",
+        "min": 10,
+        "max": 10,
+        "carrier": "ООО «Транпас-Ко»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=108363"
+      },
+      "1485б": {
+        "mode": "flat",
+        "min": 2,
+        "max": 2,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=84419"
+      },
+      "1485р": {
+        "mode": "flat",
+        "min": 2,
+        "max": 2,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=84409"
+      },
+      "1485ш": {
+        "mode": "flat",
+        "min": 2,
+        "max": 2,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=84533"
+      },
+      "1547ск": {
+        "mode": "flat",
+        "min": 1.2,
+        "max": 1.2,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=39981"
+      },
+      "2075ск": {
+        "mode": "flat",
+        "min": 7.5,
+        "max": 7.5,
+        "carrier": "ООО «АМБ», ООО «МиниВэн»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=151718"
+      },
+      "2318ск": {
+        "mode": "flat",
+        "min": 2.5,
+        "max": 2.5,
+        "carrier": "ООО «ЭкоМаршруты»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=80951"
+      },
+      "2483у": {
+        "mode": "flat",
+        "min": 5,
+        "max": 5,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=159639"
+      },
+      "2995ск": {
+        "mode": "flat",
+        "min": 2.8,
+        "max": 2.8,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=82269"
+      },
+      "2996ск": {
+        "mode": "flat",
+        "min": 2.8,
+        "max": 2.8,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=86824"
+      },
+      "3263ск": {
+        "mode": "flat",
+        "min": 8,
+        "max": 8,
+        "carrier": "ЧП «КС-БУС»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=107516"
+      },
+      "3508ск": {
+        "mode": "flat",
+        "min": 10,
+        "max": 10,
+        "carrier": "ООО «ГарантТрэвэл»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=170794"
+      },
+      "3516ск": {
+        "mode": "flat",
+        "min": 18.54,
+        "max": 18.54,
+        "carrier": "ЧТУП «ЭкспрессНиЗавДиал», ИП Виноградов А.И.",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=87266"
+      },
+      "3522ск": {
+        "mode": "flat",
+        "min": 20.1,
+        "max": 20.1,
+        "carrier": "ЧТУП «ЭкспрессНиЗавДиал»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=87098"
+      },
+      "3598ск": {
+        "mode": "flat",
+        "min": 20.76,
+        "max": 20.76,
+        "carrier": "ЧТУП «Кривичи-Авто»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=87130"
+      },
+      "7102к": {
+        "mode": "flat",
+        "min": 25,
+        "max": 25,
+        "carrier": "ООО «Супербус»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=91255"
+      },
+      "7202ск": {
+        "mode": "flat",
+        "min": 35,
+        "max": 35,
+        "carrier": "ЧП «Максбуслайн»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/minsk?routes=160614"
+      }
+    },
+    "brest": {
+      "591": {
+        "mode": "flat",
+        "min": 26.64,
+        "max": 26.64,
+        "carrier": "ЧТУП «МилевТрансГрупп»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/brest?routes=106649"
+      },
+      "1410": {
+        "mode": "flat",
+        "min": 30,
+        "max": 30,
+        "carrier": "ОДО «ЮВКом»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/brest?routes=99422"
+      },
+      "1т": {
+        "mode": "flat",
+        "min": 2,
+        "max": 2,
+        "carrier": "КТУП «Брестгортранс»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/brest?routes=8829"
+      },
+      "2т": {
+        "mode": "flat",
+        "min": 2,
+        "max": 2,
+        "carrier": "КТУП «Брестгортранс»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/brest?routes=9593"
+      },
+      "4т": {
+        "mode": "flat",
+        "min": 0.8,
+        "max": 0.8,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/brest?routes=9054"
+      },
+      "5т": {
+        "mode": "flat",
+        "min": 2,
+        "max": 2,
+        "carrier": "КТУП «Брестгортранс»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/brest?routes=9269"
+      },
+      "6т": {
+        "mode": "flat",
+        "min": 2,
+        "max": 2,
+        "carrier": "КТУП «Брестгортранс»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/brest?routes=9055"
+      },
+      "7т": {
+        "mode": "flat",
+        "min": 1.5,
+        "max": 1.5,
+        "carrier": "КТУП «Брестгортранс»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/brest?routes=9270"
+      },
+      "9т": {
+        "mode": "flat",
+        "min": 2,
+        "max": 2,
+        "carrier": "КТУП «Брестгортранс»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/brest?routes=9271"
+      },
+      "10т": {
+        "mode": "flat",
+        "min": 2,
+        "max": 2,
+        "carrier": "КТУП «Брестгортранс»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/brest?routes=9272"
+      },
+      "11т": {
+        "mode": "flat",
+        "min": 1,
+        "max": 1,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/brest?routes=9278"
+      },
+      "12т": {
+        "mode": "flat",
+        "min": 2,
+        "max": 2,
+        "carrier": "КТУП «Брестгортранс»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/brest?routes=9279"
+      },
+      "15т": {
+        "mode": "flat",
+        "min": 1.5,
+        "max": 1.5,
+        "carrier": "КТУП «Брестгортранс»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/brest?routes=9280"
+      },
+      "17т": {
+        "mode": "flat",
+        "min": 2,
+        "max": 2,
+        "carrier": "КТУП «Брестгортранс»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/brest?routes=9787"
+      },
+      "18т": {
+        "mode": "flat",
+        "min": 1.5,
+        "max": 1.5,
+        "carrier": "КТУП «Брестгортранс»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/brest?routes=9281"
+      },
+      "19т": {
+        "mode": "flat",
+        "min": 2,
+        "max": 2,
+        "carrier": "КТУП «Брестгортранс»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/brest?routes=9347"
+      },
+      "20ат": {
+        "mode": "flat",
+        "min": 1.8,
+        "max": 1.8,
+        "carrier": "КТУП «Брестгортранс»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/brest?routes=97439"
+      },
+      "20т": {
+        "mode": "flat",
+        "min": 2,
+        "max": 2,
+        "carrier": "КТУП «Брестгортранс»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/brest?routes=9348"
+      },
+      "21т": {
+        "mode": "flat",
+        "min": 2,
+        "max": 2,
+        "carrier": "КТУП «Брестгортранс»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/brest?routes=9898"
+      },
+      "23т": {
+        "mode": "flat",
+        "min": 2,
+        "max": 2,
+        "carrier": "КТУП «Брестгортранс»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/brest?routes=9596"
+      },
+      "25т": {
+        "mode": "flat",
+        "min": 2,
+        "max": 2,
+        "carrier": "КТУП «Брестгортранс»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/brest?routes=9818"
+      },
+      "0031т": {
+        "mode": "flat",
+        "min": 18.2,
+        "max": 18.2,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/brest?routes=10146"
+      },
+      "35т": {
+        "mode": "flat",
+        "min": 2,
+        "max": 2,
+        "carrier": "КТУП «Брестгортранс»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/brest?routes=9817"
+      },
+      "200т": {
+        "mode": "flat",
+        "min": 3.8,
+        "max": 3.8,
+        "carrier": "ОДО «ЮВКом»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/brest?routes=9349"
+      },
+      "201т": {
+        "mode": "flat",
+        "min": 1,
+        "max": 1,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/brest?routes=11573"
+      },
+      "222т": {
+        "mode": "flat",
+        "min": 1,
+        "max": 1,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/brest?routes=12496"
+      },
+      "236т": {
+        "mode": "flat",
+        "min": 4.89,
+        "max": 4.89,
+        "carrier": "ИП Власюк В.В.",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/brest?routes=11985"
+      },
+      "237т": {
+        "mode": "flat",
+        "min": 1.45,
+        "max": 1.45,
+        "carrier": "ОАО «Брестоблавтотранс»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/brest?routes=52386"
+      },
+      "333т": {
+        "mode": "flat",
+        "min": 2.9,
+        "max": 2.9,
+        "carrier": "ООО «ГодсендТранс»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/brest?routes=23239"
+      },
+      "334т": {
+        "mode": "flat",
+        "min": 1.23,
+        "max": 1.23,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/brest?routes=23557"
+      },
+      "400т": {
+        "mode": "flat",
+        "min": 5.5,
+        "max": 5.5,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/brest?routes=9742"
+      },
+      "413т": {
+        "mode": "flat",
+        "min": 4,
+        "max": 4,
+        "carrier": "ИП Тарасюк Ю.И, ЧТУП «МэрсМалСом»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/brest?routes=11658"
+      },
+      "420т": {
+        "mode": "flat",
+        "min": 3.2,
+        "max": 3.2,
+        "carrier": "ООО «ДрахмаТранс»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/brest?routes=38845"
+      },
+      "422т": {
+        "mode": "flat",
+        "min": 2.5,
+        "max": 2.5,
+        "carrier": "ООО «ДрахмаТранс»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/brest?routes=9346"
+      },
+      "428т": {
+        "mode": "flat",
+        "min": 3.02,
+        "max": 3.02,
+        "carrier": "ЧТУП ВадиСан",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/brest?routes=12512"
+      },
+      "436т": {
+        "mode": "flat",
+        "min": 4.27,
+        "max": 4.27,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/brest?routes=38501"
+      },
+      "437т": {
+        "mode": "flat",
+        "min": 2.89,
+        "max": 2.89,
+        "carrier": "ЧТУП «Сонадор»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/brest?routes=68730"
+      },
+      "438т": {
+        "mode": "flat",
+        "min": 4.19,
+        "max": 4.19,
+        "carrier": "ЧТУП «Метаром»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/brest?routes=11795"
+      },
+      "444т": {
+        "mode": "flat",
+        "min": 1.5,
+        "max": 1.5,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/brest?routes=50223"
+      },
+      "516т": {
+        "mode": "flat",
+        "min": 10.47,
+        "max": 10.47,
+        "carrier": "ИП Циолта А.В.",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/brest?routes=14007"
+      },
+      "520т": {
+        "mode": "flat",
+        "min": 11,
+        "max": 11,
+        "carrier": "ИП Циолта А.А.",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/brest?routes=68946"
+      },
+      "573т": {
+        "mode": "flat",
+        "min": 17.52,
+        "max": 17.52,
+        "carrier": "ЧТУП 'БугТрансЛайн'",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/brest?routes=71097"
+      },
+      "575т": {
+        "mode": "flat",
+        "min": 7.65,
+        "max": 7.65,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/brest?routes=67349"
+      },
+      "598т": {
+        "mode": "flat",
+        "min": 14.5,
+        "max": 14.5,
+        "carrier": "ИП Павловский С.В.",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/brest?routes=14009"
+      },
+      "606т": {
+        "mode": "flat",
+        "min": 20.52,
+        "max": 20.52,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/brest?routes=12467"
+      }
+    },
+    "grodno": {
+      "1": {
+        "mode": "flat",
+        "min": 2.3,
+        "max": 2.3,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/grodno?routes=11473"
+      },
+      "2": {
+        "mode": "flat",
+        "min": 2.3,
+        "max": 2.3,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/grodno?routes=12485"
+      },
+      "3": {
+        "mode": "flat",
+        "min": 2.3,
+        "max": 2.3,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/grodno?routes=12479"
+      },
+      "4": {
+        "mode": "flat",
+        "min": 1.7,
+        "max": 1.7,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/grodno?routes=58574"
+      },
+      "5": {
+        "mode": "flat",
+        "min": 1.2,
+        "max": 1.2,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/grodno?routes=66383"
+      },
+      "7": {
+        "mode": "flat",
+        "min": 1.5,
+        "max": 1.5,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/grodno?routes=12488"
+      },
+      "8": {
+        "mode": "flat",
+        "min": 2,
+        "max": 2,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/grodno?routes=9899"
+      },
+      "10": {
+        "mode": "flat",
+        "min": 2.3,
+        "max": 2.3,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/grodno?routes=58578"
+      },
+      "11": {
+        "mode": "flat",
+        "min": 2.3,
+        "max": 2.3,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/grodno?routes=58579"
+      },
+      "12": {
+        "mode": "flat",
+        "min": 2.3,
+        "max": 2.3,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/grodno?routes=12486"
+      },
+      "15": {
+        "mode": "flat",
+        "min": 1.2,
+        "max": 1.2,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/grodno?routes=12482"
+      },
+      "17": {
+        "mode": "flat",
+        "min": 2.3,
+        "max": 2.3,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/grodno?routes=12478"
+      },
+      "18": {
+        "mode": "flat",
+        "min": 2,
+        "max": 2,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/grodno?routes=58650"
+      },
+      "20": {
+        "mode": "flat",
+        "min": 0.6,
+        "max": 0.6,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/grodno?routes=11790"
+      },
+      "22": {
+        "mode": "flat",
+        "min": 2.3,
+        "max": 2.3,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/grodno?routes=69022"
+      },
+      "25": {
+        "mode": "flat",
+        "min": 2.3,
+        "max": 2.3,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/grodno?routes=58359"
+      },
+      "32": {
+        "mode": "flat",
+        "min": 2,
+        "max": 2,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/grodno?routes=12899"
+      },
+      "35": {
+        "mode": "flat",
+        "min": 2.3,
+        "max": 2.3,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/grodno?routes=12476"
+      },
+      "36": {
+        "mode": "flat",
+        "min": 2.3,
+        "max": 2.3,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/grodno?routes=12481"
+      },
+      "215": {
+        "mode": "flat",
+        "min": 5.75,
+        "max": 5.75,
+        "carrier": "ООО «Экспресс-люкс», ЧТУП «СинкевичТранс»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/grodno?routes=167454"
+      },
+      "285": {
+        "mode": "flat",
+        "min": 8.38,
+        "max": 8.38,
+        "carrier": "ООО «Перевозчик транс сервис»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/grodno?routes=162303"
+      },
+      "290": {
+        "mode": "flat",
+        "min": 6.9,
+        "max": 6.9,
+        "carrier": "ООО «Экспресс-люкс», ЧТУП «СинкевичТранс»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/grodno?routes=167466"
+      },
+      "319": {
+        "mode": "flat",
+        "min": 10,
+        "max": 10,
+        "carrier": "ИП Гиль А.А.",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/grodno?routes=106840"
+      },
+      "326": {
+        "mode": "flat",
+        "min": 10,
+        "max": 10,
+        "carrier": "ИП Ахремчик И.В., ИП Лис В.С.",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/grodno?routes=97796"
+      },
+      "4105": {
+        "mode": "flat",
+        "min": 46,
+        "max": 46,
+        "carrier": "ООО «ЭКСПРЕСС-СИТИ»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/grodno?routes=12501"
+      },
+      "200т": {
+        "mode": "flat",
+        "min": 1,
+        "max": 1,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/grodno?routes=12901"
+      },
+      "277ск": {
+        "mode": "flat",
+        "min": 4.58,
+        "max": 4.58,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/grodno?routes=107108"
+      }
+    },
+    "gomel": {
+      "10": {
+        "mode": "flat",
+        "min": 1.2,
+        "max": 1.2,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/gomel?routes=29365"
+      },
+      "15": {
+        "mode": "flat",
+        "min": 2.3,
+        "max": 2.3,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/gomel?routes=161136"
+      },
+      "25": {
+        "mode": "flat",
+        "min": 1.2,
+        "max": 1.2,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/gomel?routes=21725"
+      },
+      "34": {
+        "mode": "flat",
+        "min": 1.2,
+        "max": 1.2,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/gomel?routes=22037"
+      },
+      "70": {
+        "mode": "flat",
+        "min": 2,
+        "max": 2,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/gomel?routes=95774"
+      },
+      "133": {
+        "mode": "range",
+        "min": 1.02,
+        "max": 1.2,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/gomel?routes=24324"
+      },
+      "831": {
+        "mode": "flat",
+        "min": 20,
+        "max": 20,
+        "carrier": "ООО «Межгород Бел»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/gomel?routes=107794"
+      },
+      "3503": {
+        "mode": "flat",
+        "min": 37.73,
+        "max": 37.73,
+        "carrier": "ИП Никитин В.А.",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/gomel?routes=94693"
+      },
+      "1т": {
+        "mode": "flat",
+        "min": 2,
+        "max": 2,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/gomel?routes=22033"
+      },
+      "2т": {
+        "mode": "flat",
+        "min": 1.2,
+        "max": 1.2,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/gomel?routes=21839"
+      },
+      "3т": {
+        "mode": "flat",
+        "min": 1.2,
+        "max": 1.2,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/gomel?routes=22258"
+      },
+      "4ат": {
+        "mode": "flat",
+        "min": 1.2,
+        "max": 1.2,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/gomel?routes=74211"
+      },
+      "4т": {
+        "mode": "flat",
+        "min": 2.3,
+        "max": 2.3,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/gomel?routes=29343"
+      },
+      "5ат": {
+        "mode": "flat",
+        "min": 2.3,
+        "max": 2.3,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/gomel?routes=158515"
+      },
+      "5т": {
+        "mode": "flat",
+        "min": 1.2,
+        "max": 1.2,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/gomel?routes=29344"
+      },
+      "8т": {
+        "mode": "flat",
+        "min": 1,
+        "max": 1,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/gomel?routes=21864"
+      },
+      "10ат": {
+        "mode": "flat",
+        "min": 1,
+        "max": 1,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/gomel?routes=29345"
+      },
+      "11т": {
+        "mode": "flat",
+        "min": 1.2,
+        "max": 1.2,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/gomel?routes=29366"
+      },
+      "12т": {
+        "mode": "flat",
+        "min": 1.2,
+        "max": 1.2,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/gomel?routes=12880"
+      },
+      "14т": {
+        "mode": "flat",
+        "min": 1.2,
+        "max": 1.2,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/gomel?routes=21863"
+      },
+      "16т": {
+        "mode": "flat",
+        "min": 1.2,
+        "max": 1.2,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/gomel?routes=8884"
+      },
+      "17т": {
+        "mode": "flat",
+        "min": 1.2,
+        "max": 1.2,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/gomel?routes=29362"
+      },
+      "18т": {
+        "mode": "flat",
+        "min": 1.2,
+        "max": 1.2,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/gomel?routes=12997"
+      },
+      "20т": {
+        "mode": "flat",
+        "min": 1.2,
+        "max": 1.2,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/gomel?routes=29421"
+      },
+      "21ат": {
+        "mode": "flat",
+        "min": 2.3,
+        "max": 2.3,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/gomel?routes=158516"
+      },
+      "21т": {
+        "mode": "flat",
+        "min": 2.3,
+        "max": 2.3,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/gomel?routes=29422"
+      },
+      "22т": {
+        "mode": "flat",
+        "min": 1.2,
+        "max": 1.2,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/gomel?routes=29580"
+      },
+      "23т": {
+        "mode": "flat",
+        "min": 1.2,
+        "max": 1.2,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/gomel?routes=23623"
+      },
+      "26т": {
+        "mode": "flat",
+        "min": 1.2,
+        "max": 1.2,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/gomel?routes=21842"
+      },
+      "27т": {
+        "mode": "flat",
+        "min": 2,
+        "max": 2,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/gomel?routes=29581"
+      },
+      "31а": {
+        "mode": "flat",
+        "min": 2,
+        "max": 2,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/gomel?routes=156710"
+      },
+      "34ат": {
+        "mode": "flat",
+        "min": 1.2,
+        "max": 1.2,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/gomel?routes=29579"
+      },
+      "38т": {
+        "mode": "flat",
+        "min": 2,
+        "max": 2,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/gomel?routes=29827"
+      },
+      "55а": {
+        "mode": "flat",
+        "min": 2,
+        "max": 2,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/gomel?routes=156263"
+      },
+      "55т": {
+        "mode": "flat",
+        "min": 1.2,
+        "max": 1.2,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/gomel?routes=29364"
+      },
+      "61а": {
+        "mode": "flat",
+        "min": 1.8,
+        "max": 1.8,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/gomel?routes=95350"
+      },
+      "111т": {
+        "mode": "flat",
+        "min": 1.7,
+        "max": 1.7,
+        "carrier": "ЧУП «Марилон», ЧТУП «Направление-111»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/gomel?routes=65545"
+      },
+      "112т": {
+        "mode": "flat",
+        "min": 3.7,
+        "max": 3.7,
+        "carrier": "ЧТУП «Перевозчик Кротов»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/gomel?routes=39331"
+      },
+      "122т": {
+        "mode": "flat",
+        "min": 2.8,
+        "max": 2.8,
+        "carrier": "ИП Тузов г.Гомель",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/gomel?routes=39332"
+      },
+      "131т": {
+        "mode": "flat",
+        "min": 3.8,
+        "max": 3.8,
+        "carrier": "ООО «ГонЖекАвто»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/gomel?routes=32303"
+      },
+      "135т": {
+        "mode": "flat",
+        "min": 1.5,
+        "max": 1.5,
+        "carrier": "ООО «Супер Радуга»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/gomel?routes=74435"
+      },
+      "755т": {
+        "mode": "flat",
+        "min": 3.6,
+        "max": 3.6,
+        "carrier": "ЧТУП «Трасса Е95»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/gomel?routes=39316"
+      }
+    },
+    "vitebsk": {
+      "571": {
+        "mode": "flat",
+        "min": 14.65,
+        "max": 14.65,
+        "carrier": "ООО «Сентиеро»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/vitebsk?routes=80628"
+      },
+      "1т": {
+        "mode": "flat",
+        "min": 2,
+        "max": 2,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/vitebsk?routes=51523"
+      },
+      "3т": {
+        "mode": "flat",
+        "min": 2,
+        "max": 2,
+        "carrier": "ОАО «Витебскоблавтотранс» филиал «Автобусный парк №1 г. Витебска»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/vitebsk?routes=14005"
+      },
+      "6т": {
+        "mode": "flat",
+        "min": 1,
+        "max": 1,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/vitebsk?routes=51547"
+      },
+      "13ат": {
+        "mode": "flat",
+        "min": 1.2,
+        "max": 1.2,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/vitebsk?routes=73041"
+      },
+      "13т": {
+        "mode": "flat",
+        "min": 1.2,
+        "max": 1.2,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/vitebsk?routes=70115"
+      },
+      "15т": {
+        "mode": "flat",
+        "min": 1,
+        "max": 1,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/vitebsk?routes=67340"
+      },
+      "17т": {
+        "mode": "flat",
+        "min": 2,
+        "max": 2,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/vitebsk?routes=51550"
+      },
+      "22ат": {
+        "mode": "flat",
+        "min": 2,
+        "max": 2,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/vitebsk?routes=96922"
+      },
+      "24т": {
+        "mode": "flat",
+        "min": 1.3,
+        "max": 1.3,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/vitebsk?routes=75492"
+      },
+      "26aт": {
+        "mode": "flat",
+        "min": 2,
+        "max": 2,
+        "carrier": "ОАО «Витебскоблавтотранс»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/vitebsk?routes=72582"
+      },
+      "26бт": {
+        "mode": "flat",
+        "min": 2,
+        "max": 2,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/vitebsk?routes=66966"
+      },
+      "28т": {
+        "mode": "flat",
+        "min": 2,
+        "max": 2,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/vitebsk?routes=70161"
+      },
+      "32т": {
+        "mode": "flat",
+        "min": 2,
+        "max": 2,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/vitebsk?routes=67338"
+      },
+      "36т": {
+        "mode": "flat",
+        "min": 1.2,
+        "max": 1.2,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/vitebsk?routes=63635"
+      },
+      "39т": {
+        "mode": "flat",
+        "min": 2,
+        "max": 2,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/vitebsk?routes=75461"
+      },
+      "40т": {
+        "mode": "flat",
+        "min": 2,
+        "max": 2,
+        "carrier": "ООО «Автомаксимум-Плюс»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/vitebsk?routes=67809"
+      },
+      "41т": {
+        "mode": "flat",
+        "min": 2,
+        "max": 2,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/vitebsk?routes=51524"
+      },
+      "42т": {
+        "mode": "flat",
+        "min": 2,
+        "max": 2,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/vitebsk?routes=51898"
+      },
+      "44т": {
+        "mode": "flat",
+        "min": 2,
+        "max": 2,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/vitebsk?routes=70049"
+      },
+      "51т": {
+        "mode": "flat",
+        "min": 2,
+        "max": 2,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/vitebsk?routes=51529"
+      },
+      "52т": {
+        "mode": "flat",
+        "min": 2,
+        "max": 2,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/vitebsk?routes=51565"
+      },
+      "53ат": {
+        "mode": "flat",
+        "min": 2,
+        "max": 2,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/vitebsk?routes=66967"
+      },
+      "53т": {
+        "mode": "flat",
+        "min": 2,
+        "max": 2,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/vitebsk?routes=22395"
+      },
+      "54т": {
+        "mode": "flat",
+        "min": 2,
+        "max": 2,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/vitebsk?routes=26720"
+      },
+      "55т": {
+        "mode": "flat",
+        "min": 2,
+        "max": 2,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/vitebsk?routes=39029"
+      },
+      "56т": {
+        "mode": "flat",
+        "min": 2,
+        "max": 2,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/vitebsk?routes=51564"
+      },
+      "57т": {
+        "mode": "flat",
+        "min": 2,
+        "max": 2,
+        "carrier": "ЧТУП «Витавтотранс», ООО «ГолденВайб»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/vitebsk?routes=50556"
+      },
+      "58т": {
+        "mode": "flat",
+        "min": 2,
+        "max": 2,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/vitebsk?routes=67841"
+      },
+      "59т": {
+        "mode": "flat",
+        "min": 2,
+        "max": 2,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/vitebsk?routes=67215"
+      },
+      "62т": {
+        "mode": "flat",
+        "min": 2,
+        "max": 2,
+        "carrier": "ИП Крижевич К.И.",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/vitebsk?routes=72583"
+      },
+      "64т": {
+        "mode": "flat",
+        "min": 2,
+        "max": 2,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/vitebsk?routes=50530"
+      },
+      "66т": {
+        "mode": "flat",
+        "min": 2,
+        "max": 2,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/vitebsk?routes=50532"
+      },
+      "70т": {
+        "mode": "flat",
+        "min": 2,
+        "max": 2,
+        "carrier": "ООО «ГолденВайб», ООО «Альфа-Прайм»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/vitebsk?routes=67341"
+      },
+      "72т": {
+        "mode": "flat",
+        "min": 1.5,
+        "max": 1.5,
+        "carrier": "ОАО «Витебскоблавтотранс» филиал «Колонна автомобильная», ОДО «Экспресс-Автотранс»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/vitebsk?routes=51548"
+      },
+      "73т": {
+        "mode": "flat",
+        "min": 2,
+        "max": 2,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/vitebsk?routes=40905"
+      },
+      "74т": {
+        "mode": "flat",
+        "min": 2,
+        "max": 2,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/vitebsk?routes=67342"
+      },
+      "75т": {
+        "mode": "flat",
+        "min": 2,
+        "max": 2,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/vitebsk?routes=67298"
+      },
+      "76т": {
+        "mode": "flat",
+        "min": 2,
+        "max": 2,
+        "carrier": "ООО «Всегда вовремя»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/vitebsk?routes=67220"
+      },
+      "77т": {
+        "mode": "flat",
+        "min": 2,
+        "max": 2,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/vitebsk?routes=51549"
+      },
+      "78т": {
+        "mode": "flat",
+        "min": 2,
+        "max": 2,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/vitebsk?routes=51584"
+      },
+      "80т": {
+        "mode": "flat",
+        "min": 2,
+        "max": 2,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/vitebsk?routes=67812"
+      },
+      "88т": {
+        "mode": "flat",
+        "min": 2,
+        "max": 2,
+        "carrier": "ЧТУП «Витавтотранс», ЧТУП «Транс-БАВВ»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/vitebsk?routes=51699"
+      },
+      "94т": {
+        "mode": "flat",
+        "min": 2,
+        "max": 2,
+        "carrier": "ООО «ВУАТЮР», ЧТУП «Транс-БАВВ»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/vitebsk?routes=67090"
+      },
+      "95т": {
+        "mode": "flat",
+        "min": 2,
+        "max": 2,
+        "carrier": "ЧТУП «Сентиеро»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/vitebsk?routes=67813"
+      },
+      "99т": {
+        "mode": "flat",
+        "min": 2,
+        "max": 2,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/vitebsk?routes=50557"
+      },
+      "101т": {
+        "mode": "flat",
+        "min": 1,
+        "max": 1,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/vitebsk?routes=66965"
+      },
+      "102ат": {
+        "mode": "flat",
+        "min": 1.5,
+        "max": 1.5,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/vitebsk?routes=87908"
+      },
+      "102т": {
+        "mode": "flat",
+        "min": 1.5,
+        "max": 1.5,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/vitebsk?routes=74462"
+      },
+      "104т": {
+        "mode": "flat",
+        "min": 2,
+        "max": 2,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/vitebsk?routes=70004"
+      },
+      "108т": {
+        "mode": "flat",
+        "min": 1.2,
+        "max": 1.2,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/vitebsk?routes=70321"
+      },
+      "110т": {
+        "mode": "flat",
+        "min": 2,
+        "max": 2,
+        "carrier": "ИП Павловский И.Р.",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/vitebsk?routes=74108"
+      },
+      "113т": {
+        "mode": "flat",
+        "min": 2,
+        "max": 2,
+        "carrier": "ООО «ГолденВайб»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/vitebsk?routes=73195"
+      },
+      "116т": {
+        "mode": "flat",
+        "min": 2,
+        "max": 2,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/vitebsk?routes=70006"
+      },
+      "128т": {
+        "mode": "flat",
+        "min": 2,
+        "max": 2,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/vitebsk?routes=70155"
+      },
+      "136т": {
+        "mode": "flat",
+        "min": 2,
+        "max": 2,
+        "carrier": "ОДО «Экспресс-Автотранс»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/vitebsk?routes=75335"
+      },
+      "142т": {
+        "mode": "flat",
+        "min": 2,
+        "max": 2,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/vitebsk?routes=70116"
+      },
+      "203с": {
+        "mode": "flat",
+        "min": 4.5,
+        "max": 4.5,
+        "carrier": "ЧП «Витбустранс»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/vitebsk?routes=68728"
+      },
+      "212т": {
+        "mode": "flat",
+        "min": 3.6,
+        "max": 3.6,
+        "carrier": "ЧТУП «Витавтотранс», ООО «Уайт Авто»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/vitebsk?routes=21494"
+      },
+      "237т": {
+        "mode": "flat",
+        "min": 5.06,
+        "max": 5.06,
+        "carrier": "ЧП «Витбустранс»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/vitebsk?routes=68547"
+      },
+      "302т": {
+        "mode": "flat",
+        "min": 1.2,
+        "max": 1.2,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/vitebsk?routes=71742"
+      },
+      "304т": {
+        "mode": "flat",
+        "min": 1,
+        "max": 1,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/vitebsk?routes=67217"
+      },
+      "306т": {
+        "mode": "flat",
+        "min": 1,
+        "max": 1,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/vitebsk?routes=67344"
+      },
+      "308т": {
+        "mode": "flat",
+        "min": 2.6,
+        "max": 2.6,
+        "carrier": "ИП Крижевич И.В., ЧТУП «ТрансВАП»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/vitebsk?routes=69996"
+      },
+      "310т": {
+        "mode": "flat",
+        "min": 1.2,
+        "max": 1.2,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/vitebsk?routes=68546"
+      },
+      "315с": {
+        "mode": "flat",
+        "min": 1.95,
+        "max": 1.95,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/vitebsk?routes=68938"
+      },
+      "317т": {
+        "mode": "flat",
+        "min": 2.1,
+        "max": 2.1,
+        "carrier": "ИП Березовский А. А.",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/vitebsk?routes=68722"
+      },
+      "318с": {
+        "mode": "flat",
+        "min": 1,
+        "max": 1,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/vitebsk?routes=68617"
+      },
+      "319т": {
+        "mode": "flat",
+        "min": 2.3,
+        "max": 2.3,
+        "carrier": "ЧТУП «Витавтотранс»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/vitebsk?routes=66537"
+      },
+      "323т": {
+        "mode": "flat",
+        "min": 3.6,
+        "max": 3.6,
+        "carrier": "ИП Дяденко А.В.",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/vitebsk?routes=68650"
+      },
+      "328т": {
+        "mode": "flat",
+        "min": 1,
+        "max": 1,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/vitebsk?routes=67199"
+      },
+      "331т": {
+        "mode": "flat",
+        "min": 4.14,
+        "max": 4.14,
+        "carrier": "ИП Дяденко А.В.",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/vitebsk?routes=68721"
+      },
+      "333с": {
+        "mode": "flat",
+        "min": 2.8,
+        "max": 2.8,
+        "carrier": "ООО «ВУАТЮР»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/vitebsk?routes=66541"
+      },
+      "336т": {
+        "mode": "flat",
+        "min": 1,
+        "max": 1,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/vitebsk?routes=66570"
+      },
+      "342т": {
+        "mode": "flat",
+        "min": 1,
+        "max": 1,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/vitebsk?routes=67222"
+      },
+      "512т": {
+        "mode": "flat",
+        "min": 5.87,
+        "max": 5.87,
+        "carrier": "ЧТУП «Витавтотранс», ООО «CтрадаПлюс»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/vitebsk?routes=73898"
+      }
+    },
+    "mogilev": {
+      "1дт": {
+        "mode": "flat",
+        "min": 1.5,
+        "max": 1.5,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/mogilev?routes=70016"
+      },
+      "1т": {
+        "mode": "flat",
+        "min": 1.5,
+        "max": 1.5,
+        "carrier": "ЧТУП Л-транс, ОДО «ЛЕМИАН»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/mogilev?routes=11117"
+      },
+      "2т": {
+        "mode": "flat",
+        "min": 1.5,
+        "max": 1.5,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/mogilev?routes=11118"
+      },
+      "4т": {
+        "mode": "flat",
+        "min": 1.5,
+        "max": 1.5,
+        "carrier": "ОАО «Автобусный парк №1» город Могилёв",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/mogilev?routes=11120"
+      },
+      "7кт": {
+        "mode": "flat",
+        "min": 1.5,
+        "max": 1.5,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/mogilev?routes=11124"
+      },
+      "7т": {
+        "mode": "flat",
+        "min": 1.5,
+        "max": 1.5,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/mogilev?routes=11123"
+      },
+      "8т": {
+        "mode": "flat",
+        "min": 1.5,
+        "max": 1.5,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/mogilev?routes=11125"
+      },
+      "9т": {
+        "mode": "flat",
+        "min": 1.5,
+        "max": 1.5,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/mogilev?routes=11126"
+      },
+      "10т": {
+        "mode": "flat",
+        "min": 1.7,
+        "max": 1.7,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/mogilev?routes=11127"
+      },
+      "11т": {
+        "mode": "flat",
+        "min": 1.5,
+        "max": 1.5,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/mogilev?routes=11128"
+      },
+      "12т": {
+        "mode": "flat",
+        "min": 1.5,
+        "max": 1.5,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/mogilev?routes=11097"
+      },
+      "13т": {
+        "mode": "flat",
+        "min": 1.5,
+        "max": 1.5,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/mogilev?routes=11545"
+      },
+      "16т": {
+        "mode": "flat",
+        "min": 1.5,
+        "max": 1.5,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/mogilev?routes=11548"
+      },
+      "23т": {
+        "mode": "flat",
+        "min": 1.5,
+        "max": 1.5,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/mogilev?routes=11564"
+      },
+      "24т": {
+        "mode": "flat",
+        "min": 1.5,
+        "max": 1.5,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/mogilev?routes=11565"
+      },
+      "26т": {
+        "mode": "flat",
+        "min": 1.5,
+        "max": 1.5,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/mogilev?routes=11566"
+      },
+      "28т": {
+        "mode": "flat",
+        "min": 1.5,
+        "max": 1.5,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/mogilev?routes=11577"
+      },
+      "29т": {
+        "mode": "flat",
+        "min": 1.5,
+        "max": 1.5,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/mogilev?routes=11578"
+      },
+      "31т": {
+        "mode": "flat",
+        "min": 1.5,
+        "max": 1.5,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/mogilev?routes=11624"
+      },
+      "34т": {
+        "mode": "flat",
+        "min": 1.5,
+        "max": 1.5,
+        "carrier": "ЧТУП Л-транс, ИП Булай Е. А.",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/mogilev?routes=11620"
+      },
+      "35т": {
+        "mode": "flat",
+        "min": 1.5,
+        "max": 1.5,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/mogilev?routes=11621"
+      },
+      "36т": {
+        "mode": "flat",
+        "min": 1.5,
+        "max": 1.5,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/mogilev?routes=12047"
+      },
+      "37т": {
+        "mode": "flat",
+        "min": 1.5,
+        "max": 1.5,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/mogilev?routes=11703"
+      },
+      "43т": {
+        "mode": "flat",
+        "min": 1.5,
+        "max": 1.5,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/mogilev?routes=11705"
+      }
+    },
+    "baranovichi": {
+      "39т": {
+        "mode": "flat",
+        "min": 0.5,
+        "max": 0.5,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/baranovichi?routes=42225"
+      },
+      "40т": {
+        "mode": "flat",
+        "min": 0.8,
+        "max": 0.8,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/baranovichi?routes=41989"
+      },
+      "41т": {
+        "mode": "flat",
+        "min": 0.8,
+        "max": 0.8,
+        "carrier": "ООО «Питеравтотранс плюс»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/baranovichi?routes=46629"
+      },
+      "42т": {
+        "mode": "flat",
+        "min": 0.6,
+        "max": 0.6,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/baranovichi?routes=47362"
+      },
+      "43т": {
+        "mode": "flat",
+        "min": 0.6,
+        "max": 0.6,
+        "carrier": "ООО «Питеравтотранс-Плюс»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/baranovichi?routes=63573"
+      }
+    },
+    "borisov": {
+      "500": {
+        "mode": "flat",
+        "min": 6.5,
+        "max": 6.5,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/borisov?routes=63933"
+      },
+      "1001": {
+        "mode": "flat",
+        "min": 1.1,
+        "max": 1.1,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/borisov?routes=9711"
+      },
+      "1002": {
+        "mode": "flat",
+        "min": 1.3,
+        "max": 1.3,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/borisov?routes=9778"
+      },
+      "1003": {
+        "mode": "flat",
+        "min": 1.5,
+        "max": 1.5,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/borisov?routes=9716"
+      },
+      "1006": {
+        "mode": "flat",
+        "min": 1.1,
+        "max": 1.1,
+        "carrier": "ЧП «СДП Авто»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/borisov?routes=63726"
+      },
+      "1007": {
+        "mode": "flat",
+        "min": 1.3,
+        "max": 1.3,
+        "carrier": "ЧТУП по заказу райисполкома г. Борисова",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/borisov?routes=9781"
+      },
+      "1008": {
+        "mode": "flat",
+        "min": 1.3,
+        "max": 1.3,
+        "carrier": "ИП Пытко А.А.",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/borisov?routes=44368"
+      },
+      "1009": {
+        "mode": "flat",
+        "min": 0.9,
+        "max": 0.9,
+        "carrier": "ЧТУП «ТрансАвтоЛайн», ЧТУП «Полымя-Авто»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/borisov?routes=9784"
+      },
+      "1010": {
+        "mode": "flat",
+        "min": 0.9,
+        "max": 0.9,
+        "carrier": "ЧТУП по заказу райисполкома г. Борисова",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/borisov?routes=9756"
+      },
+      "1011": {
+        "mode": "flat",
+        "min": 0.9,
+        "max": 0.9,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/borisov?routes=9759"
+      },
+      "1012": {
+        "mode": "flat",
+        "min": 0.9,
+        "max": 0.9,
+        "carrier": "ЧТУП по заказу райисполкома г. Борисова",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/borisov?routes=9757"
+      },
+      "1013": {
+        "mode": "flat",
+        "min": 0.9,
+        "max": 0.9,
+        "carrier": "ЧТУП «ВКИО Транс», ЧТУП «ДесиТранс»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/borisov?routes=28321"
+      },
+      "1014": {
+        "mode": "flat",
+        "min": 1.5,
+        "max": 1.5,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/borisov?routes=9765"
+      },
+      "1015": {
+        "mode": "flat",
+        "min": 0.9,
+        "max": 0.9,
+        "carrier": "ООО «ВКИО транс»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/borisov?routes=44369"
+      },
+      "1016": {
+        "mode": "flat",
+        "min": 1.5,
+        "max": 1.5,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/borisov?routes=9760"
+      },
+      "1018": {
+        "mode": "flat",
+        "min": 1.3,
+        "max": 1.3,
+        "carrier": "ЧТУП по заказу райисполкома г. Борисова",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/borisov?routes=9712"
+      },
+      "1019": {
+        "mode": "flat",
+        "min": 1.5,
+        "max": 1.5,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/borisov?routes=44367"
+      },
+      "1020": {
+        "mode": "flat",
+        "min": 1.5,
+        "max": 1.5,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/borisov?routes=9755"
+      },
+      "1027": {
+        "mode": "flat",
+        "min": 0.9,
+        "max": 0.9,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/borisov?routes=35259"
+      },
+      "1028": {
+        "mode": "flat",
+        "min": 1.5,
+        "max": 1.5,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/borisov?routes=9715"
+      },
+      "1029": {
+        "mode": "flat",
+        "min": 0.9,
+        "max": 0.9,
+        "carrier": "ЧТУП «ТрансАвтоЛайн», ЧТУП «Полымя-Авто»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/borisov?routes=52602"
+      },
+      "1030": {
+        "mode": "flat",
+        "min": 1.5,
+        "max": 1.5,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/borisov?routes=9779"
+      },
+      "1031": {
+        "mode": "flat",
+        "min": 0.9,
+        "max": 0.9,
+        "carrier": "ИП «Жилинский»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/borisov?routes=35258"
+      },
+      "1032": {
+        "mode": "flat",
+        "min": 0.9,
+        "max": 0.9,
+        "carrier": "ЧТУП по заказу райисполкома г. Борисова",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/borisov?routes=9785"
+      },
+      "1911": {
+        "mode": "flat",
+        "min": 0.9,
+        "max": 0.9,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/borisov?routes=52335"
+      },
+      "1917": {
+        "mode": "flat",
+        "min": 0.9,
+        "max": 0.9,
+        "carrier": "ЧТУП «ТрансАвтоЛайн», ЧТУП «КИА авто»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/borisov?routes=52604"
+      },
+      "1918": {
+        "mode": "flat",
+        "min": 1.3,
+        "max": 1.3,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/borisov?routes=52336"
+      },
+      "2110": {
+        "mode": "flat",
+        "min": 1.5,
+        "max": 1.5,
+        "carrier": "ООО «Полымя Авто»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/borisov?routes=75757"
+      },
+      "2197": {
+        "mode": "flat",
+        "min": 2.5,
+        "max": 2.5,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/borisov?routes=89798"
+      },
+      "2226": {
+        "mode": "flat",
+        "min": 0.9,
+        "max": 0.9,
+        "carrier": "ООО «Полымя-Авто»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/borisov?routes=49082"
+      },
+      "2229": {
+        "mode": "flat",
+        "min": 3,
+        "max": 3,
+        "carrier": "ИП Брыжахин Г.С., ИП Евдосюк С.И.",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/borisov?routes=82823"
+      },
+      "7т": {
+        "mode": "flat",
+        "min": 0.5,
+        "max": 0.5,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/borisov?routes=9780"
+      },
+      "515т": {
+        "mode": "flat",
+        "min": 4.5,
+        "max": 4.5,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/borisov?routes=63956"
+      }
+    },
+    "orsha": {
+      "1": {
+        "mode": "flat",
+        "min": 1.8,
+        "max": 1.8,
+        "carrier": "ОДО «Арменлайн», ОДО «Прима-майн»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/orsha?routes=70662"
+      },
+      "3": {
+        "mode": "flat",
+        "min": 1.8,
+        "max": 1.8,
+        "carrier": "ОДО «ИКСИ», ООО «Солин»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/orsha?routes=69528"
+      },
+      "5": {
+        "mode": "flat",
+        "min": 1.8,
+        "max": 1.8,
+        "carrier": "ОДО «Авто Влада», ОДО «Арменлайн»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/orsha?routes=70162"
+      },
+      "11": {
+        "mode": "flat",
+        "min": 1.8,
+        "max": 1.8,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/orsha?routes=66172"
+      },
+      "12": {
+        "mode": "flat",
+        "min": 1.8,
+        "max": 1.8,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/orsha?routes=69096"
+      },
+      "14": {
+        "mode": "flat",
+        "min": 1.8,
+        "max": 1.8,
+        "carrier": "ОДО «Авто Влада», ЧТУП «Авто Плац»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/orsha?routes=71096"
+      },
+      "16": {
+        "mode": "flat",
+        "min": 1.8,
+        "max": 1.8,
+        "carrier": "ОДО «Авто Влада», ЧТУП «Авто Плац»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/orsha?routes=70088"
+      },
+      "20": {
+        "mode": "flat",
+        "min": 1.8,
+        "max": 1.8,
+        "carrier": "ЧТУП «Авто Плац», ООО «Светолайн»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/orsha?routes=70555"
+      },
+      "21": {
+        "mode": "flat",
+        "min": 1.8,
+        "max": 1.8,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/orsha?routes=69285"
+      },
+      "24": {
+        "mode": "flat",
+        "min": 1,
+        "max": 1,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/orsha?routes=70946"
+      },
+      "25": {
+        "mode": "flat",
+        "min": 1.8,
+        "max": 1.8,
+        "carrier": "ОДО «ИКСИ», ЧТУП «Экспресс-Лайн»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/orsha?routes=70718"
+      },
+      "26": {
+        "mode": "flat",
+        "min": 1,
+        "max": 1,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/orsha?routes=70089"
+      },
+      "201": {
+        "mode": "range",
+        "min": 1,
+        "max": 2,
+        "carrier": "ОАО «Витебскоблавтотранс», ОДО «Авто Влада»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/orsha?routes=66540"
+      },
+      "202": {
+        "mode": "range",
+        "min": 1,
+        "max": 2,
+        "carrier": "ОАО «Витебскоблавтотранс», ОДО «Авто Влада»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/orsha?routes=66177"
+      },
+      "209": {
+        "mode": "flat",
+        "min": 3.15,
+        "max": 3.15,
+        "carrier": "ООО «СигнаЛайн»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/orsha?routes=71034"
+      },
+      "1б": {
+        "mode": "flat",
+        "min": 1.8,
+        "max": 1.8,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/orsha?routes=69625"
+      },
+      "1бэк": {
+        "mode": "flat",
+        "min": 1,
+        "max": 1,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/orsha?routes=69098"
+      },
+      "1эк": {
+        "mode": "flat",
+        "min": 0.9,
+        "max": 0.9,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/orsha?routes=69284"
+      },
+      "5а": {
+        "mode": "flat",
+        "min": 1.8,
+        "max": 1.8,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/orsha?routes=69619"
+      },
+      "14а": {
+        "mode": "flat",
+        "min": 1.8,
+        "max": 1.8,
+        "carrier": "ОДО «Авто Влада», ЧТУП «Авто Плац»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/orsha?routes=70928"
+      },
+      "24эк": {
+        "mode": "flat",
+        "min": 1.8,
+        "max": 1.8,
+        "carrier": "ИП Шарахай О.С.",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/orsha?routes=69314"
+      },
+      "25эк": {
+        "mode": "flat",
+        "min": 1,
+        "max": 1,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/orsha?routes=69099"
+      },
+      "234эк": {
+        "mode": "range",
+        "min": 0.8,
+        "max": 1,
+        "carrier": "ООО «Светолайн»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/orsha?routes=70695"
+      }
+    },
+    "molodechno": {
+      "520": {
+        "mode": "flat",
+        "min": 13.35,
+        "max": 13.35,
+        "carrier": "ЧТУП «ЖурСвет»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/molodechno?routes=81853"
+      }
+    }
+  }
+}

@@ -3335,6 +3335,190 @@ input[type='range']::-webkit-slider-thumb {
   border-bottom: 1px solid var(--border);
 }
 
+/* ===== Minibus Fare / Pricelist ===== */
+
+.route-fare-wrap {
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-muted);
+}
+
+.route-fare-bar {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 16px;
+  border: none;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+  transition: background-color 0.16s ease;
+}
+
+.route-fare-bar:hover {
+  background: var(--surface-hover, rgba(128, 128, 128, 0.06));
+}
+
+.route-fare-main {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.route-fare-label {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink-muted);
+}
+
+.route-fare-price {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.route-fare-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--accent, #2563eb);
+  flex-shrink: 0;
+}
+
+.route-fare-chevron {
+  transition: transform 0.2s var(--ease-spring-snappy, ease);
+}
+
+.route-fare-wrap.is-open .route-fare-chevron {
+  transform: rotate(180deg);
+}
+
+.route-fare-panel {
+  padding: 2px 16px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 12.5px;
+}
+
+.route-fare-meta-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.route-fare-meta-k {
+  color: var(--ink-muted);
+  flex-shrink: 0;
+}
+
+.route-fare-meta-v {
+  color: var(--ink);
+  font-weight: 600;
+  text-align: right;
+}
+
+.route-fare-note {
+  color: var(--ink-muted);
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.route-fare-calc {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.route-fare-calc-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-muted);
+}
+
+.route-fare-selects {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.route-fare-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.route-fare-field span {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink-muted);
+}
+
+.route-fare-field select {
+  width: 100%;
+  min-width: 0;
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface-muted);
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 500;
+  font-family: inherit;
+}
+
+.route-fare-calc-result {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding-top: 4px;
+  border-top: 1px solid var(--border);
+  font-size: 13px;
+  color: var(--ink-muted);
+}
+
+.route-fare-calc-result strong {
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.route-fare-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 2px;
+  font-size: 11.5px;
+}
+
+.route-fare-source {
+  color: var(--ink-muted);
+}
+
+.route-fare-report {
+  color: var(--accent, #2563eb);
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.route-fare-report:hover {
+  text-decoration: underline;
+}
+
 .live-count-pill {
   display: inline-flex;
   align-items: center;

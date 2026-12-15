@@ -9,6 +9,7 @@ import {
   IconSyncArrows,
 } from './Icons';
 import { EtaText } from './EtaText';
+import { MinibusFareCard } from './MinibusFareCard';
 import { RouteEndpoints } from './RouteEndpoints';
 import { RoutePill } from './RoutePill';
 import { AnimatedSheetBody, useSheetDragClose, type SheetNavMode } from './SheetMotion';
@@ -479,6 +480,25 @@ export function RouteSheet({
             </div>
           )}
         </div>
+      )}
+
+      {route.type === 3 && (
+        <MinibusFareCard
+          routeNumber={route.number}
+          directionLabel={
+            startStopName && finishStopName
+              ? `${startStopName} — ${finishStopName}`
+              : route.number
+          }
+          stops={stopsList}
+          trackPoints={
+            routeTrack
+              ? effectiveDir === 'A'
+                ? routeTrack.PointsA
+                : routeTrack.PointsB
+              : null
+          }
+        />
       )}
 
       <AnimatedSheetBody

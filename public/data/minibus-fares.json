@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-15",
+  "updatedAt": "2026-12-21",
   "statutory": {
     "currency": "BYN",
     "expressPerKm": 0.17,
@@ -2797,6 +2797,14 @@
         "source": "wikiroutes",
         "url": "https://ru.wikiroutes.info/borisov?routes=9755"
       },
+      "1022": {
+        "mode": "flat",
+        "min": 0.9,
+        "max": 0.9,
+        "carrier": "ЧТУП «Экспресс-пассажир»",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/borisov?routes=35257"
+      },
       "1027": {
         "mode": "flat",
         "min": 0.9,
@@ -2918,6 +2926,14 @@
         "carrier": "ОДО «Арменлайн», ОДО «Прима-майн»",
         "source": "wikiroutes",
         "url": "https://ru.wikiroutes.info/orsha?routes=70662"
+      },
+      "2": {
+        "mode": "flat",
+        "min": 1.8,
+        "max": 1.8,
+        "carrier": "ООО «Светолайн», ООО «Экосити», ЧУП «Королев и К», ЧТУП «Экспресс-Лайн», ООО «ТаняЛайн», ООО Летящая стрела\"",
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/orsha?routes=71073"
       },
       "3": {
         "mode": "flat",
@@ -3046,6 +3062,13 @@
         "max": 0.9,
         "source": "wikiroutes",
         "url": "https://ru.wikiroutes.info/orsha?routes=69284"
+      },
+      "2эк": {
+        "mode": "flat",
+        "min": 0.9,
+        "max": 0.9,
+        "source": "wikiroutes",
+        "url": "https://ru.wikiroutes.info/orsha?routes=69440"
       },
       "5а": {
         "mode": "flat",

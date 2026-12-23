@@ -1270,7 +1270,7 @@ input[type='range']::-webkit-slider-thumb {
 
 .sheet-handle {
   position: relative;
-  width: calc(58px + var(--sheet-collapse, 0) * 14px);
+  width: calc(88px + var(--sheet-collapse, 0) * 16px);
   height: 4.5px;
   border-radius: var(--radius-pill);
   background: var(--border-strong);
@@ -1283,7 +1283,7 @@ input[type='range']::-webkit-slider-thumb {
 .sheet-handle::after {
   content: '';
   position: absolute;
-  inset: -12px -36px;
+  inset: -12px -40px;
 }
 
 .sheet.is-dragging .sheet-handle,

@@ -651,75 +651,6 @@ export function TransportMap({
     registerTransferDot('metro-transfer-avtozavodskaya', '#E31E25');
     registerTransferDot('metro-transfer-zelenoluzhskaya', '#009746');
 
-    // Stretchable 9-slice Liquid Glass frosted pill for open-route stop labels
-    const registerRouteLabelPill = (id: string, dark: boolean) => {
-      if (map.hasImage(id)) return;
-      const cssW = 32;
-      const cssH = 26;
-      const canvas = document.createElement('canvas');
-      canvas.width = Math.round(cssW * spriteDpr);
-      canvas.height = Math.round(cssH * spriteDpr);
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return;
-      ctx.scale(spriteDpr, spriteDpr);
-
-      const x = 3;
-      const y = 2;
-      const w = cssW - 6;
-      const h = cssH - 6;
-      const r = 6.5;
-
-      // Soft elevation shadow + translucent glass surface
-      ctx.save();
-      ctx.shadowColor = dark ? 'rgba(0, 0, 0, 0.52)' : 'rgba(15, 23, 42, 0.22)';
-      ctx.shadowBlur = 4;
-      ctx.shadowOffsetY = 1.4;
-      drawRoundRect(ctx, x, y, w, h, r);
-      ctx.fillStyle = dark ? 'rgba(15, 23, 42, 0.88)' : 'rgba(255, 255, 255, 0.94)';
-      ctx.fill();
-      ctx.restore();
-
-      // Subtle vertical bevel sheen + delicate hairline rim
-      ctx.save();
-      drawRoundRect(ctx, x, y, w, h, r);
-      ctx.clip();
-      const sheen = ctx.createLinearGradient(0, y, 0, y + h);
-      if (dark) {
-        sheen.addColorStop(0, 'rgba(255, 255, 255, 0.14)');
-        sheen.addColorStop(0.5, 'rgba(255, 255, 255, 0.02)');
-        sheen.addColorStop(1, 'rgba(0, 0, 0, 0.12)');
-      } else {
-        sheen.addColorStop(0, 'rgba(255, 255, 255, 0.72)');
-        sheen.addColorStop(0.55, 'rgba(255, 255, 255, 0.05)');
-        sheen.addColorStop(1, 'rgba(15, 23, 42, 0.04)');
-      }
-      ctx.fillStyle = sheen;
-      ctx.fillRect(x, y, w, h);
-      ctx.restore();
-
-      ctx.save();
-      drawRoundRect(ctx, x + 0.5, y + 0.5, w - 1, h - 1, r - 0.5);
-      ctx.strokeStyle = dark ? 'rgba(255, 255, 255, 0.18)' : 'rgba(15, 23, 42, 0.12)';
-      ctx.lineWidth = 0.85;
-      ctx.stroke();
-      ctx.restore();
-
-      map.addImage(id, ctx.getImageData(0, 0, canvas.width, canvas.height), {
-        pixelRatio: spriteDpr,
-        stretchX: [[Math.round(10 * spriteDpr), Math.round(22 * spriteDpr)]],
-        stretchY: [[Math.round(9 * spriteDpr), Math.round(15 * spriteDpr)]],
-        content: [
-          Math.round(6 * spriteDpr),
-          Math.round(4 * spriteDpr),
-          Math.round(26 * spriteDpr),
-          Math.round(20 * spriteDpr),
-        ],
-      });
-    };
-
-    registerRouteLabelPill('route-label-pill-light', false);
-    registerRouteLabelPill('route-label-pill-dark', true);
-
     // Crisp rounded forward chevrons (pointing +X / East along LineString vertex direction)
     const registerRouteArrow = (
       id: string,
@@ -1045,30 +976,65 @@ export function TransportMap({
             type: 'symbol',
             source: 'selected-route-stops-src',
             layout: {
-              'icon-image': isDarkSurface ? 'route-label-pill-dark' : 'route-label-pill-light',
-              'icon-text-fit': 'both',
-              'icon-text-fit-padding': [2.5, 6.5, 2.5, 6.5],
               'text-field': [
                 'case',
                 ['!=', ['coalesce', ['get', 'transferIcon'], ''], ''],
                 ['format', ['get', 'stopName'], {}, ' ', {}, ['image', ['get', 'transferIcon']]],
                 ['get', 'stopName'],
               ],
-              'text-font': ['Open Sans Semibold'],
+              'text-font': ['Noto Sans Bold'],
               'text-letter-spacing': -0.025,
-              'text-size': ['interpolate', ['exponential', 1.24], ['zoom'], 12.0, 8.6, 18.0, 14.4],
-              'text-offset': [0, 1.52],
+              'text-size': ['interpolate', ['exponential', 1.24], ['zoom'], 12.0, 8.2, 18.0, 14.8],
+              'text-offset': [0, 1.28],
               'text-anchor': 'top',
-              'text-max-width': 11,
-              'text-padding': 4,
+              'text-max-width': 10.5,
+              'text-padding': 3.5,
             },
             paint: {
-              'icon-opacity': selLabelOpacity,
-              'icon-opacity-transition': { duration: THRESHOLD_FADE_MS },
               'text-opacity': selLabelOpacity,
               'text-opacity-transition': { duration: THRESHOLD_FADE_MS },
-              'text-color': isDarkSurface ? '#FFFFFF' : '#0F172A',
-              'text-halo-width': 0,
+              'text-color': isDarkSurface
+                ? [
+                    'match',
+                    ['get', 'labelCategory'],
+                    'metro-moskovskaya',
+                    '#A6A0F7',
+                    'metro-avtozavodskaya',
+                    '#FF8C96',
+                    'metro-zelenoluzhskaya',
+                    '#4EE898',
+                    'metro',
+                    '#FF8C96',
+                    'bus',
+                    '#FFF8D6',
+                    'trolley',
+                    '#DFFCE8',
+                    'tram',
+                    '#DCF9FC',
+                    '#FFFFFF',
+                  ]
+                : [
+                    'match',
+                    ['get', 'labelCategory'],
+                    'metro-moskovskaya',
+                    '#393186',
+                    'metro-avtozavodskaya',
+                    '#9E1420',
+                    'metro-zelenoluzhskaya',
+                    '#009746',
+                    'metro',
+                    '#9E1420',
+                    'bus',
+                    '#292000',
+                    'trolley',
+                    '#0A2B16',
+                    'tram',
+                    '#06323B',
+                    '#111827',
+                  ],
+              'text-halo-color': haloColor,
+              'text-halo-width': ['interpolate', ['linear'], ['zoom'], 12.0, 0.85, 17.5, 1.35],
+              'text-halo-blur': 0.42,
             },
           });
         }
@@ -1385,9 +1351,21 @@ export function TransportMap({
           type: 'FeatureCollection',
           features: stList.map((st) => {
             const isMetro = sel.type === 4 || st.StopType === 2;
+            const metroLine = isMetro ? resolveMetroStationLine(st.StopName) : null;
             const transfers = isMetro ? getMetroStationTransfers(st.StopName) : [];
             const transferIcon =
               transfers.length > 0 ? `metro-transfer-${transfers[0].targetLineId}` : '';
+            const labelCategory = isMetro
+              ? metroLine
+                ? `metro-${metroLine.lineId}`
+                : 'metro'
+              : sel.type === 0
+                ? 'bus'
+                : sel.type === 1
+                  ? 'trolley'
+                  : sel.type === 2
+                    ? 'tram'
+                    : 'minibus';
             return {
               type: 'Feature',
               geometry: { type: 'Point', coordinates: [st.Point.Longitude, st.Point.Latitude] },
@@ -1399,6 +1377,7 @@ export function TransportMap({
                 stopType: st.StopType,
                 color: selColor,
                 icon: st.StopType === 2 ? 'metro-pin' : routeStopIcon,
+                labelCategory,
                 transferIcon,
               },
             };
@@ -2482,9 +2461,11 @@ export function TransportMap({
         if (forcePaint || showSelLabels !== lastShowSelLabels) {
           lastShowSelLabels = showSelLabels;
           if (map.getLayer('selected-route-stops-label')) {
-            const op = showSelLabels ? 1 : 0;
-            map.setPaintProperty('selected-route-stops-label', 'icon-opacity', op);
-            map.setPaintProperty('selected-route-stops-label', 'text-opacity', op);
+            map.setPaintProperty(
+              'selected-route-stops-label',
+              'text-opacity',
+              showSelLabels ? 1 : 0
+            );
           }
         }
 

@@ -42,13 +42,13 @@ jobs:
           rm -rf ios/trackBus/www
           cp -R dist ios/trackBus/www
 
-      - name: Install XcodeGen & librsvg
-        run: brew install xcodegen librsvg
-
-      - name: Render vector-sharp 1024x1024 iOS AppIcon
+      - name: Install XcodeGen (prebuilt binary)
         run: |
-          ICON_OUT="ios/trackBus/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png"
-          rsvg-convert --background-color="#0F172A" -w 1024 -h 1024 public/icons/icon-maskable.svg -o "$ICON_OUT"
+          curl -fsSL https://github.com/yonaskolb/XcodeGen/releases/latest/download/xcodegen.artifactbundle.zip -o /tmp/xcodegen.zip
+          unzip -q /tmp/xcodegen.zip -d /tmp/xcodegen
+          XCODEGEN_BIN=$(find /tmp/xcodegen -type f -name xcodegen | head -n 1)
+          chmod +x "$XCODEGEN_BIN"
+          echo "$(dirname "$XCODEGEN_BIN")" >> "$GITHUB_PATH"
 
       - name: Generate Xcode project
         run: xcodegen generate --spec ios/project.yml

@@ -61,28 +61,38 @@ jobs:
             -configuration Release \
             -sdk iphoneos \
             -derivedDataPath ios/build \
+            MARKETING_VERSION="1.0.${{ github.run_number }}" \
             CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
             build
 
-      - name: Package trackBus-ios.ipa
+      - name: Package trackBus-ios.ipa & SideStore source JSON
         run: |
           APP_PATH="ios/build/Build/Products/Release-iphoneos/trackBus.app"
           test -d "$APP_PATH"
           test -f "$APP_PATH/www/index.html"
-          rm -rf ios/ipa-stage trackBus-ios.ipa
+          rm -rf ios/ipa-stage trackBus-ios.ipa sidestore.json
           mkdir -p ios/ipa-stage/Payload
           cp -R "$APP_PATH" ios/ipa-stage/Payload/trackBus.app
           (cd ios/ipa-stage && zip -qr ../../trackBus-ios.ipa Payload)
-          ls -lh trackBus-ios.ipa
+          IPA_SIZE=$(stat -f%z trackBus-ios.ipa)
+          node scripts/generate-sidestore-source.mjs \
+            --version "1.0.${{ github.run_number }}" \
+            --build "${{ github.run_number }}" \
+            --size "$IPA_SIZE" \
+            --sha "$GITHUB_SHA" \
+            --out sidestore.json
+          ls -lh trackBus-ios.ipa sidestore.json
 
       - name: Upload IPA artifact
         uses: actions/upload-artifact@v4
         with:
           name: trackBus-ios-ipa
-          path: trackBus-ios.ipa
+          path: |
+            trackBus-ios.ipa
+            sidestore.json
           retention-days: 90
 
       - name: Publish rolling ios-latest GitHub Release
@@ -91,19 +101,19 @@ jobs:
         run: |
           SHORT_SHA="${GITHUB_SHA::7}"
           cat > /tmp/release-notes.md <<EOF
-          Автоматическая сборка iOS-приложения **trackBus** (коммит \`${SHORT_SHA}\`, build #${{ github.run_number }}).
+          Автоматическая сборка iOS-приложения **trackBus** \`v1.0.${{ github.run_number }}\` (коммит \`${SHORT_SHA}\`, build #${{ github.run_number }}).
 
+          - **SideStore / AltStore Source URL:** \`https://github.com/mprokhorov/trackBus/releases/download/ios-latest/sidestore.json\`
           - **120 Гц ProMotion** (\`CADisableMinimumFrameDurationOnPhone\`)
           - **Нативный Taptic Engine** (\`UIImpactFeedbackGenerator\` / \`UISelectionFeedbackGenerator\`)
           - **Нативная геолокация CoreLocation** и HTTP/2 прокси без CORS-задержек
           - **Встроенный 512 МБ кеш тайлов** и мгновенный офлайн-старт бандла
-          - Установка на iPhone: AltStore / SideStore / Sideloadly / TrollStore / ESign
           EOF
           if gh release view ios-latest >/dev/null 2>&1; then
-            gh release upload ios-latest trackBus-ios.ipa --clobber
+            gh release upload ios-latest trackBus-ios.ipa sidestore.json --clobber
             gh release edit ios-latest --title "trackBus iOS (latest)" --notes-file /tmp/release-notes.md
           else
-            gh release create ios-latest trackBus-ios.ipa \
+            gh release create ios-latest trackBus-ios.ipa sidestore.json \
               --title "trackBus iOS (latest)" \
               --notes-file /tmp/release-notes.md \
               --latest=false

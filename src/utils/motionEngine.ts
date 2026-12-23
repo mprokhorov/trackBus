@@ -4,6 +4,7 @@ import type {
   ApiStop,
   ApiTrackPoint,
   ApiVehicle,
+  EtaStatus,
   GeoPoint,
   RouteDirection,
   TransportType,
@@ -1809,9 +1810,11 @@ export const motionEngine = new VehicleMotionEngine();
 
 export interface ReconciledScoreboardMeta {
   primaryMinutes: number | null;
+  primaryStatus: EtaStatus;
   isArriving: boolean;
   isLivePrimary: boolean;
   secondaryMinutes: number | null;
+  secondaryStatus: EtaStatus;
   isLiveSecondary: boolean;
   distToStopM: number | null;
   stopsAway: number | null;
@@ -1821,9 +1824,30 @@ export interface ReconciledScoreboardMeta {
 }
 
 /**
+ * Computes authoritative sort rank (in seconds) for a GetScoreboard row,
+ * matching Minsk stop boards & Transport BY (прибывает < '<1 мин' < 1 мин < 2 мин ...).
+ */
+export function getScoreboardSortRank(item: ApiScoreboardItem): number {
+  const infoM0 = item.InfoM?.[0];
+  const departFlag = (item.Depart ?? '').trim().toUpperCase();
+  const rawSec1 = item.Info?.[0];
+
+  if (infoM0 === -2 || departFlag === 'A') return -120;
+  if (infoM0 === -3 || departFlag === 'D') return -110;
+  if (infoM0 === -1 || infoM0 === 0) {
+    return -60 + (rawSec1 !== undefined && rawSec1 >= 0 ? Math.min(59, rawSec1 * 0.2) : 0);
+  }
+  if (rawSec1 !== undefined && rawSec1 >= 0) return rawSec1;
+  if (infoM0 !== undefined && infoM0 > 0) return infoM0 * 60;
+  return 999_999;
+}
+
+/**
  * Formats authoritative GetScoreboard arrival times in lockstep with physical stop boards
- * (real-time wall-clock countdown, <1 мин when under 60 seconds, zero stale-GPS upward inflation),
- * while enriching with exact-lane vehicle distance & speed metadata.
+ * and Transport BY mobile app:
+ * - InfoM[0] === -2 / -3 or Depart === 'A' / 'D' => 'прибывает'
+ * - InfoM[0] === -1 / 0 => '<1 мин' (authoritative even when raw Info[0] > 60s!)
+ * - InfoM[0] >= 1 => smooth 1:1 wall-clock countdown matching InfoM's exact minute convention
  */
 export function reconcileScoreboardItem(params: {
   item: ApiScoreboardItem;
@@ -1844,10 +1868,11 @@ export function reconcileScoreboardItem(params: {
     item.Info?.[0] !== undefined && item.Info[0] >= 0 ? item.Info[0] : undefined;
   const rawSec2 =
     item.Info?.[1] !== undefined && item.Info[1] > 0 ? item.Info[1] : undefined;
-  const rawMin1 =
-    item.InfoM?.[0] !== undefined && item.InfoM[0] >= 0 ? item.InfoM[0] : undefined;
-  const rawMin2 =
-    item.InfoM?.[1] !== undefined && item.InfoM[1] > 0 ? item.InfoM[1] : undefined;
+  const infoM0 = item.InfoM?.[0];
+  const infoM1 = item.InfoM?.[1];
+  const rawMin1 = infoM0 !== undefined && infoM0 >= 0 ? infoM0 : undefined;
+  const rawMin2 = infoM1 !== undefined && infoM1 >= 0 ? infoM1 : undefined;
+  const departFlag = (item.Depart ?? '').trim().toUpperCase();
 
   const rawVid1 = item.IdVehicle1 ? String(item.IdVehicle1).trim() : '';
   const vid1 =
@@ -1949,35 +1974,47 @@ export function reconcileScoreboardItem(params: {
     }
   }
 
-  // Format authoritative ETA in lockstep with Minsk stop displays & upstream GetScoreboard:
-  // - < 60s remaining (or InfoM <= 0) => "<1 мин" (isArriving = true)
+  // Format authoritative ETA in lockstep with Minsk stop displays & Transport BY:
+  // - InfoM[0] === -2 / -3 (or Depart === 'A' / 'D') => 'прибывает'
+  // - InfoM[0] === -1 / 0 => '<1 мин' (server-authoritative final segment, even if Info[0] > 60s)
   // - >= 60s remaining => smooth 1:1 wall-clock countdown matching InfoM's exact minute convention
   const secToMinutes = (rawSec: number, remainingSec: number, rawMin?: number): number => {
     const serverUsesRound =
       rawMin !== undefined &&
       rawSec >= 60 &&
-      Math.round(rawSec / 60) === rawMin &&
-      Math.floor(rawSec / 60) !== rawMin;
+      Math.round(rawSec / 60) === rawMin;
     return serverUsesRound
       ? Math.max(1, Math.round(remainingSec / 60))
       : Math.max(1, Math.floor(remainingSec / 60));
   };
 
   let primaryMinutes: number | null = rawMin1 !== undefined ? rawMin1 : null;
+  let primaryStatus: EtaStatus = 'minutes';
   let isArriving = false;
 
-  if (rawSec1 !== undefined) {
+  if (infoM0 === -2 || infoM0 === -3 || departFlag === 'A' || departFlag === 'D') {
+    primaryStatus = 'arriving';
+    isArriving = true;
+    primaryMinutes = 0;
+  } else if (infoM0 === -1 || infoM0 === 0) {
+    primaryStatus = 'under_min';
+    isArriving = true;
+    primaryMinutes = 0;
+  } else if (rawSec1 !== undefined) {
     const remainingSec = Math.max(0, rawSec1 - elapsedSec);
-    if (remainingSec < 60 || (elapsedSec < 5 && rawMin1 !== undefined && rawMin1 <= 0)) {
+    if (remainingSec < 60) {
+      primaryStatus = 'under_min';
       isArriving = true;
       primaryMinutes = 0;
     } else {
+      primaryStatus = 'minutes';
       primaryMinutes = secToMinutes(rawSec1, remainingSec, rawMin1);
     }
   } else if (primaryMinutes !== null) {
     const adjustedMin = Math.max(0, primaryMinutes - Math.floor(elapsedSec / 60));
     primaryMinutes = adjustedMin;
     if (adjustedMin <= 0) {
+      primaryStatus = 'under_min';
       isArriving = true;
     }
   }
@@ -1986,24 +2023,42 @@ export function reconcileScoreboardItem(params: {
   // Upstream pads missing 2nd departures with Info[1] = 0/-1 and IsScheduled2 = false (protobuf defaults).
   // Never display an empty/sentinel slot or a "next" departure earlier than the primary departure.
   let secondaryMinutes: number | null = null;
-  if (rawSec2 !== undefined) {
-    const isChronologicallyValid = rawSec1 === undefined || rawSec2 >= rawSec1;
+  let secondaryStatus: EtaStatus = 'minutes';
+  if (infoM1 === -2 || infoM1 === -3) {
+    secondaryStatus = 'arriving';
+    secondaryMinutes = 0;
+  } else if (infoM1 === -1 && (vid2 !== null || (rawSec2 !== undefined && rawSec2 > 0))) {
+    secondaryStatus = 'under_min';
+    secondaryMinutes = 0;
+  } else if (rawSec2 !== undefined) {
+    const isChronologicallyValid =
+      primaryStatus !== 'minutes' || rawSec1 === undefined || rawSec2 >= rawSec1;
     if (isChronologicallyValid) {
       const sec2 = Math.max(0, rawSec2 - elapsedSec);
-      secondaryMinutes = sec2 < 60 ? 0 : secToMinutes(rawSec2, sec2, rawMin2);
+      if (sec2 < 60) {
+        secondaryStatus = 'under_min';
+        secondaryMinutes = 0;
+      } else {
+        secondaryStatus = 'minutes';
+        secondaryMinutes = secToMinutes(rawSec2, sec2, rawMin2);
+      }
     }
-  } else if (rawMin2 !== undefined) {
+  } else if (rawMin2 !== undefined && rawMin2 > 0) {
     const isChronologicallyValid = primaryMinutes === null || rawMin2 >= primaryMinutes;
     if (isChronologicallyValid) {
-      secondaryMinutes = Math.max(0, rawMin2 - Math.floor(elapsedSec / 60));
+      const m2 = Math.max(0, rawMin2 - Math.floor(elapsedSec / 60));
+      secondaryMinutes = m2;
+      secondaryStatus = m2 <= 0 ? 'under_min' : 'minutes';
     }
   }
 
   return {
     primaryMinutes,
+    primaryStatus,
     isArriving,
     isLivePrimary,
     secondaryMinutes,
+    secondaryStatus,
     isLiveSecondary: isLiveSecondary && (vid2 !== null || item.Type === 4),
     distToStopM,
     stopsAway,
@@ -2023,6 +2078,7 @@ export function formatDistanceM(meters: number): string {
 export interface StopRouteEta {
   minutes: number;
   isArriving: boolean;
+  status: EtaStatus;
   distM: number;
 }
 
@@ -2137,9 +2193,11 @@ export function computeRouteStopsEtas(params: {
   }
 
   for (const [idx, best] of bestEtaSec.entries()) {
-    const isArriving = best.distM <= 70 || best.sec < 60;
+    const isAtStop = best.distM <= 55;
+    const isArriving = isAtStop || best.distM <= 70 || best.sec < 60;
+    const status: EtaStatus = isAtStop ? 'arriving' : isArriving ? 'under_min' : 'minutes';
     const minutes = isArriving ? 0 : Math.max(1, Math.floor(best.sec / 60));
-    result.set(idx, { minutes, isArriving, distM: best.distM });
+    result.set(idx, { minutes, isArriving, status, distM: best.distM });
   }
 
   return result;

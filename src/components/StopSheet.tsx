@@ -54,10 +54,12 @@ import {
   type TripStopArrival,
 } from '../api/transportApi';
 import {
+  getScoreboardSortRank,
   motionEngine,
   reconcileScoreboardItem,
 } from '../utils/motionEngine';
 import {
+  getMetroStationTransfers,
   getRemainingMetroStations,
   getRoutePillStyle,
   resolveMinskMetroLine,
@@ -135,6 +137,7 @@ function MetroDiagonalStrip({
   if (stations.length === 0) return null;
 
   if (isTerminusOnly) {
+    const terminusTransfers = getMetroStationTransfers(stations[0]);
     return (
       <div className="metro-diagonal-scroll">
         <div
@@ -147,7 +150,18 @@ function MetroDiagonalStrip({
                 <span className="metro-diag-dot" />
               </span>
             </span>
-            <span className="metro-diag-single-name">{stations[0]}</span>
+            <span className="metro-diag-single-name">
+              {stations[0]}
+              {terminusTransfers.map((tr) => (
+                <span
+                  key={tr.targetLineId}
+                  className="metro-transfer-dot"
+                  style={{ '--transfer-color': tr.color } as CSSProperties}
+                  title={`Пересадка на ${tr.targetLineName} (ст. «${tr.targetStationName}»)`}
+                  aria-label={`Пересадка на ${tr.targetLineName}`}
+                />
+              ))}
+            </span>
             <span className="metro-terminus-note">· Конечная</span>
           </div>
         </div>
@@ -175,6 +189,7 @@ function MetroDiagonalStrip({
         {stations.map((name, idx) => {
           const isCurrent = idx === 0;
           const isLast = idx === stations.length - 1;
+          const transfers = getMetroStationTransfers(name);
           return (
             <div
               key={`${name}-${idx}`}
@@ -182,7 +197,18 @@ function MetroDiagonalStrip({
                 isLast ? 'is-terminus' : ''
               }`}
             >
-              <span className="metro-diag-label">{name}</span>
+              <span className="metro-diag-label">
+                {name}
+                {transfers.map((tr) => (
+                  <span
+                    key={tr.targetLineId}
+                    className="metro-transfer-dot is-compact"
+                    style={{ '--transfer-color': tr.color } as CSSProperties}
+                    title={`Пересадка на ${tr.targetLineName} (ст. «${tr.targetStationName}»)`}
+                    aria-label={`Пересадка на ${tr.targetLineName}`}
+                  />
+                ))}
+              </span>
               <span className="metro-diag-track-slot" aria-hidden="true">
                 {!isCurrent && <span className="metro-diag-seg is-left" />}
                 {!isLast && <span className="metro-diag-seg is-right" />}
@@ -712,8 +738,8 @@ export function StopSheet({
         const items = await getScoreboard(stop.StopId, enabledTypes, signal);
         if (signal?.aborted || seq !== boardReqSeqRef.current) return;
         items.sort((a, b) => {
-          const sa = a.Info?.[0] ?? (a.InfoM?.[0] ?? 9999) * 60;
-          const sb = b.Info?.[0] ?? (b.InfoM?.[0] ?? 9999) * 60;
+          const sa = getScoreboardSortRank(a);
+          const sb = getScoreboardSortRank(b);
           if (sa !== sb) return sa - sb;
           const numCmp = String(a.Number).localeCompare(String(b.Number), 'ru', { numeric: true });
           if (numCmp !== 0) return numCmp;
@@ -1553,7 +1579,19 @@ export function StopSheet({
                   <IconStopShelter size={22} />
                 )}
               </span>
-              <h2 className="sheet-title">{stop.StopName}</h2>
+              <h2 className="sheet-title">
+                {stop.StopName}
+                {isMetroStop &&
+                  getMetroStationTransfers(stop.StopName).map((tr) => (
+                    <span
+                      key={tr.targetLineId}
+                      className="metro-transfer-dot is-header"
+                      style={{ '--transfer-color': tr.color } as CSSProperties}
+                      title={`Пересадка на ${tr.targetLineName} (ст. «${tr.targetStationName}»)`}
+                      aria-label={`Пересадка на ${tr.targetLineName}`}
+                    />
+                  ))}
+              </h2>
             </div>
             {cleanStopAddress && <p className="sheet-subtitle">{cleanStopAddress}</p>}
           </div>
@@ -1806,7 +1844,11 @@ export function StopSheet({
                                   rec.isLivePrimary ? 'is-live' : 'is-sched'
                                 }`}
                               >
-                                <EtaText minutes={rec.primaryMinutes} isArriving={rec.isArriving} />
+                                <EtaText
+                                  minutes={rec.primaryMinutes}
+                                  isArriving={rec.isArriving}
+                                  status={rec.primaryStatus}
+                                />
                               </span>
                             )}
                           </div>
@@ -1852,7 +1894,11 @@ export function StopSheet({
                                 rec.isLivePrimary ? 'is-live' : 'is-sched'
                               }`}
                             >
-                              <EtaText minutes={rec.primaryMinutes} isArriving={rec.isArriving} />
+                              <EtaText
+                                minutes={rec.primaryMinutes}
+                                isArriving={rec.isArriving}
+                                status={rec.primaryStatus}
+                              />
                             </span>
                           )}
                           {rec.secondaryMinutes !== null && (
@@ -1864,6 +1910,7 @@ export function StopSheet({
                               <EtaText
                                 minutes={rec.secondaryMinutes}
                                 isArriving={rec.secondaryMinutes <= 0}
+                                status={rec.secondaryStatus}
                               />
                             </span>
                           )}
@@ -1875,6 +1922,7 @@ export function StopSheet({
                           {remainingStations.map((stName, stIdx) => {
                             const isCurrent = stIdx === 0;
                             const isLast = stIdx === remainingStations.length - 1;
+                            const transfers = getMetroStationTransfers(stName);
                             return (
                               <li
                                 key={`${stName}-${stIdx}`}
@@ -1885,7 +1933,18 @@ export function StopSheet({
                                 <span className="metro-col-rail" aria-hidden="true">
                                   <span className="metro-col-dot" />
                                 </span>
-                                <span className="metro-col-name">{stName}</span>
+                                <span className="metro-col-name">
+                                  {stName}
+                                  {transfers.map((tr) => (
+                                    <span
+                                      key={tr.targetLineId}
+                                      className="metro-transfer-dot"
+                                      style={{ '--transfer-color': tr.color } as CSSProperties}
+                                      title={`Пересадка на ${tr.targetLineName} (ст. «${tr.targetStationName}»)`}
+                                      aria-label={`Пересадка на ${tr.targetLineName}`}
+                                    />
+                                  ))}
+                                </span>
                               </li>
                             );
                           })}
@@ -1945,7 +2004,11 @@ export function StopSheet({
                           <span
                             className={`eta-chip mono-num ${rec.isLivePrimary ? 'is-live' : 'is-sched'}`}
                           >
-                            <EtaText minutes={rec.primaryMinutes} isArriving={rec.isArriving} />
+                            <EtaText
+                              minutes={rec.primaryMinutes}
+                              isArriving={rec.isArriving}
+                              status={rec.primaryStatus}
+                            />
                           </span>
                         )}
                         {rec.secondaryMinutes !== null && (
@@ -1953,6 +2016,7 @@ export function StopSheet({
                             <EtaText
                               minutes={rec.secondaryMinutes}
                               isArriving={rec.secondaryMinutes <= 0}
+                              status={rec.secondaryStatus}
                             />
                           </span>
                         )}

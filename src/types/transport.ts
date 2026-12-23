@@ -280,12 +280,21 @@ export function normalizeTransportType(raw: unknown): TransportType {
   return 0;
 }
 
+export type EtaStatus = 'arriving' | 'under_min' | 'minutes';
+
 /**
  * Formats ETA minutes into concise Russian durations:
- * <1 мин -> N мин -> H ч [M мин] -> D д [H ч].
+ * прибывает -> <1 мин -> N мин -> H ч [M мин] -> D д [H ч].
  */
-export function formatEtaMinutes(minutes: number, isArriving = false): string {
-  if (isArriving || !Number.isFinite(minutes) || minutes <= 0) {
+export function formatEtaMinutes(
+  minutes: number,
+  isArriving = false,
+  status?: EtaStatus
+): string {
+  if (status === 'arriving') {
+    return 'прибывает';
+  }
+  if (status === 'under_min' || isArriving || !Number.isFinite(minutes) || minutes <= 0) {
     return '<1 мин';
   }
   const total = Math.round(minutes);

@@ -21,6 +21,7 @@ import type {
 } from '../types/transport';
 import { formatStopAddress } from '../types/transport';
 import {
+  getMetroStationTransfers,
   getRoutePillStyle,
   resolveMinskMetroLine,
 } from '../data/minskMetro';
@@ -163,7 +164,19 @@ export function FavoritesSheet({
                       )}
                     </span>
                     <div className="fav-card-text">
-                      <div className="fav-card-title">{st.stopName}</div>
+                      <div className="fav-card-title">
+                        {st.stopName}
+                        {st.stopType === 2 &&
+                          getMetroStationTransfers(st.stopName).map((tr) => (
+                            <span
+                              key={tr.targetLineId}
+                              className="metro-transfer-dot"
+                              style={{ '--transfer-color': tr.color } as CSSProperties}
+                              title={`Пересадка на ${tr.targetLineName} (ст. «${tr.targetStationName}»)`}
+                              aria-label={`Пересадка на ${tr.targetLineName}`}
+                            />
+                          ))}
+                      </div>
                       {cleanAddr && (
                         <div className="fav-card-sub">{cleanAddr}</div>
                       )}

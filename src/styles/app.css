@@ -812,16 +812,15 @@ input[type='range']::-webkit-slider-thumb {
   top: 50%;
   left: 50%;
   width: var(--tether-len, 0px);
-  height: 1.75px;
+  height: 1.25px;
   border-radius: 2px;
   background: var(--badge-bg, #141416);
-  box-shadow: 0 0 0 0.75px rgba(15, 23, 42, 0.35);
+  box-shadow: 0 0 0 0.5px rgba(15, 23, 42, 0.25);
   transform-origin: 0 50%;
   transform: rotate(var(--tether-deg, 90deg));
   opacity: var(--tether-op, 0);
   pointer-events: none;
   z-index: 0;
-  transition: opacity 0.18s ease;
 }
 
 .vehicle-marker-shell.is-entering .vm-root,
@@ -1271,7 +1270,7 @@ input[type='range']::-webkit-slider-thumb {
 
 .sheet-handle {
   position: relative;
-  width: calc(36px + var(--sheet-collapse, 0) * 12px);
+  width: calc(58px + var(--sheet-collapse, 0) * 14px);
   height: 4.5px;
   border-radius: var(--radius-pill);
   background: var(--border-strong);
@@ -1284,7 +1283,7 @@ input[type='range']::-webkit-slider-thumb {
 .sheet-handle::after {
   content: '';
   position: absolute;
-  inset: -10px -28px;
+  inset: -12px -36px;
 }
 
 .sheet.is-dragging .sheet-handle,
@@ -2512,7 +2511,13 @@ input[type='range']::-webkit-slider-thumb {
 
 .eta-lt-wrap {
   position: relative;
-  display: inline-block;
+  display: inline-flex;
+  align-items: baseline;
+}
+
+.eta-lt-wrap.is-swapping,
+.eta-arriving-word.is-swapping {
+  animation: etaModeSwap 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .eta-lt {
@@ -2521,6 +2526,188 @@ input[type='range']::-webkit-slider-thumb {
   top: 0;
   margin-right: 0.5px;
   pointer-events: none;
+  opacity: 0;
+  transform: translate3d(-4px, 0, 0) scale(0.72);
+  filter: blur(2px);
+  transition:
+    opacity 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.36s cubic-bezier(0.22, 1, 0.36, 1),
+    filter 0.3s ease;
+  will-change: transform, opacity;
+}
+
+.eta-lt.is-visible {
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(1);
+  filter: blur(0px);
+}
+
+.eta-numeric-body {
+  display: inline-flex;
+  align-items: baseline;
+}
+
+.eta-num-group {
+  display: inline-flex;
+  align-items: baseline;
+}
+
+.eta-unit {
+  white-space: pre;
+}
+
+.eta-digit-static {
+  display: inline-block;
+}
+
+.eta-digit-slot {
+  display: inline-grid;
+  overflow: hidden;
+  vertical-align: baseline;
+  line-height: inherit;
+}
+
+.eta-digit-layer {
+  grid-area: 1 / 1;
+  display: inline-block;
+  will-change: transform, opacity;
+}
+
+.eta-digit-in.is-down {
+  animation: etaDigitInDown 0.36s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.eta-digit-out.is-down {
+  animation: etaDigitOutDown 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.eta-digit-in.is-up {
+  animation: etaDigitInUp 0.36s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.eta-digit-out.is-up {
+  animation: etaDigitOutUp 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes etaDigitInDown {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -72%, 0) scale(0.88);
+    filter: blur(1.6px);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+    filter: blur(0px);
+  }
+}
+
+@keyframes etaDigitOutDown {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+    filter: blur(0px);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, 72%, 0) scale(0.88);
+    filter: blur(1.6px);
+  }
+}
+
+@keyframes etaDigitInUp {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 72%, 0) scale(0.88);
+    filter: blur(1.6px);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+    filter: blur(0px);
+  }
+}
+
+@keyframes etaDigitOutUp {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+    filter: blur(0px);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, -72%, 0) scale(0.88);
+    filter: blur(1.6px);
+  }
+}
+
+@keyframes etaModeSwap {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 4px, 0) scale(0.92);
+    filter: blur(2px);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+    filter: blur(0px);
+  }
+}
+
+.eta-arriving-word {
+  display: inline-block;
+  font-size: 0.88em;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+
+.scoreboard-list.is-mini .eta-arriving-word {
+  font-size: 11.5px;
+  letter-spacing: -0.025em;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .eta-lt,
+  .eta-digit-layer,
+  .eta-lt-wrap.is-swapping,
+  .eta-arriving-word.is-swapping {
+    animation: none !important;
+    transition: none !important;
+    filter: none !important;
+    transform: none !important;
+  }
+}
+
+/* Colored transfer circles for Minsk Metro interchange stations */
+.metro-transfer-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-left: 5px;
+  border-radius: 50%;
+  vertical-align: middle;
+  transform: translateY(-0.5px);
+  flex-shrink: 0;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.34) 0%, rgba(255, 255, 255, 0) 58%),
+    var(--transfer-color, #393186);
+  box-shadow:
+    inset 0 0.5px 0 rgba(255, 255, 255, 0.38),
+    0 1px 2.5px rgba(15, 23, 42, 0.24);
+}
+
+.metro-transfer-dot.is-compact {
+  width: 6.5px;
+  height: 6.5px;
+  margin-left: 3.5px;
+}
+
+.metro-transfer-dot.is-header {
+  width: 10px;
+  height: 10px;
+  margin-left: 7px;
+  transform: translateY(-1px);
 }
 
 .metro-mini-dest {

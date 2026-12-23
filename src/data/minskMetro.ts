@@ -197,6 +197,102 @@ export function resolveMetroStationLine(stopName?: string | null): MinskMetroLin
   return null;
 }
 
+export interface MinskMetroTransferInfo {
+  targetLineId: MinskMetroLineId;
+  targetLineName: string;
+  targetStationName: string;
+  color: string;
+}
+
+const MINSK_METRO_TRANSFERS: Array<{
+  station: string;
+  transfers: MinskMetroTransferInfo[];
+}> = [
+  {
+    station: 'Октябрьская',
+    transfers: [
+      {
+        targetLineId: 'avtozavodskaya',
+        targetLineName: 'Автозаводская линия',
+        targetStationName: 'Купаловская',
+        color: '#E31E25',
+      },
+    ],
+  },
+  {
+    station: 'Купаловская',
+    transfers: [
+      {
+        targetLineId: 'moskovskaya',
+        targetLineName: 'Московская линия',
+        targetStationName: 'Октябрьская',
+        color: '#393186',
+      },
+    ],
+  },
+  {
+    station: 'Площадь Ленина',
+    transfers: [
+      {
+        targetLineId: 'zelenoluzhskaya',
+        targetLineName: 'Зеленолужская линия',
+        targetStationName: 'Вокзальная',
+        color: '#009746',
+      },
+    ],
+  },
+  {
+    station: 'Вокзальная',
+    transfers: [
+      {
+        targetLineId: 'moskovskaya',
+        targetLineName: 'Московская линия',
+        targetStationName: 'Площадь Ленина',
+        color: '#393186',
+      },
+    ],
+  },
+  {
+    station: 'Фрунзенская',
+    transfers: [
+      {
+        targetLineId: 'zelenoluzhskaya',
+        targetLineName: 'Зеленолужская линия',
+        targetStationName: 'Юбилейная площадь',
+        color: '#009746',
+      },
+    ],
+  },
+  {
+    station: 'Юбилейная площадь',
+    transfers: [
+      {
+        targetLineId: 'avtozavodskaya',
+        targetLineName: 'Автозаводская линия',
+        targetStationName: 'Фрунзенская',
+        color: '#E31E25',
+      },
+    ],
+  },
+];
+
+/**
+ * Returns transfer line badge metadata for Minsk Metro interchange stations
+ * (Октябрьская ↔ Купаловская, Площадь Ленина ↔ Вокзальная, Фрунзенская ↔ Юбилейная площадь).
+ */
+export function getMetroStationTransfers(stopName?: string | null): MinskMetroTransferInfo[] {
+  if (!stopName) return [];
+  const target = normalizeMetroStationName(stopName);
+  if (!target) return [];
+  for (const entry of MINSK_METRO_TRANSFERS) {
+    const norm = normalizeMetroStationName(entry.station);
+    if (target === norm || target.includes(norm) || norm.includes(target)) {
+      return entry.transfers;
+    }
+  }
+  return [];
+}
+
 /**
  * Returns the ordered stations for a Minsk Metro direction starting at `currentStopName`
  * through to the direction's terminus (inclusive).

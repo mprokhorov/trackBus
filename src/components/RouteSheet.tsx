@@ -35,7 +35,11 @@ import {
   getRouteVehicles,
   resolveVehicleDirection,
 } from '../api/transportApi';
-import { getRoutePillStyle, resolveMinskMetroLine } from '../data/minskMetro';
+import {
+  getMetroStationTransfers,
+  getRoutePillStyle,
+  resolveMinskMetroLine,
+} from '../data/minskMetro';
 import { triggerHaptic } from '../utils/haptics';
 import { computeRouteStopsEtas, motionEngine } from '../utils/motionEngine';
 
@@ -530,6 +534,8 @@ export function RouteSheet({
               const isLast = idx === stopsList.length - 1;
               const cleanAddr = formatStopAddress(st.Address);
               const eta = stopEtas.get(idx);
+              const transfers =
+                route.type === 4 || st.StopType === 2 ? getMetroStationTransfers(st.StopName) : [];
               return (
                 <li
                   key={`${st.StopId}-${idx}`}
@@ -546,7 +552,18 @@ export function RouteSheet({
                       style={{ borderColor: accentColor }}
                     />
                     <div className="timeline-content">
-                      <span className="timeline-name">{st.StopName}</span>
+                      <span className="timeline-name">
+                        {st.StopName}
+                        {transfers.map((tr) => (
+                          <span
+                            key={tr.targetLineId}
+                            className="metro-transfer-dot"
+                            style={{ '--transfer-color': tr.color } as CSSProperties}
+                            title={`Пересадка на ${tr.targetLineName} (ст. «${tr.targetStationName}»)`}
+                            aria-label={`Пересадка на ${tr.targetLineName}`}
+                          />
+                        ))}
+                      </span>
                       {cleanAddr && (
                         <span className="timeline-addr">{cleanAddr}</span>
                       )}
@@ -556,7 +573,11 @@ export function RouteSheet({
                         className={`timeline-eta-chip mono-num ${eta.isArriving ? 'is-arriving' : ''}`}
                         title="Расчётное время до прибытия ближайшего ТС этого маршрута"
                       >
-                        <EtaText minutes={eta.minutes} isArriving={eta.isArriving} />
+                        <EtaText
+                          minutes={eta.minutes}
+                          isArriving={eta.isArriving}
+                          status={eta.status}
+                        />
                       </span>
                     ) : (
                       <IconPin size={14} className="timeline-pin" />

@@ -41,7 +41,11 @@ import {
   getSelectedSettlements,
   isPointInSettlements,
 } from '../data/settlements';
-import { getRouteDisplayColor, resolveMetroStationLine } from '../data/minskMetro';
+import {
+  getMetroStationTransfers,
+  getRouteDisplayColor,
+  resolveMetroStationLine,
+} from '../data/minskMetro';
 import { triggerHaptic } from '../utils/haptics';
 import {
   HOUSE_NUMBER_LAYER_IDS,
@@ -247,7 +251,7 @@ export function TransportMap({
   const zoomLimitRef = useRef<'min' | 'max' | null>(null);
   const vmScaleRef = useRef(0.72);
   const badgeBoostRef = useRef(1);
-  const declutterFrameRef = useRef(0);
+  const lastDeclutterAtRef = useRef(0);
   const [mapInitError, setMapInitError] = useState<string | null>(null);
   const [outOfRegion, setOutOfRegion] = useState(false);
   const [userLocation, setUserLocation] = useState<[number, number] | null>(null);
@@ -602,6 +606,120 @@ export function TransportMap({
       if (img) map.addImage('fav-stop-pin', img, { pixelRatio: spriteDpr });
     }
 
+    // Crisp colored transfer circles embedded inline in metro station map labels
+    const registerTransferDot = (id: string, fillColor: string) => {
+      if (map.hasImage(id)) return;
+      const cssSize = 11;
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.round(cssSize * spriteDpr);
+      canvas.height = Math.round(cssSize * spriteDpr);
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+      ctx.scale(spriteDpr, spriteDpr);
+      const c = cssSize / 2;
+      const r = 3.9;
+
+      ctx.save();
+      ctx.shadowColor = 'rgba(8, 15, 28, 0.32)';
+      ctx.shadowBlur = 2;
+      ctx.shadowOffsetY = 0.7;
+      ctx.fillStyle = fillColor;
+      ctx.beginPath();
+      ctx.arc(c, c, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // Subtle Liquid Glass pillow sheen (no harsh border)
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(c, c, r, 0, Math.PI * 2);
+      ctx.clip();
+      const grad = ctx.createLinearGradient(0, c - r, 0, c + r);
+      grad.addColorStop(0, 'rgba(255, 255, 255, 0.34)');
+      grad.addColorStop(0.5, 'rgba(255, 255, 255, 0.02)');
+      grad.addColorStop(1, 'rgba(0, 0, 0, 0.14)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, cssSize, cssSize);
+      ctx.restore();
+
+      map.addImage(id, ctx.getImageData(0, 0, canvas.width, canvas.height), {
+        pixelRatio: spriteDpr,
+      });
+    };
+
+    registerTransferDot('metro-transfer-moskovskaya', '#393186');
+    registerTransferDot('metro-transfer-avtozavodskaya', '#E31E25');
+    registerTransferDot('metro-transfer-zelenoluzhskaya', '#009746');
+
+    // Stretchable 9-slice Liquid Glass frosted pill for open-route stop labels
+    const registerRouteLabelPill = (id: string, dark: boolean) => {
+      if (map.hasImage(id)) return;
+      const cssW = 32;
+      const cssH = 26;
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.round(cssW * spriteDpr);
+      canvas.height = Math.round(cssH * spriteDpr);
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+      ctx.scale(spriteDpr, spriteDpr);
+
+      const x = 3;
+      const y = 2;
+      const w = cssW - 6;
+      const h = cssH - 6;
+      const r = 6.5;
+
+      // Soft elevation shadow + translucent glass surface
+      ctx.save();
+      ctx.shadowColor = dark ? 'rgba(0, 0, 0, 0.52)' : 'rgba(15, 23, 42, 0.22)';
+      ctx.shadowBlur = 4;
+      ctx.shadowOffsetY = 1.4;
+      drawRoundRect(ctx, x, y, w, h, r);
+      ctx.fillStyle = dark ? 'rgba(15, 23, 42, 0.88)' : 'rgba(255, 255, 255, 0.94)';
+      ctx.fill();
+      ctx.restore();
+
+      // Subtle vertical bevel sheen + delicate hairline rim
+      ctx.save();
+      drawRoundRect(ctx, x, y, w, h, r);
+      ctx.clip();
+      const sheen = ctx.createLinearGradient(0, y, 0, y + h);
+      if (dark) {
+        sheen.addColorStop(0, 'rgba(255, 255, 255, 0.14)');
+        sheen.addColorStop(0.5, 'rgba(255, 255, 255, 0.02)');
+        sheen.addColorStop(1, 'rgba(0, 0, 0, 0.12)');
+      } else {
+        sheen.addColorStop(0, 'rgba(255, 255, 255, 0.72)');
+        sheen.addColorStop(0.55, 'rgba(255, 255, 255, 0.05)');
+        sheen.addColorStop(1, 'rgba(15, 23, 42, 0.04)');
+      }
+      ctx.fillStyle = sheen;
+      ctx.fillRect(x, y, w, h);
+      ctx.restore();
+
+      ctx.save();
+      drawRoundRect(ctx, x + 0.5, y + 0.5, w - 1, h - 1, r - 0.5);
+      ctx.strokeStyle = dark ? 'rgba(255, 255, 255, 0.18)' : 'rgba(15, 23, 42, 0.12)';
+      ctx.lineWidth = 0.85;
+      ctx.stroke();
+      ctx.restore();
+
+      map.addImage(id, ctx.getImageData(0, 0, canvas.width, canvas.height), {
+        pixelRatio: spriteDpr,
+        stretchX: [[Math.round(10 * spriteDpr), Math.round(22 * spriteDpr)]],
+        stretchY: [[Math.round(9 * spriteDpr), Math.round(15 * spriteDpr)]],
+        content: [
+          Math.round(6 * spriteDpr),
+          Math.round(4 * spriteDpr),
+          Math.round(26 * spriteDpr),
+          Math.round(20 * spriteDpr),
+        ],
+      });
+    };
+
+    registerRouteLabelPill('route-label-pill-light', false);
+    registerRouteLabelPill('route-label-pill-dark', true);
+
     // Crisp rounded forward chevrons (pointing +X / East along LineString vertex direction)
     const registerRouteArrow = (
       id: string,
@@ -787,6 +905,10 @@ export function TransportMap({
           });
         }
 
+        const hasSelectedRoute = selectedRouteRef.current !== null;
+        const regIconOpacity = curZoom >= REG_STOPS_ZOOM ? (hasSelectedRoute ? 0.46 : 1) : 0;
+        const regTextOpacity = curZoom >= REG_STOPS_LABELS_ZOOM ? (hasSelectedRoute ? 0.4 : 1) : 0;
+
         // 3. Regular stops & metro stations (nonlinear exponential zoom compression matching vehicle scaling + 480ms GPU fade)
         if (!map.getLayer('regular-stops-circle')) {
           map.addLayer({
@@ -799,7 +921,12 @@ export function TransportMap({
               'icon-allow-overlap': true,
               'icon-ignore-placement': true,
               'symbol-sort-key': ['get', 'sortKey'],
-              'text-field': ['get', 'stopName'],
+              'text-field': [
+                'case',
+                ['!=', ['coalesce', ['get', 'transferIcon'], ''], ''],
+                ['format', ['get', 'stopName'], {}, ' ', {}, ['image', ['get', 'transferIcon']]],
+                ['get', 'stopName'],
+              ],
               'text-font': ['Open Sans Semibold'],
               'text-letter-spacing': -0.035,
               'text-size': ['interpolate', ['exponential', 1.24], ['zoom'], 13.4, 7.6, 18.0, 14.2],
@@ -810,9 +937,9 @@ export function TransportMap({
               'text-padding': 3.5,
             },
             paint: {
-              'icon-opacity': curZoom >= REG_STOPS_ZOOM ? 1 : 0,
+              'icon-opacity': regIconOpacity,
               'icon-opacity-transition': { duration: THRESHOLD_FADE_MS },
-              'text-opacity': curZoom >= REG_STOPS_LABELS_ZOOM ? 1 : 0,
+              'text-opacity': regTextOpacity,
               'text-opacity-transition': { duration: THRESHOLD_FADE_MS },
               'text-color': isDarkSurface
                 ? [
@@ -875,9 +1002,9 @@ export function TransportMap({
               'text-padding': 3.5,
             },
             paint: {
-              'icon-opacity': curZoom >= REG_STOPS_ZOOM ? 1 : 0,
+              'icon-opacity': regIconOpacity,
               'icon-opacity-transition': { duration: THRESHOLD_FADE_MS },
-              'text-opacity': curZoom >= REG_STOPS_LABELS_ZOOM ? 1 : 0,
+              'text-opacity': regTextOpacity,
               'text-opacity-transition': { duration: THRESHOLD_FADE_MS },
               'text-color': isDarkSurface ? '#FFB4AC' : '#91261C',
               'text-halo-color': haloColor,
@@ -912,27 +1039,36 @@ export function TransportMap({
           });
         }
         if (!map.getLayer('selected-route-stops-label')) {
+          const selLabelOpacity = curZoom >= SEL_ROUTE_LABELS_ZOOM ? 1 : 0;
           map.addLayer({
             id: 'selected-route-stops-label',
             type: 'symbol',
             source: 'selected-route-stops-src',
             layout: {
-              'text-field': ['get', 'stopName'],
+              'icon-image': isDarkSurface ? 'route-label-pill-dark' : 'route-label-pill-light',
+              'icon-text-fit': 'both',
+              'icon-text-fit-padding': [2.5, 6.5, 2.5, 6.5],
+              'text-field': [
+                'case',
+                ['!=', ['coalesce', ['get', 'transferIcon'], ''], ''],
+                ['format', ['get', 'stopName'], {}, ' ', {}, ['image', ['get', 'transferIcon']]],
+                ['get', 'stopName'],
+              ],
               'text-font': ['Open Sans Semibold'],
-              'text-letter-spacing': -0.035,
-              'text-size': ['interpolate', ['exponential', 1.24], ['zoom'], 12.0, 7.8, 18.0, 13.8],
-              'text-offset': [0, 1.26],
+              'text-letter-spacing': -0.025,
+              'text-size': ['interpolate', ['exponential', 1.24], ['zoom'], 12.0, 8.6, 18.0, 14.4],
+              'text-offset': [0, 1.52],
               'text-anchor': 'top',
-              'text-max-width': 10,
-              'text-padding': 3.5,
+              'text-max-width': 11,
+              'text-padding': 4,
             },
             paint: {
-              'text-opacity': curZoom >= SEL_ROUTE_LABELS_ZOOM ? 1 : 0,
+              'icon-opacity': selLabelOpacity,
+              'icon-opacity-transition': { duration: THRESHOLD_FADE_MS },
+              'text-opacity': selLabelOpacity,
               'text-opacity-transition': { duration: THRESHOLD_FADE_MS },
-              'text-color': isDarkSurface ? '#FFFFFF' : '#111827',
-              'text-halo-color': haloColor,
-              'text-halo-width': ['interpolate', ['linear'], ['zoom'], 12.0, 0.7, 17.5, 1.15],
-              'text-halo-blur': 0.4,
+              'text-color': isDarkSurface ? '#FFFFFF' : '#0F172A',
+              'text-halo-width': 0,
             },
           });
         }
@@ -1064,6 +1200,9 @@ export function TransportMap({
           .map((st) => {
             const isMetro = st.StopType === 2;
             const metroLine = isMetro ? resolveMetroStationLine(st.StopName) : null;
+            const transfers = isMetro ? getMetroStationTransfers(st.StopName) : [];
+            const transferIcon =
+              transfers.length > 0 ? `metro-transfer-${transfers[0].targetLineId}` : '';
             const isTram = !isMetro && tramIds.has(String(st.StopId));
             const category = isMetro
               ? metroLine
@@ -1085,6 +1224,7 @@ export function TransportMap({
                 stopType: st.StopType,
                 category,
                 icon,
+                transferIcon,
                 sortKey,
               },
             };
@@ -1243,23 +1383,44 @@ export function TransportMap({
                   : 'route-stop-bus';
         selStopsSrc.setData({
           type: 'FeatureCollection',
-          features: stList.map((st) => ({
-            type: 'Feature',
-            geometry: { type: 'Point', coordinates: [st.Point.Longitude, st.Point.Latitude] },
-            properties: {
-              stopId: st.StopId,
-              stopName: st.StopName,
-              address: st.Address,
-              bearing: st.Bearing,
-              stopType: st.StopType,
-              color: selColor,
-              icon: st.StopType === 2 ? 'metro-pin' : routeStopIcon,
-            },
-          })),
+          features: stList.map((st) => {
+            const isMetro = sel.type === 4 || st.StopType === 2;
+            const transfers = isMetro ? getMetroStationTransfers(st.StopName) : [];
+            const transferIcon =
+              transfers.length > 0 ? `metro-transfer-${transfers[0].targetLineId}` : '';
+            return {
+              type: 'Feature',
+              geometry: { type: 'Point', coordinates: [st.Point.Longitude, st.Point.Latitude] },
+              properties: {
+                stopId: st.StopId,
+                stopName: st.StopName,
+                address: st.Address,
+                bearing: st.Bearing,
+                stopType: st.StopType,
+                color: selColor,
+                icon: st.StopType === 2 ? 'metro-pin' : routeStopIcon,
+                transferIcon,
+              },
+            };
+          }),
         });
       } else {
         selStopsSrc.setData(EMPTY_FC);
       }
+    }
+
+    // Softly dim non-route background stops while an open route is focused on the map
+    const curZ = map.getZoom();
+    const hasSel = sel !== null;
+    const regIconOp = curZ >= REG_STOPS_ZOOM ? (hasSel ? 0.46 : 1) : 0;
+    const regTextOp = curZ >= REG_STOPS_LABELS_ZOOM ? (hasSel ? 0.4 : 1) : 0;
+    if (map.getLayer('regular-stops-circle')) {
+      map.setPaintProperty('regular-stops-circle', 'icon-opacity', regIconOp);
+      map.setPaintProperty('regular-stops-circle', 'text-opacity', regTextOp);
+    }
+    if (map.getLayer('rail-stations-circle')) {
+      map.setPaintProperty('rail-stations-circle', 'icon-opacity', regIconOp);
+      map.setPaintProperty('rail-stations-circle', 'text-opacity', regTextOp);
     }
   }, [ensureCustomLayers, syncRegularStopsSource, syncRailStationsSource]);
 
@@ -1456,11 +1617,15 @@ export function TransportMap({
 
   // Screen-space decluttering for clustered vehicle bubbles:
   // - Vehicle figures stay strictly at their true GPS/track coordinates (no pushing apart)
-  // - Separates route-number bubbles (.vm-badge) via AABB relaxation so they never overlap (only touch)
-  // - Draws a crisp connecting .vm-tether whenever a bubble is shifted > 6px from its default anchor
-  const declutterVehicleMarkers = useCallback((map: maplibregl.Map) => {
+  // - Uses warm-started smooth radial ellipse separation (zero 90° axis-flip snaps)
+  // - Frame-rate independent damping + max glide speed cap so bubbles drift imperceptibly
+  const declutterVehicleMarkers = useCallback((map: maplibregl.Map, now: number) => {
     const stageEl = stageRef.current;
-    if (!stageEl || markersRef.current.size < 2) return;
+    if (!stageEl || markersRef.current.size === 0) return;
+
+    const prevAt = lastDeclutterAtRef.current;
+    lastDeclutterAtRef.current = now;
+    const dt = prevAt > 0 ? Math.min(0.05, Math.max(0.004, (now - prevAt) / 1000)) : 1 / 60;
 
     const regHidden = stageEl.classList.contains('is-reg-hidden');
     const favHidden = stageEl.classList.contains('is-fav-hidden');
@@ -1495,15 +1660,16 @@ export function TransportMap({
       if (pt.x < -80 || pt.x > viewW + 80 || pt.y < -80 || pt.y > viewH + 80) continue;
 
       const numLen = String(m.vehicle.Number || '').length;
-      const bw = Math.max(22, (numLen * 6.4 + (m.tier === 'fav' ? 18 : 11.5)) * badgeScale);
-      const bh = 16.5 * badgeScale;
+      const bw = Math.max(20, (numLen * 5.8 + (m.tier === 'fav' ? 16.5 : 10.5)) * badgeScale);
+      const bh = 15.2 * badgeScale;
+      // Warm-start from current settled offset with gentle pull toward natural anchor
       items.push({
         id,
         m,
         bx0: pt.x,
         by0: pt.y + badgeBaseScreenY,
-        bx: pt.x,
-        by: pt.y + badgeBaseScreenY,
+        bx: pt.x + m.badgeDx * 0.88,
+        by: pt.y + badgeBaseScreenY + m.badgeDy * 0.88,
         hw: bw * 0.5,
         hh: bh * 0.5,
       });
@@ -1512,69 +1678,102 @@ export function TransportMap({
     const n = items.length;
     if (n === 0) return;
 
-    // 1. Zero-overlap AABB relaxation for route-number bubbles (touching allowed, 0.5px hairline gap)
-    const gap = 0.5;
-    const maxBadgeRadius = 40;
-    for (let iter = 0; iter < 5; iter++) {
-      let movedAny = false;
-      for (let i = 0; i < n; i++) {
-        const a = items[i];
-        for (let j = i + 1; j < n; j++) {
-          const b = items[j];
-          const dx = b.bx - a.bx;
-          const dy = b.by - a.by;
-          const ox = a.hw + b.hw + gap - Math.abs(dx);
-          const oy = a.hh + b.hh + gap - Math.abs(dy);
-          if (ox > 0 && oy > 0) {
+    // 1. Warm-started smooth radial ellipse separation (eliminates 90° X/Y snap-flips)
+    const maxBadgeRadius = 24;
+    if (n >= 2) {
+      for (let iter = 0; iter < 3; iter++) {
+        let movedAny = false;
+        for (let i = 0; i < n; i++) {
+          const a = items[i];
+          for (let j = i + 1; j < n; j++) {
+            const b = items[j];
+            const rx = a.hw + b.hw;
+            const ry = a.hh + b.hh;
+            const dx = b.bx - a.bx;
+            const dy = b.by - a.by;
+            // Quick AABB reject
+            if (Math.abs(dx) >= rx || Math.abs(dy) >= ry) continue;
+
+            const nx = dx / rx;
+            const ny = dy / ry;
+            const d = Math.hypot(nx, ny);
+            if (d >= 1) continue;
+
             movedAny = true;
-            if (ox <= oy) {
-              const sign = dx === 0 ? (a.id < b.id ? 1 : -1) : dx > 0 ? 1 : -1;
-              const shift = ox * 0.52;
-              a.bx -= sign * shift;
-              b.bx += sign * shift;
+            let ux: number;
+            let uy: number;
+            if (d < 0.002) {
+              // Deterministic angle tie-breaker so coincident bubbles never mirror-flip
+              const hash = (a.id < b.id ? 1 : -1) * 0.65;
+              ux = Math.cos(hash);
+              uy = Math.sin(hash);
             } else {
-              const sign = dy === 0 ? (a.id < b.id ? 1 : -1) : dy > 0 ? 1 : -1;
-              const shift = oy * 0.52;
-              a.by -= sign * shift;
-              b.by += sign * shift;
+              ux = nx / d;
+              uy = ny / d;
             }
+            const push = (1 - d) * 0.34;
+            const sx = ux * rx * push;
+            const sy = uy * ry * push;
+            a.bx -= sx;
+            a.by -= sy;
+            b.bx += sx;
+            b.by += sy;
           }
         }
-      }
-      for (const it of items) {
-        const ddx = it.bx - it.bx0;
-        const ddy = it.by - it.by0;
-        const r = Math.hypot(ddx, ddy);
-        if (r > maxBadgeRadius) {
-          it.bx = it.bx0 + (ddx / r) * maxBadgeRadius;
-          it.by = it.by0 + (ddy / r) * maxBadgeRadius;
+        // Soft anchor spring & tight leash radius
+        for (const it of items) {
+          it.bx += (it.bx0 - it.bx) * 0.06;
+          it.by += (it.by0 - it.by) * 0.06;
+          const ddx = it.bx - it.bx0;
+          const ddy = it.by - it.by0;
+          const r = Math.hypot(ddx, ddy);
+          if (r > maxBadgeRadius) {
+            it.bx = it.bx0 + (ddx / r) * maxBadgeRadius;
+            it.by = it.by0 + (ddy / r) * maxBadgeRadius;
+          }
         }
+        if (!movedAny) break;
       }
-      if (!movedAny) break;
+    } else {
+      items[0].bx = items[0].bx0;
+      items[0].by = items[0].by0;
     }
 
-    // 2. Smooth exponential damping + minimal DOM CSS-variable writes
+    // 2. Frame-rate independent low-pass glide with max velocity cap (barely noticeable to the eye)
+    const alpha = 1 - Math.exp(-dt * 4.2);
+    const maxStep = 90 * dt;
+
     for (const it of items) {
       const m = it.m;
       const targetBdx = it.bx - it.bx0;
       const targetBdy = it.by - it.by0;
 
-      m.badgeDx += (targetBdx - m.badgeDx) * 0.3;
-      m.badgeDy += (targetBdy - m.badgeDy) * 0.3;
+      let stepX = (targetBdx - m.badgeDx) * alpha;
+      let stepY = (targetBdy - m.badgeDy) * alpha;
+      const stepMag = Math.hypot(stepX, stepY);
+      if (stepMag > maxStep && stepMag > 0) {
+        const k = maxStep / stepMag;
+        stepX *= k;
+        stepY *= k;
+      }
 
-      if (Math.abs(m.badgeDx) < 0.08) m.badgeDx = 0;
-      if (Math.abs(m.badgeDy) < 0.08) m.badgeDy = 0;
+      m.badgeDx += stepX;
+      m.badgeDy += stepY;
+
+      if (Math.abs(m.badgeDx) < 0.06 && Math.abs(targetBdx) < 0.06) m.badgeDx = 0;
+      if (Math.abs(m.badgeDy) < 0.06 && Math.abs(targetBdy) < 0.06) m.badgeDy = 0;
 
       // Convert screen-pixel badge offsets into .vm-root's local unscaled space
       const localBdx = m.badgeDx / vmScale;
       const localBdy = m.badgeDy / vmScale;
       const dispScreen = Math.hypot(m.badgeDx, m.badgeDy);
-      const showTether = dispScreen > 6;
+      const tetherOp = Math.min(0.62, Math.max(0, (dispScreen - 8) / 10) * 0.62);
+      const showTether = tetherOp > 0.02;
       const tetherEndY = badgeBaseLocalY + localBdy;
       const tetherLen = showTether ? Math.max(0, Math.hypot(localBdx, tetherEndY) - 6) : 0;
       const tetherDeg = showTether ? (Math.atan2(tetherEndY, localBdx) * 180) / Math.PI : 90;
 
-      const sig = `${localBdx.toFixed(1)}|${localBdy.toFixed(1)}|${showTether ? 1 : 0}`;
+      const sig = `${localBdx.toFixed(1)}|${localBdy.toFixed(1)}|${tetherOp.toFixed(2)}`;
       if (sig === m.lastDeclutterSig) continue;
       m.lastDeclutterSig = sig;
 
@@ -1583,7 +1782,7 @@ export function TransportMap({
       s.setProperty('--badge-dy', `${localBdy.toFixed(2)}px`);
       s.setProperty('--tether-len', `${tetherLen.toFixed(1)}px`);
       s.setProperty('--tether-deg', `${tetherDeg.toFixed(1)}deg`);
-      s.setProperty('--tether-op', showTether ? '0.9' : '0');
+      s.setProperty('--tether-op', tetherOp.toFixed(2));
     }
   }, []);
 
@@ -1628,9 +1827,8 @@ export function TransportMap({
         }
       }
 
-      declutterFrameRef.current += 1;
-      if (map && declutterFrameRef.current % 2 === 0) {
-        declutterVehicleMarkers(map);
+      if (map) {
+        declutterVehicleMarkers(map, now);
       }
 
       rafRef.current = requestAnimationFrame(tick);
@@ -2284,22 +2482,21 @@ export function TransportMap({
         if (forcePaint || showSelLabels !== lastShowSelLabels) {
           lastShowSelLabels = showSelLabels;
           if (map.getLayer('selected-route-stops-label')) {
-            map.setPaintProperty(
-              'selected-route-stops-label',
-              'text-opacity',
-              showSelLabels ? 1 : 0
-            );
+            const op = showSelLabels ? 1 : 0;
+            map.setPaintProperty('selected-route-stops-label', 'icon-opacity', op);
+            map.setPaintProperty('selected-route-stops-label', 'text-opacity', op);
           }
         }
 
         if (forcePaint || showRegStops !== lastShowRegStops) {
           const prev = lastShowRegStops;
           lastShowRegStops = showRegStops;
+          const regIconOp = showRegStops ? (selectedRouteRef.current !== null ? 0.46 : 1) : 0;
           if (map.getLayer('regular-stops-circle')) {
-            map.setPaintProperty('regular-stops-circle', 'icon-opacity', showRegStops ? 1 : 0);
+            map.setPaintProperty('regular-stops-circle', 'icon-opacity', regIconOp);
           }
           if (map.getLayer('rail-stations-circle')) {
-            map.setPaintProperty('rail-stations-circle', 'icon-opacity', showRegStops ? 1 : 0);
+            map.setPaintProperty('rail-stations-circle', 'icon-opacity', regIconOp);
           }
           if (showRegStops) {
             if (stopsClearTimerRef.current !== null) {
@@ -2325,19 +2522,12 @@ export function TransportMap({
 
         if (forcePaint || showRegStopLabels !== lastShowRegStopLabels) {
           lastShowRegStopLabels = showRegStopLabels;
+          const regTextOp = showRegStopLabels ? (selectedRouteRef.current !== null ? 0.4 : 1) : 0;
           if (map.getLayer('regular-stops-circle')) {
-            map.setPaintProperty(
-              'regular-stops-circle',
-              'text-opacity',
-              showRegStopLabels ? 1 : 0
-            );
+            map.setPaintProperty('regular-stops-circle', 'text-opacity', regTextOp);
           }
           if (map.getLayer('rail-stations-circle')) {
-            map.setPaintProperty(
-              'rail-stations-circle',
-              'text-opacity',
-              showRegStopLabels ? 1 : 0
-            );
+            map.setPaintProperty('rail-stations-circle', 'text-opacity', regTextOp);
           }
         }
 
@@ -2394,6 +2584,7 @@ export function TransportMap({
       const STOP_LAYERS = [
         'fav-stops-circle',
         'selected-route-stops-circle',
+        'selected-route-stops-label',
         'regular-stops-circle',
         'rail-stations-circle',
       ];
@@ -2404,6 +2595,7 @@ export function TransportMap({
         const activeLayers = STOP_LAYERS.filter(
           (id) =>
             Boolean(map?.getLayer(id)) &&
+            (id !== 'selected-route-stops-label' || zoom >= SEL_ROUTE_LABELS_ZOOM) &&
             ((id !== 'regular-stops-circle' && id !== 'rail-stations-circle') ||
               zoom >= REG_STOPS_ZOOM)
         );

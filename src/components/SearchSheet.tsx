@@ -39,6 +39,7 @@ import { RAIL_STOP_TYPE, railStationToStop, type RailStation } from '../types/ra
 import { getSelectedSettlements } from '../data/settlements';
 import {
   MINSK_METRO_LINES,
+  getMetroStationTransfers,
   getRoutePillStyle,
 } from '../data/minskMetro';
 import { loadCachedCatalog, saveCachedCatalog } from '../utils/storage';
@@ -673,6 +674,7 @@ export function SearchSheet({
             {stops.map((st, idx) => {
               const cleanAddr = formatStopAddress(st.Address);
               const isMetro = st.StopType === 2;
+              const transfers = isMetro ? getMetroStationTransfers(st.StopName) : [];
               return (
                 <button
                   key={st.StopId}
@@ -691,7 +693,18 @@ export function SearchSheet({
                     )}
                   </span>
                   <div className="search-stop-text">
-                    <div className="search-stop-name">{st.StopName}</div>
+                    <div className="search-stop-name">
+                      {st.StopName}
+                      {transfers.map((tr) => (
+                        <span
+                          key={tr.targetLineId}
+                          className="metro-transfer-dot"
+                          style={{ '--transfer-color': tr.color } as CSSProperties}
+                          title={`Пересадка на ${tr.targetLineName} (ст. «${tr.targetStationName}»)`}
+                          aria-label={`Пересадка на ${tr.targetLineName}`}
+                        />
+                      ))}
+                    </div>
                     {cleanAddr && (
                       <div className="search-stop-addr">{cleanAddr}</div>
                     )}

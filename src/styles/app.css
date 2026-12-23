@@ -1276,19 +1276,13 @@ input[type='range']::-webkit-slider-thumb {
   background: var(--border-strong);
   margin: 10px auto 5px;
   flex-shrink: 0;
-  cursor: pointer;
-  transition: background-color 0.22s var(--ease-fluid);
+  -webkit-tap-highlight-color: transparent;
 }
 
 .sheet-handle::after {
   content: '';
   position: absolute;
   inset: -12px -40px;
-}
-
-.sheet.is-dragging .sheet-handle,
-.sheet.is-collapsed .sheet-handle {
-  background: var(--ink-muted);
 }
 
 .sheet-header {

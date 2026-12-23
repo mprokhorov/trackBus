@@ -290,8 +290,8 @@ final class NativeGeolocationBridge: NSObject, CLLocationManagerDelegate, WKScri
     }
 
     private func deliver(_ location: CLLocation) {
-        let heading = location.course >= 0 ? location.course : NSNull()
-        let speed = location.speed >= 0 ? location.speed : NSNull()
+        let heading: Any = location.course >= 0 ? location.course : NSNull()
+        let speed: Any = location.speed >= 0 ? location.speed : NSNull()
         let payload: [String: Any] = [
             "coords": [
                 "latitude": location.coordinate.latitude,

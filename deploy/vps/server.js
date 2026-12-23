@@ -9,6 +9,7 @@ const ALLOWED_ORIGINS = new Set([
   'https://mprokhorov.github.io',
   'http://localhost:5173',
   'http://127.0.0.1:4179',
+  'trackbus://localhost',
 ]);
 const ALLOWED_METHODS = new Set([
   'GetMap', 'GetStops', 'GetRectangleRoutes', 'GetVehiclePosition',

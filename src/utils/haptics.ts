@@ -6,6 +6,8 @@
  * Always call synchronously inside a user pointer/click event handler so iOS allows Taptic Engine activation.
  */
 
+import { nativeHaptic } from './nativeBridge';
+
 export type HapticStyle = 'selection' | 'light' | 'medium';
 
 let iosSwitchLabel: HTMLLabelElement | null = null;
@@ -56,6 +58,8 @@ export function triggerHaptic(style: HapticStyle = 'selection'): void {
   lastHapticAt = now;
 
   try {
+    if (nativeHaptic(style)) return;
+
     if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
       const ms = style === 'medium' ? 14 : style === 'light' ? 9 : 6;
       navigator.vibrate(ms);

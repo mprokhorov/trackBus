@@ -3,6 +3,7 @@ import type {
   RailStationsResponse,
   RailThread,
 } from '../types/rail';
+import { nativeApiFetch } from '../utils/nativeBridge';
 
 const env = (import.meta as unknown as {
   env?: { DEV?: boolean; VITE_API_PROXY_URL?: string };
@@ -69,24 +70,48 @@ async function postRail<T>(
   body: Record<string, unknown>,
   signal?: AbortSignal
 ): Promise<T> {
-  const response = await fetch(`${API_BASE}/${method}`, {
+  const url = `${API_BASE}/${method}`;
+  const headers = { 'Content-Type': 'application/json', Accept: 'application/json' };
+  const bodyStr = JSON.stringify(body);
+
+  const nativeRes = await nativeApiFetch(url, {
     method: 'POST',
-    cache: 'no-store',
-    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-    body: JSON.stringify(body),
+    headers,
+    body: bodyStr,
     signal,
   });
-  const raw = await response.text();
+
+  let ok: boolean;
+  let status: number;
+  let raw: string;
+
+  if (nativeRes) {
+    ok = nativeRes.ok;
+    status = nativeRes.status;
+    raw = nativeRes.text;
+  } else {
+    const response = await fetch(url, {
+      method: 'POST',
+      cache: 'no-store',
+      headers,
+      body: bodyStr,
+      signal,
+    });
+    ok = response.ok;
+    status = response.status;
+    raw = await response.text();
+  }
+
   let payload: { code?: string; error?: string } | T;
   try {
     payload = JSON.parse(raw);
   } catch {
-    throw new Error(`Rail API ${method} HTTP ${response.status}`);
+    throw new Error(`Rail API ${method} HTTP ${status}`);
   }
-  if (!response.ok) {
+  if (!ok) {
     const err = payload as { code?: string; error?: string };
     if (err.code === 'RAIL_NOT_CONFIGURED') throw new Error('RAIL_NOT_CONFIGURED');
-    throw new Error(err.error || `Rail API ${method} failed (${response.status})`);
+    throw new Error(err.error || `Rail API ${method} failed (${status})`);
   }
   return payload as T;
 }

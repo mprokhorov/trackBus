@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { IconSearch, IconSettings, IconStar } from './components/Icons';
 import { triggerHaptic } from './utils/haptics';
+import { syncNativeTheme } from './utils/nativeBridge';
 import { formatStopAddress } from './types/transport';
 import type {
   ApiStop,
@@ -257,6 +258,7 @@ export default function App() {
     }
     prevThemeRef.current = resolvedTheme;
     root.dataset.theme = resolvedTheme;
+    syncNativeTheme(resolvedTheme);
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) {
       meta.setAttribute('content', resolvedTheme === 'dark' ? '#141416' : '#F6F7F8');

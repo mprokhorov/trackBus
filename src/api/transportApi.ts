@@ -39,6 +39,7 @@ import {
   savePersistedStopsBatch,
 } from '../utils/transitCache';
 import { touchLastScheduleSyncAt } from '../utils/storage';
+import { nativeApiFetch } from '../utils/nativeBridge';
 
 // Browsers cannot forge Origin/Referer/User-Agent, so production always uses the
 // VPS relay. The local Vite proxy provides the same behaviour in development.
@@ -106,16 +107,33 @@ async function postRaw(
   signal?: AbortSignal
 ): Promise<string> {
   const payload = JSON.stringify(body);
+  const url = `${PROXY_API_BASE}/${method}`;
+  const headers = {
+    'Content-Type': 'application/json',
+    Accept: 'application/json, text/plain, */*',
+  };
 
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
-      const response = await fetch(`${PROXY_API_BASE}/${method}`, {
+      const nativeRes = await nativeApiFetch(url, {
+        method: 'POST',
+        headers,
+        body: payload,
+        signal,
+      });
+      if (nativeRes) {
+        if (nativeRes.ok) return nativeRes.text;
+        if (attempt === 0 && [502, 503, 504].includes(nativeRes.status)) {
+          await new Promise((resolve) => setTimeout(resolve, 250));
+          continue;
+        }
+        throw new Error(`API ${method} failed (${nativeRes.status})`);
+      }
+
+      const response = await fetch(url, {
         method: 'POST',
         cache: 'no-store',
-        headers: {
-          'Content-Type': 'application/json',
-          Accept: 'application/json, text/plain, */*',
-        },
+        headers,
         body: payload,
         signal,
       });
@@ -127,7 +145,7 @@ async function postRaw(
       throw new Error(`API ${method} failed (${response.status})`);
     } catch (err) {
       if ((err as Error).name === 'AbortError') throw err;
-      if (attempt === 0 && err instanceof TypeError) {
+      if (attempt === 0 && (err instanceof TypeError || /network|timed out|offline/i.test(String(err)))) {
         await new Promise((resolve) => setTimeout(resolve, 250));
         continue;
       }

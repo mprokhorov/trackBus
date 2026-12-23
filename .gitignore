@@ -33,3 +33,10 @@ Thumbs.db
 *.njsproj
 *.sln
 *.sw?
+
+# iOS generated build outputs
+ios/build
+ios/trackBus/www
+ios/trackBus.xcodeproj
+*.ipa
+

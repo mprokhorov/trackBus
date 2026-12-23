@@ -1,0 +1,111 @@
+name: Build iOS IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'public/**'
+      - 'index.html'
+      - 'vite.config.ts'
+      - 'ios/**'
+      - '.github/workflows/build-ios.yml'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-ios
+  cancel-in-progress: true
+
+jobs:
+  build-ios:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install web dependencies
+        run: npm ci
+
+      - name: Build web bundle
+        run: npm run build
+
+      - name: Copy dist into iOS bundle
+        run: |
+          rm -rf ios/trackBus/www
+          cp -R dist ios/trackBus/www
+
+      - name: Install XcodeGen & librsvg
+        run: brew install xcodegen librsvg
+
+      - name: Render vector-sharp 1024x1024 iOS AppIcon
+        run: |
+          ICON_OUT="ios/trackBus/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png"
+          rsvg-convert --background-color="#0F172A" -w 1024 -h 1024 public/icons/icon-maskable.svg -o "$ICON_OUT"
+
+      - name: Generate Xcode project
+        run: xcodegen generate --spec ios/project.yml
+
+      - name: Build unsigned Release iOS app
+        run: |
+          xcodebuild \
+            -project ios/trackBus.xcodeproj \
+            -scheme trackBus \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath ios/build \
+            CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Package trackBus-ios.ipa
+        run: |
+          APP_PATH="ios/build/Build/Products/Release-iphoneos/trackBus.app"
+          test -d "$APP_PATH"
+          test -f "$APP_PATH/www/index.html"
+          rm -rf ios/ipa-stage trackBus-ios.ipa
+          mkdir -p ios/ipa-stage/Payload
+          cp -R "$APP_PATH" ios/ipa-stage/Payload/trackBus.app
+          (cd ios/ipa-stage && zip -qr ../../trackBus-ios.ipa Payload)
+          ls -lh trackBus-ios.ipa
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: trackBus-ios-ipa
+          path: trackBus-ios.ipa
+          retention-days: 90
+
+      - name: Publish rolling ios-latest GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          SHORT_SHA="${GITHUB_SHA::7}"
+          cat > /tmp/release-notes.md <<EOF
+          Автоматическая сборка iOS-приложения **trackBus** (коммит \`${SHORT_SHA}\`, build #${{ github.run_number }}).
+
+          - **120 Гц ProMotion** (\`CADisableMinimumFrameDurationOnPhone\`)
+          - **Нативный Taptic Engine** (\`UIImpactFeedbackGenerator\` / \`UISelectionFeedbackGenerator\`)
+          - **Нативная геолокация CoreLocation** и HTTP/2 прокси без CORS-задержек
+          - **Встроенный 512 МБ кеш тайлов** и мгновенный офлайн-старт бандла
+          - Установка на iPhone: AltStore / SideStore / Sideloadly / TrollStore / ESign
+          EOF
+          if gh release view ios-latest >/dev/null 2>&1; then
+            gh release upload ios-latest trackBus-ios.ipa --clobber
+            gh release edit ios-latest --title "trackBus iOS (latest)" --notes-file /tmp/release-notes.md
+          else
+            gh release create ios-latest trackBus-ios.ipa \
+              --title "trackBus iOS (latest)" \
+              --notes-file /tmp/release-notes.md \
+              --latest=false
+          fi

@@ -24,7 +24,7 @@ export function IconSearch({ size = 18, className, style }: IconProps) {
   );
 }
 
-export function IconStar({ size = 18, className, style, filled = false }: IconProps) {
+export function IconBookmark({ size = 18, className, style, filled = false }: IconProps) {
   return (
     <svg
       width={size}
@@ -36,10 +36,10 @@ export function IconStar({ size = 18, className, style, filled = false }: IconPr
       aria-hidden="true"
     >
       <path
-        d="M10 2.2L12.35 6.95L17.6 7.7L13.8 11.4L14.7 16.65L10 14.15L5.3 16.65L6.2 11.4L2.4 7.7L7.65 6.95L10 2.2Z"
+        d="M5.25 3.25C5.25 2.56 5.81 2 6.5 2H13.5C14.19 2 14.75 2.56 14.75 3.25V17.4L10 14.35L5.25 17.4V3.25Z"
         stroke="currentColor"
         strokeWidth="1.75"
-        strokeLinejoin="miter"
+        strokeLinejoin="round"
       />
     </svg>
   );

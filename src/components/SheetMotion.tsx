@@ -105,6 +105,8 @@ export function AnimatedSheetBody({
       const sheetStyle = getComputedStyle(sheetEl);
       const padTop = parseFloat(sheetStyle.paddingTop) || 0;
       const padBottom = parseFloat(sheetStyle.paddingBottom) || 0;
+      const overscrollPad = parseFloat(sheetStyle.getPropertyValue('--sheet-overscroll-pad')) || 0;
+      const visiblePadBottom = Math.max(0, padBottom - overscrollPad);
       const borderTop = parseFloat(sheetStyle.borderTopWidth) || 0;
       const borderBottom = parseFloat(sheetStyle.borderBottomWidth) || 0;
 
@@ -121,7 +123,7 @@ export function AnimatedSheetBody({
 
       maxBodyH = Math.max(
         72,
-        Math.floor(sheetMaxH - siblingsH - padTop - padBottom - borderTop - borderBottom)
+        Math.floor(sheetMaxH - siblingsH - padTop - visiblePadBottom - borderTop - borderBottom)
       );
     }
 
@@ -738,7 +740,12 @@ export function useSheetDragClose(
 
       // Unified 1D projected-position detent selector over ['full', 'mid', 'peek', 'closed']
       const isTallSheet = Boolean(sheetEl?.classList.contains('sheet-tall'));
-      const curSheetH = sheetEl ? sheetEl.offsetHeight : getTargetSheetHeight('mid', isTallSheet);
+      const overscrollPad = sheetEl
+        ? parseFloat(getComputedStyle(sheetEl).getPropertyValue('--sheet-overscroll-pad')) || 0
+        : 0;
+      const curSheetH = sheetEl
+        ? Math.max(0, sheetEl.offsetHeight - overscrollPad)
+        : getTargetSheetHeight('mid', isTallSheet);
       const fullH = getTargetSheetHeight('full', isTallSheet);
       const midH = cur === 'mid' ? curSheetH : getTargetSheetHeight('mid', isTallSheet);
       const headerH = Math.max(48, curSheetH - st.peekMax);

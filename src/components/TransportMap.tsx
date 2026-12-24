@@ -655,16 +655,21 @@ export function TransportMap({
 
     if (!map.hasImage('fav-stop-pin')) {
       const img = makeSquareBadge(29, '#D97706', (ctx, c) => {
+        const bw = 7.6;
+        const bh = 10.0;
+        const bx = c - bw / 2;
+        const by = c - bh / 2;
+        const br = 1.25;
         ctx.fillStyle = '#FFFFFF';
         ctx.beginPath();
-        for (let i = 0; i < 10; i++) {
-          const rad = (i * Math.PI) / 5 - Math.PI / 2;
-          const dist = i % 2 === 0 ? 5.6 : 2.5;
-          const x = c + Math.cos(rad) * dist;
-          const y = c + Math.sin(rad) * dist;
-          if (i === 0) ctx.moveTo(x, y);
-          else ctx.lineTo(x, y);
-        }
+        ctx.moveTo(bx + br, by);
+        ctx.lineTo(bx + bw - br, by);
+        ctx.quadraticCurveTo(bx + bw, by, bx + bw, by + br);
+        ctx.lineTo(bx + bw, by + bh);
+        ctx.lineTo(c, by + bh - 3.0);
+        ctx.lineTo(bx, by + bh);
+        ctx.lineTo(bx, by + br);
+        ctx.quadraticCurveTo(bx, by, bx + br, by);
         ctx.closePath();
         ctx.fill();
       });

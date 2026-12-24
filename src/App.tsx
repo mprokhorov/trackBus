@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { IconSearch, IconSettings, IconStar } from './components/Icons';
+import { IconBookmark, IconSearch, IconSettings } from './components/Icons';
 import { triggerHaptic } from './utils/haptics';
 import { syncNativeTheme } from './utils/nativeBridge';
 import { formatStopAddress } from './types/transport';
@@ -470,9 +470,9 @@ export default function App() {
               triggerHaptic('selection');
               openOverlay({ kind: 'favorites' });
             }}
-            aria-label="Избранное"
+            aria-label="Закладки"
           >
-            <IconStar size={19} />
+            <IconBookmark size={19} />
             {totalFavs > 0 && <span className="dock-badge">{totalFavs}</span>}
           </button>
 

@@ -1165,12 +1165,13 @@ input[type='range']::-webkit-slider-thumb {
 }
 
 .sheet {
+  --sheet-overscroll-pad: 160px;
   position: absolute;
   left: 0;
   right: 0;
-  bottom: 0;
-  max-height: 84vh;
-  max-height: 84dvh;
+  bottom: calc(-1 * var(--sheet-overscroll-pad));
+  max-height: calc(84vh + var(--sheet-overscroll-pad));
+  max-height: calc(84dvh + var(--sheet-overscroll-pad));
   display: flex;
   flex-direction: column;
   background: var(--glass-sheet);
@@ -1179,7 +1180,7 @@ input[type='range']::-webkit-slider-thumb {
   border-radius: var(--radius-lg) var(--radius-lg) 0 0;
   box-shadow: var(--glass-specular), var(--shadow-sheet);
   border-top: 1px solid var(--glass-border);
-  padding-bottom: env(safe-area-inset-bottom, 0px);
+  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + var(--sheet-overscroll-pad));
   z-index: 40;
   transform-origin: center bottom;
   animation: sheetSlideUp 0.46s var(--ease-spring-smooth);
@@ -1253,8 +1254,8 @@ input[type='range']::-webkit-slider-thumb {
 }
 
 .sheet.sheet-tall {
-  max-height: 84vh;
-  max-height: 84dvh;
+  max-height: calc(84vh + var(--sheet-overscroll-pad));
+  max-height: calc(84dvh + var(--sheet-overscroll-pad));
 }
 
 @media (min-width: 640px) {
@@ -1264,10 +1265,12 @@ input[type='range']::-webkit-slider-thumb {
   }
 
   .sheet {
+    --sheet-overscroll-pad: 0px;
     left: 16px;
     right: auto;
     bottom: 16px;
     width: 420px;
+    padding-bottom: 0;
     max-height: calc(100vh - 32px);
     max-height: calc(100dvh - 32px);
     border-radius: var(--radius-lg);

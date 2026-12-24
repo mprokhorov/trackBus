@@ -258,7 +258,7 @@ export function renderVehicleMarkerHtml(params: {
       : '#0F172A';
   const badgeBorder = type === 3 ? '#64748B' : '#FFFFFF';
   const starHtml = isFavorite
-    ? `<svg class="vm-star" width="9" height="9" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M10 2L12.4 7L17.8 7.7L13.9 11.5L14.8 16.9L10 14.3L5.2 16.9L6.1 11.5L2.2 7.7L7.6 7L10 2Z"/></svg>`
+    ? `<svg class="vm-star" width="9" height="9" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M5 2.5C5 1.95 5.45 1.5 6 1.5H14C14.55 1.5 15 1.95 15 2.5V18L10 14.7L5 18V2.5Z"/></svg>`
     : '';
 
   if (mode === 'classic') {

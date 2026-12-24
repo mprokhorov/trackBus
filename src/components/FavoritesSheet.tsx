@@ -4,7 +4,7 @@ import {
   IconClose,
   IconMinskMetro,
   IconRoute,
-  IconStar,
+  IconBookmark,
   IconStopShelter,
   IconTrain,
   IconTrash,
@@ -105,7 +105,7 @@ export function FavoritesSheet({
         isCollapsed ? 'is-collapsed' : ''
       } ${isExpanded ? 'is-expanded' : ''}`}
       style={sheetStyle}
-      aria-label="Избранное"
+      aria-label="Закладки"
     >
       <div className="sheet-drag-zone" {...dragBind}>
         <div className="sheet-handle" />
@@ -123,7 +123,7 @@ export function FavoritesSheet({
             </button>
           )}
           <div className="sheet-title-block">
-            <h2 className="sheet-title">Избранное</h2>
+            <h2 className="sheet-title">Закладки</h2>
             <p className="sheet-subtitle">
               Остановки видны на любом зуме, маршруты проявляются по мере приближения
             </p>
@@ -132,7 +132,7 @@ export function FavoritesSheet({
             type="button"
             className="icon-action-btn"
             onClick={onClose}
-            aria-label="Закрыть избранное"
+            aria-label="Закрыть закладки"
           >
             <IconClose size={18} />
           </button>
@@ -142,7 +142,7 @@ export function FavoritesSheet({
       <AnimatedSheetBody detent={detent}>
         {isEmpty && (
           <div className="empty-state-card panel-fade">
-            <IconStar size={28} className="empty-star-icon" />
+            <IconBookmark size={28} className="empty-star-icon" />
             <h3>
               {hasAnySaved
                 ? 'Скрыто фильтром видов транспорта'
@@ -150,8 +150,8 @@ export function FavoritesSheet({
             </h3>
             <p>
               {hasAnySaved
-                ? 'В избранном есть сохранённые объекты, но их виды транспорта сейчас отключены в настройках.'
-                : 'Откройте любую остановку или маршрут на карте и нажмите значок звезды. Прямое и обратное направления маршрута сохраняются отдельно.'}
+                ? 'В закладках есть сохранённые объекты, но их виды транспорта сейчас отключены в настройках.'
+                : 'Откройте любую остановку или маршрут на карте и нажмите значок закладки. Прямое и обратное направления маршрута сохраняются отдельно.'}
             </p>
           </div>
         )}
@@ -195,7 +195,7 @@ export function FavoritesSheet({
                       ) : st.stopType === 5 ? (
                         <IconTrain size={16} />
                       ) : (
-                        <IconStar size={15} filled />
+                        <IconBookmark size={15} filled />
                       )}
                     </span>
                     <div className="fav-card-text">
@@ -221,7 +221,7 @@ export function FavoritesSheet({
                     type="button"
                     className="icon-action-btn small danger"
                     onClick={() => onRemoveStop(st.stopId)}
-                    aria-label="Удалить остановку из избранного"
+                    aria-label="Удалить остановку из закладок"
                   >
                     <IconTrash size={15} />
                   </button>
@@ -301,7 +301,7 @@ export function FavoritesSheet({
                     type="button"
                     className="icon-action-btn small danger"
                     onClick={() => onRemoveRoute(r.key)}
-                    aria-label="Удалить маршрут из избранного"
+                    aria-label="Удалить маршрут из закладок"
                   >
                     <IconTrash size={15} />
                   </button>

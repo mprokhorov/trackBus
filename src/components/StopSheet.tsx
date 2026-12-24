@@ -12,7 +12,7 @@ import {
   IconBack,
   IconClose,
   IconMinskMetro,
-  IconStar,
+  IconBookmark,
   IconStopShelter,
 } from './Icons';
 import { EtaText } from './EtaText';
@@ -1624,10 +1624,10 @@ export function StopSheet({
                 triggerHaptic('medium');
                 onToggleFavoriteStop(stop);
               }}
-              aria-label={isFavorite ? 'Убрать остановку из избранного' : 'Добавить остановку в избранное'}
-              title={isFavorite ? 'В избранном' : 'В избранное'}
+              aria-label={isFavorite ? 'Убрать остановку из закладок' : 'Добавить остановку в закладки'}
+              title={isFavorite ? 'В закладках' : 'В закладки'}
             >
-              <IconStar size={18} filled={isFavorite} />
+              <IconBookmark size={18} filled={isFavorite} />
             </button>
             <button
               type="button"
@@ -1679,7 +1679,7 @@ export function StopSheet({
       <AnimatedSheetBody
         resetScrollKey={`${tab}-${selectedTrip ? selectedTrip.timeLabel : 'grid'}`}
         detent={detent}
-        fitContent={isMiniScoreboard}
+        fitContent={tab === 'scoreboard'}
         onSwipeX={(dir) => {
           const idx = TAB_ORDER.indexOf(tab);
           const nextIdx = idx + (dir === 'next' ? 1 : -1);
@@ -2148,10 +2148,10 @@ export function StopSheet({
                           e.stopPropagation();
                           handleStarRouteFromStop(r);
                         }}
-                        title="Добавить это направление маршрута в избранное"
-                        aria-label="Добавить направление в избранное"
+                        title="Добавить это направление маршрута в закладки"
+                        aria-label="Добавить направление в закладки"
                       >
-                        <IconStar size={16} filled={isAnyDirFav} />
+                        <IconBookmark size={16} filled={isAnyDirFav} />
                       </button>
                     </div>
                   </div>
@@ -2188,10 +2188,10 @@ export function StopSheet({
                     type="button"
                     className={`icon-action-btn small ${isAnyDirFav ? 'is-starred' : ''}`}
                     onClick={() => handleStarRouteFromStop(r)}
-                    title="Добавить это направление маршрута в избранное"
-                    aria-label="Добавить направление в избранное"
+                    title="Добавить это направление маршрута в закладки"
+                    aria-label="Добавить направление в закладки"
                   >
-                    <IconStar size={16} filled={isAnyDirFav} />
+                    <IconBookmark size={16} filled={isAnyDirFav} />
                   </button>
                 </div>
               );

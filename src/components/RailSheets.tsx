@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { BchLineIcon, IconBack, IconClose, IconStar, IconTrain } from './Icons';
+import { BchLineIcon, IconBack, IconBookmark, IconClose, IconTrain } from './Icons';
 import { EtaText } from './EtaText';
 import { InAppScrollX } from './InAppScroll';
 import { RouteEndpoints } from './RouteEndpoints';
@@ -230,9 +230,9 @@ export function RailStationSheet({
                 triggerHaptic('medium');
                 onToggleFavoriteStop(stop);
               }}
-              aria-label={isFavorite ? 'Убрать станцию из избранного' : 'Добавить станцию в избранное'}
+              aria-label={isFavorite ? 'Убрать станцию из закладок' : 'Добавить станцию в закладки'}
             >
-              <IconStar size={18} filled={isFavorite} />
+              <IconBookmark size={18} filled={isFavorite} />
             </button>
             <button type="button" className="icon-action-btn" onClick={onClose} aria-label="Закрыть">
               <IconClose size={18} />

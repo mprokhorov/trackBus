@@ -6,7 +6,7 @@ import {
   IconPin,
   IconSearch,
   IconSettings,
-  IconStar,
+  IconBookmark,
   IconStopShelter,
   IconTrain,
 } from './Icons';
@@ -525,7 +525,7 @@ export function SearchSheet({
                           size="sm"
                           className="dir-endpoints"
                         />
-                        {isFav && <IconStar size={14} className="star-inline" filled />}
+                        {isFav && <IconBookmark size={14} className="star-inline" filled />}
                       </button>
                     );
                   })}
@@ -602,7 +602,7 @@ export function SearchSheet({
                         size="sm"
                         className="dir-endpoints"
                       />
-                      {isFavA && <IconStar size={14} className="star-inline" filled />}
+                      {isFavA && <IconBookmark size={14} className="star-inline" filled />}
                     </button>
 
                     <button
@@ -626,7 +626,7 @@ export function SearchSheet({
                         size="sm"
                         className="dir-endpoints"
                       />
-                      {isFavB && <IconStar size={14} className="star-inline" filled />}
+                      {isFavB && <IconBookmark size={14} className="star-inline" filled />}
                     </button>
                   </div>
                 </div>
@@ -722,7 +722,7 @@ export function SearchSheet({
                     {isMetro ? (
                       <IconMinskMetro size={26} />
                     ) : favStopIds.has(st.StopId) ? (
-                      <IconStar size={14} filled />
+                      <IconBookmark size={14} filled />
                     ) : (
                       <IconStopShelter size={15} />
                     )}

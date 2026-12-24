@@ -4,7 +4,7 @@ import {
   IconClose,
   IconFitRoute,
   IconPin,
-  IconStar,
+  IconBookmark,
   IconSwap,
   IconSyncArrows,
 } from './Icons';
@@ -423,8 +423,8 @@ export function RouteSheet({
           className={`primary-star-btn ${isFavThisDir ? 'is-starred' : ''}`}
           onClick={handleToggleFav}
         >
-          <IconStar size={16} filled={isFavThisDir} />
-          <span>{isFavThisDir ? 'В избранном' : 'В избранное'}</span>
+          <IconBookmark size={16} filled={isFavThisDir} />
+          <span>{isFavThisDir ? 'В закладках' : 'В закладки'}</span>
         </button>
 
         <button
@@ -449,7 +449,7 @@ export function RouteSheet({
             style={{ transform: `rotate(${flipCount * 180}deg)` }}
           />
           <span>Обратно</span>
-          {isFavOtherDir && <IconStar size={12} filled className="star-inline" />}
+          {isFavOtherDir && <IconBookmark size={12} filled className="star-inline" />}
         </button>
       </div>
 

@@ -188,8 +188,8 @@ function buildOverlayLabelLayers(opts: {
   showHouseNumbers: boolean;
 }): LayerSpecification[] {
   const { isSatellite, palette, showStreetNames, showHouseNumbers } = opts;
-  const streetVis = showStreetNames ? 'visible' : 'none';
-  const houseVis = showHouseNumbers ? 'visible' : 'none';
+  const streetOp = showStreetNames ? 1 : 0;
+  const houseOp = showHouseNumbers ? 0.92 : 0;
 
   const labelColor = isSatellite ? '#FFFFFF' : palette.textPrimary;
   const subLabelColor = isSatellite ? '#E8EEF5' : palette.textSecondary;
@@ -206,7 +206,7 @@ function buildOverlayLabelLayers(opts: {
     'source-layer': 'housenumber',
     minzoom: 15,
     layout: {
-      visibility: houseVis,
+      visibility: 'visible',
       'text-field': ['to-string', ['get', 'housenumber']],
       'text-font': ['Noto Sans Regular'],
       'text-size': ['interpolate', ['linear'], ['zoom'], 15, 9.5, 17, 11.5],
@@ -218,7 +218,8 @@ function buildOverlayLabelLayers(opts: {
       'text-halo-color': haloColor,
       'text-halo-width': isSatellite ? 1.0 : 0.75,
       'text-halo-blur': 0.35,
-      'text-opacity': ['interpolate', ['linear'], ['zoom'], 15, 0.78, 16, 1],
+      'text-opacity': houseOp,
+      'text-opacity-transition': { duration: 360 },
     },
   });
 
@@ -235,7 +236,7 @@ function buildOverlayLabelLayers(opts: {
       ['literal', ['motorway', 'trunk', 'primary', 'secondary', 'tertiary']],
     ],
     layout: {
-      visibility: streetVis,
+      visibility: 'visible',
       'symbol-placement': 'line',
       'symbol-spacing': 320,
       'text-field': RU_NAME,
@@ -249,6 +250,8 @@ function buildOverlayLabelLayers(opts: {
       'text-halo-color': haloColor,
       'text-halo-width': isSatellite ? 1.15 : 0.9,
       'text-halo-blur': 0.35,
+      'text-opacity': streetOp,
+      'text-opacity-transition': { duration: 360 },
     },
   });
 
@@ -261,7 +264,7 @@ function buildOverlayLabelLayers(opts: {
     minzoom: 14.5,
     filter: ['in', ['get', 'class'], ['literal', ['minor', 'service', 'track']]],
     layout: {
-      visibility: streetVis,
+      visibility: 'visible',
       'symbol-placement': 'line',
       'symbol-spacing': 280,
       'text-field': RU_NAME,
@@ -275,6 +278,8 @@ function buildOverlayLabelLayers(opts: {
       'text-halo-color': haloColor,
       'text-halo-width': isSatellite ? 1.05 : 0.8,
       'text-halo-blur': 0.35,
+      'text-opacity': streetOp,
+      'text-opacity-transition': { duration: 360 },
     },
   });
 

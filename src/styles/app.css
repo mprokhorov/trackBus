@@ -526,6 +526,7 @@ input[type='range']::-webkit-slider-thumb {
   width: 100%;
   height: 100%;
   background: var(--map-bg);
+  transition: background-color 0.36s var(--ease-fluid);
 }
 
 /* Stacking-context isolation traps all MapLibre DOM markers below UI overlays */
@@ -541,6 +542,11 @@ input[type='range']::-webkit-slider-thumb {
 
 .map-canvas.is-ready {
   opacity: 1;
+}
+
+.map-canvas.is-ready.is-style-switching {
+  opacity: 0.14;
+  transition: opacity 0.18s var(--ease-fluid);
 }
 
 /* Top alert stack (only shown on network error or out-of-region), clear of iOS status bar */
@@ -572,7 +578,9 @@ input[type='range']::-webkit-slider-thumb {
 }
 
 .map-region-pill {
-  pointer-events: auto;
+  pointer-events: none;
+  opacity: 0;
+  transform: translate3d(0, -10px, 0) scale(0.95);
   padding: 8px 14px;
   border-radius: var(--radius-pill);
   background: var(--glass-bg);
@@ -585,11 +593,18 @@ input[type='range']::-webkit-slider-thumb {
   font-weight: 600;
   cursor: pointer;
   transition:
+    opacity 0.34s var(--ease-fluid),
     background-color 0.2s var(--ease-fluid),
     transform 0.38s var(--ease-spring-snappy);
 }
 
-.map-region-pill:active {
+.map-region-pill.is-visible {
+  pointer-events: auto;
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(1);
+}
+
+.map-region-pill.is-visible:active {
   transform: scale(0.96);
   transition: transform 0.09s var(--ease-press);
 }
@@ -684,6 +699,7 @@ input[type='range']::-webkit-slider-thumb {
   box-shadow: var(--glass-specular), var(--shadow-glass);
   transform: translateZ(0);
   transition:
+    opacity 0.28s var(--ease-fluid),
     background-color 0.2s var(--ease-fluid),
     border-color 0.2s var(--ease-fluid),
     transform 0.36s var(--ease-spring-snappy);
@@ -748,6 +764,17 @@ input[type='range']::-webkit-slider-thumb {
   }
 }
 
+@keyframes userDotEnter {
+  0% {
+    opacity: 0;
+    transform: scale(0.35);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
 .user-loc-dot {
   position: relative;
   width: 16px;
@@ -756,6 +783,7 @@ input[type='range']::-webkit-slider-thumb {
   background: #126df7;
   border: 2.5px solid #ffffff;
   box-shadow: 0 0 0 6px rgba(18, 109, 247, 0.22), 0 2px 6px rgba(0, 0, 0, 0.32);
+  animation: userDotEnter 0.42s var(--ease-spring-snappy) both;
 }
 
 .user-loc-dot::after {

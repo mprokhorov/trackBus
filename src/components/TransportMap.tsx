@@ -297,6 +297,8 @@ export function TransportMap({
   }, [cameraSnapshotRef]);
 
   const [mapReady, setMapReady] = useState(false);
+  const [styleSwitching, setStyleSwitching] = useState(false);
+  const styleSwitchTimerRef = useRef<number | null>(null);
   const [showCompass, setShowCompass] = useState(false);
   const showCompassRef = useRef(false);
   const [zoomLimit, setZoomLimit] = useState<'min' | 'max' | null>(null);
@@ -355,6 +357,12 @@ export function TransportMap({
   const selRouteRenderedKeyRef = useRef<string | null>(null);
   const selRouteFadeTimerRef = useRef<number | null>(null);
   const selRouteRevealRafRef = useRef<number | null>(null);
+  const favStopsVisibleRef = useRef(false);
+  const favStopsFadeTimerRef = useRef<number | null>(null);
+  const favStopsRevealRafRef = useRef<number | null>(null);
+  const favRoutesVisibleRef = useRef(false);
+  const favRoutesFadeTimerRef = useRef<number | null>(null);
+  const favRoutesRevealRafRef = useRef<number | null>(null);
 
   // Draw crisp retina stop icons on canvas:
   // - Ground / Tram / Favorite: strict architectural rounded squares (flat matte fill, crisp border)
@@ -1108,7 +1116,8 @@ export function TransportMap({
             paint: {
               'circle-radius': ['interpolate', ['exponential', 1.28], ['zoom'], 8.0, 8.5, 18.0, 21.0],
               'circle-color': '#F59E0B',
-              'circle-opacity': 0.18,
+              'circle-opacity': 0,
+              'circle-opacity-transition': { duration: THRESHOLD_FADE_MS },
             },
           });
         }
@@ -1133,10 +1142,14 @@ export function TransportMap({
               'text-padding': 2.5,
             },
             paint: {
+              'icon-opacity': 0,
+              'icon-opacity-transition': { duration: THRESHOLD_FADE_MS },
               'text-color': isDarkSurface ? '#FDE68A' : '#92400E',
               'text-halo-color': haloColor,
               'text-halo-width': ['interpolate', ['linear'], ['zoom'], 10.0, 0.75, 17.5, 1.2],
               'text-halo-blur': 0.4,
+              'text-opacity': 0,
+              'text-opacity-transition': { duration: THRESHOLD_FADE_MS },
             },
           });
         }
@@ -1177,7 +1190,7 @@ export function TransportMap({
     });
   }, []);
 
-  // Update ONLY fav-stops-src (filtered by enabled transport types)
+  // Update ONLY fav-stops-src (filtered by enabled transport types, with smooth GPU fade-in/out)
   const syncFavStopsSource = useCallback(() => {
     const map = mapRef.current;
     if (!map) return;
@@ -1185,24 +1198,88 @@ export function TransportMap({
     if (!favStopsSrc) return;
     const enabledTypes = settingsRef.current.enabledTypes;
     const tramIds = tramStopIdsRef.current;
-    favStopsSrc.setData({
-      type: 'FeatureCollection',
-      features: favStopsRef.current
-        .filter((st) =>
-          isStopVisibleForEnabledTypes(String(st.stopId), st.stopType ?? 1, enabledTypes, tramIds)
-        )
-        .map((st) => ({
-          type: 'Feature',
-          geometry: { type: 'Point', coordinates: [st.lng, st.lat] },
-          properties: {
-            stopId: st.stopId,
-            stopName: st.stopName,
-            address: st.address,
-            bearing: st.bearing,
-            stopType: st.stopType ?? 1,
-          },
-        })),
-    });
+    const hasSel = selectedRouteRef.current !== null;
+
+    const setFavStopsOpacity = (visible: boolean, instant = false) => {
+      const dur = instant ? 0 : THRESHOLD_FADE_MS;
+      const haloOp = visible ? (hasSel ? 0.08 : 0.18) : 0;
+      const iconOp = visible ? (hasSel ? 0.54 : 1) : 0;
+      const textOp = visible ? (hasSel ? 0.46 : 1) : 0;
+      if (map.getLayer('fav-stops-halo')) {
+        map.setPaintProperty('fav-stops-halo', 'circle-opacity-transition', { duration: dur });
+        map.setPaintProperty('fav-stops-halo', 'circle-opacity', haloOp);
+      }
+      if (map.getLayer('fav-stops-circle')) {
+        map.setPaintProperty('fav-stops-circle', 'icon-opacity-transition', { duration: dur });
+        map.setPaintProperty('fav-stops-circle', 'icon-opacity', iconOp);
+        map.setPaintProperty('fav-stops-circle', 'text-opacity-transition', { duration: dur });
+        map.setPaintProperty('fav-stops-circle', 'text-opacity', textOp);
+      }
+    };
+
+    const features: GeoFeature[] = favStopsRef.current
+      .filter((st) =>
+        isStopVisibleForEnabledTypes(String(st.stopId), st.stopType ?? 1, enabledTypes, tramIds)
+      )
+      .map((st) => ({
+        type: 'Feature',
+        geometry: { type: 'Point', coordinates: [st.lng, st.lat] },
+        properties: {
+          stopId: st.stopId,
+          stopName: st.stopName,
+          address: st.address,
+          bearing: st.bearing,
+          stopType: st.stopType ?? 1,
+        },
+      }));
+
+    if (features.length > 0) {
+      if (favStopsFadeTimerRef.current !== null) {
+        window.clearTimeout(favStopsFadeTimerRef.current);
+        favStopsFadeTimerRef.current = null;
+      }
+      const needsReveal = !favStopsVisibleRef.current;
+      if (needsReveal) {
+        setFavStopsOpacity(false, true);
+      }
+      favStopsSrc.setData({ type: 'FeatureCollection', features });
+      favStopsVisibleRef.current = true;
+      if (needsReveal) {
+        if (favStopsRevealRafRef.current !== null) {
+          window.cancelAnimationFrame(favStopsRevealRafRef.current);
+        }
+        favStopsRevealRafRef.current = window.requestAnimationFrame(() => {
+          favStopsRevealRafRef.current = window.requestAnimationFrame(() => {
+            favStopsRevealRafRef.current = null;
+            if (!favStopsVisibleRef.current || mapRef.current !== map) return;
+            setFavStopsOpacity(true, false);
+          });
+        });
+      } else {
+        setFavStopsOpacity(true, false);
+      }
+    } else {
+      if (favStopsRevealRafRef.current !== null) {
+        window.cancelAnimationFrame(favStopsRevealRafRef.current);
+        favStopsRevealRafRef.current = null;
+      }
+      if (favStopsVisibleRef.current) {
+        favStopsVisibleRef.current = false;
+        setFavStopsOpacity(false, false);
+        if (favStopsFadeTimerRef.current !== null) {
+          window.clearTimeout(favStopsFadeTimerRef.current);
+        }
+        favStopsFadeTimerRef.current = window.setTimeout(() => {
+          favStopsFadeTimerRef.current = null;
+          if (favStopsVisibleRef.current) return;
+          const m = mapRef.current;
+          if (!m) return;
+          (m.getSource('fav-stops-src') as maplibregl.GeoJSONSource | undefined)?.setData(EMPTY_FC);
+        }, THRESHOLD_FADE_MS + 60);
+      } else if (favStopsFadeTimerRef.current === null) {
+        favStopsSrc.setData(EMPTY_FC);
+      }
+    }
   }, []);
 
   // Update ONLY regular-stops-src so viewport stop refreshes never re-tile route lines
@@ -1391,9 +1468,26 @@ export function TransportMap({
     // Favorite stops (visible at ALL zoom levels, filtered by enabled transport types)
     syncFavStopsSource();
 
-    // Favorite routes lines (keep GeoJSON populated so 480ms GPU fade-out/in runs cleanly across FAV_ROUTES_ZOOM)
+    // Favorite routes lines (smooth GPU fade-in/out on star/unstar, filter toggle, and FAV_ROUTES_ZOOM)
     const favRoutesSrc = map.getSource('fav-routes-src') as maplibregl.GeoJSONSource | undefined;
     if (favRoutesSrc) {
+      const setFavRoutesOpacity = (visible: boolean, instant = false) => {
+        const dur = instant ? 0 : THRESHOLD_FADE_MS;
+        const canShow = visible && map.getZoom() >= FAV_ROUTES_ZOOM;
+        if (map.getLayer('fav-routes-casing')) {
+          map.setPaintProperty('fav-routes-casing', 'line-opacity-transition', { duration: dur });
+          map.setPaintProperty('fav-routes-casing', 'line-opacity', canShow ? 0.78 : 0);
+        }
+        if (map.getLayer('fav-routes-line')) {
+          map.setPaintProperty('fav-routes-line', 'line-opacity-transition', { duration: dur });
+          map.setPaintProperty('fav-routes-line', 'line-opacity', canShow ? 0.92 : 0);
+        }
+        if (map.getLayer('fav-routes-arrows')) {
+          map.setPaintProperty('fav-routes-arrows', 'icon-opacity-transition', { duration: dur });
+          map.setPaintProperty('fav-routes-arrows', 'icon-opacity', canShow ? 0.84 : 0);
+        }
+      };
+
       const features: GeoFeature[] = [];
       for (const fav of favRoutesRef.current) {
         if (!s.enabledTypes.includes(fav.type)) continue;
@@ -1429,7 +1523,54 @@ export function TransportMap({
           },
         });
       }
-      favRoutesSrc.setData({ type: 'FeatureCollection', features });
+
+      if (features.length > 0) {
+        if (favRoutesFadeTimerRef.current !== null) {
+          window.clearTimeout(favRoutesFadeTimerRef.current);
+          favRoutesFadeTimerRef.current = null;
+        }
+        const needsReveal = !favRoutesVisibleRef.current;
+        if (needsReveal) {
+          setFavRoutesOpacity(false, true);
+        }
+        favRoutesSrc.setData({ type: 'FeatureCollection', features });
+        favRoutesVisibleRef.current = true;
+        if (needsReveal) {
+          if (favRoutesRevealRafRef.current !== null) {
+            window.cancelAnimationFrame(favRoutesRevealRafRef.current);
+          }
+          favRoutesRevealRafRef.current = window.requestAnimationFrame(() => {
+            favRoutesRevealRafRef.current = window.requestAnimationFrame(() => {
+              favRoutesRevealRafRef.current = null;
+              if (!favRoutesVisibleRef.current || mapRef.current !== map) return;
+              setFavRoutesOpacity(true, false);
+            });
+          });
+        } else {
+          setFavRoutesOpacity(true, false);
+        }
+      } else {
+        if (favRoutesRevealRafRef.current !== null) {
+          window.cancelAnimationFrame(favRoutesRevealRafRef.current);
+          favRoutesRevealRafRef.current = null;
+        }
+        if (favRoutesVisibleRef.current) {
+          favRoutesVisibleRef.current = false;
+          setFavRoutesOpacity(false, false);
+          if (favRoutesFadeTimerRef.current !== null) {
+            window.clearTimeout(favRoutesFadeTimerRef.current);
+          }
+          favRoutesFadeTimerRef.current = window.setTimeout(() => {
+            favRoutesFadeTimerRef.current = null;
+            if (favRoutesVisibleRef.current) return;
+            const m = mapRef.current;
+            if (!m) return;
+            (m.getSource('fav-routes-src') as maplibregl.GeoJSONSource | undefined)?.setData(EMPTY_FC);
+          }, THRESHOLD_FADE_MS + 60);
+        } else if (favRoutesFadeTimerRef.current === null) {
+          favRoutesSrc.setData(EMPTY_FC);
+        }
+      }
     }
 
     // Regular stops (kept intact during 480ms fade-out; cleared only by post-fade timer when zoomed out)
@@ -2562,19 +2703,22 @@ export function TransportMap({
     }
   }, [updateVehicleMarkers]);
 
-  // Apply street-name & house-number visibility toggles instantaneously without reloading style
-  const applyLabelVisibility = useCallback((map: maplibregl.Map) => {
+  // Smoothly fade street names & house numbers via GPU text-opacity (zero style reload!)
+  const applyLabelVisibility = useCallback((map: maplibregl.Map, instant = false) => {
     const s = settingsRef.current;
-    const streetVis = s.showStreetNames ? 'visible' : 'none';
-    const houseVis = s.showHouseNumbers ? 'visible' : 'none';
+    const dur = instant ? 0 : 360;
+    const streetOp = s.showStreetNames ? 1 : 0;
+    const houseOp = s.showHouseNumbers ? 0.92 : 0;
     for (const id of STREET_LABEL_LAYER_IDS) {
       if (map.getLayer(id)) {
-        map.setLayoutProperty(id, 'visibility', streetVis);
+        map.setPaintProperty(id, 'text-opacity-transition', { duration: dur });
+        map.setPaintProperty(id, 'text-opacity', streetOp);
       }
     }
     for (const id of HOUSE_NUMBER_LAYER_IDS) {
       if (map.getLayer(id)) {
-        map.setLayoutProperty(id, 'visibility', houseVis);
+        map.setPaintProperty(id, 'text-opacity-transition', { duration: dur });
+        map.setPaintProperty(id, 'text-opacity', houseOp);
       }
     }
   }, []);
@@ -2790,12 +2934,15 @@ export function TransportMap({
 
       const handleStyleReady = () => {
         if (!map) return;
-        applyLabelVisibility(map);
+        applyLabelVisibility(map, true);
         if (ensureCustomLayers(map)) {
           styleReadyRef.current = true;
           syncGeoJsonSources();
           syncZoomScale(true);
         }
+        map.once('render', () => {
+          if (!disposed) setStyleSwitching(false);
+        });
       };
 
       map.on('style.load', handleStyleReady);
@@ -3074,6 +3221,26 @@ export function TransportMap({
         window.cancelAnimationFrame(selRouteRevealRafRef.current);
         selRouteRevealRafRef.current = null;
       }
+      if (favStopsFadeTimerRef.current !== null) {
+        window.clearTimeout(favStopsFadeTimerRef.current);
+        favStopsFadeTimerRef.current = null;
+      }
+      if (favStopsRevealRafRef.current !== null) {
+        window.cancelAnimationFrame(favStopsRevealRafRef.current);
+        favStopsRevealRafRef.current = null;
+      }
+      if (favRoutesFadeTimerRef.current !== null) {
+        window.clearTimeout(favRoutesFadeTimerRef.current);
+        favRoutesFadeTimerRef.current = null;
+      }
+      if (favRoutesRevealRafRef.current !== null) {
+        window.cancelAnimationFrame(favRoutesRevealRafRef.current);
+        favRoutesRevealRafRef.current = null;
+      }
+      if (styleSwitchTimerRef.current !== null) {
+        window.clearTimeout(styleSwitchTimerRef.current);
+        styleSwitchTimerRef.current = null;
+      }
       if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
       pollAbortRef.current?.abort();
       stopsAbortRef.current?.abort();
@@ -3090,7 +3257,7 @@ export function TransportMap({
     };
   }, [applyLabelVisibility, ensureCustomLayers, pollVehicles, refreshRegularStops, syncGeoJsonSources, syncMarkerRotations, syncRegularStopsSource]);
 
-  // Switch map base style (scheme light/dark <-> esri/google satellite) seamlessly
+  // Switch map base style (scheme light/dark <-> esri/google satellite) with soft canvas fade
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
@@ -3100,6 +3267,8 @@ export function TransportMap({
     styleReadyRef.current = false;
     selRouteVisibleRef.current = false;
     selRouteRenderedKeyRef.current = null;
+    favStopsVisibleRef.current = false;
+    favRoutesVisibleRef.current = false;
 
     const nextStyle = getMapStyleForSettings(
       settings.mapBaseMode,
@@ -3108,7 +3277,19 @@ export function TransportMap({
       settings.showStreetNames,
       settings.showHouseNumbers
     );
-    map.setStyle(nextStyle, { diff: false });
+
+    setStyleSwitching(true);
+    if (styleSwitchTimerRef.current !== null) {
+      window.clearTimeout(styleSwitchTimerRef.current);
+    }
+    styleSwitchTimerRef.current = window.setTimeout(() => {
+      if (mapRef.current !== map) return;
+      map.setStyle(nextStyle, { diff: false });
+      styleSwitchTimerRef.current = window.setTimeout(() => {
+        styleSwitchTimerRef.current = null;
+        setStyleSwitching(false);
+      }, 450);
+    }, 140);
   }, [settings.mapBaseMode, settings.satelliteProvider, resolvedTheme, settings.showStreetNames, settings.showHouseNumbers]);
 
   // Instant toggle for street names & house numbers (zero style reload!)
@@ -3365,7 +3546,9 @@ export function TransportMap({
     <div ref={stageRef} className="map-stage">
       <div
         ref={containerRef}
-        className={`map-canvas ${mapReady ? 'is-ready' : ''}`}
+        className={`map-canvas ${mapReady ? 'is-ready' : ''} ${
+          styleSwitching ? 'is-style-switching' : ''
+        }`}
       />
 
       {mapInitError && (
@@ -3384,18 +3567,17 @@ export function TransportMap({
         </div>
       )}
 
-      {/* Top-left out-of-region pill — no network-error or zoom/LOD clutter */}
-      {outOfRegion && (
-        <div className="map-status-stack">
-          <button
-            type="button"
-            className="map-region-pill ctrl-fade-in"
-            onClick={handleReturnToRegion}
-          >
-            Вне выбранных населённых пунктов · Вернуться
-          </button>
-        </div>
-      )}
+      {/* Top-left out-of-region pill — kept mounted for smooth fade-in and fade-out */}
+      <div className="map-status-stack" aria-hidden={!outOfRegion}>
+        <button
+          type="button"
+          className={`map-region-pill ${outOfRegion ? 'is-visible' : ''}`}
+          tabIndex={outOfRegion ? 0 : -1}
+          onClick={handleReturnToRegion}
+        >
+          Вне выбранных населённых пунктов · Вернуться
+        </button>
+      </div>
 
       {/* Bottom-right liquid-glass map controls (compass, zoom, locate) */}
       <div className="map-controls">

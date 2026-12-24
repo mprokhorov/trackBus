@@ -1506,9 +1506,30 @@ export function StopSheet({
       }));
   }, [scheduleItems, dayGroup]);
 
+  const visibleRoutes = useMemo(() => {
+    const allowed = new Set(enabledTypes);
+    return routes.filter((r) => allowed.has(r.Type));
+  }, [routes, enabledTypes]);
+
+  useEffect(() => {
+    if (visibleRoutes.length === 0) {
+      setSelectedScheduleRouteId(null);
+      return;
+    }
+    setSelectedScheduleRouteId((prev) =>
+      prev && visibleRoutes.some((r) => r.RouteId === prev) ? prev : visibleRoutes[0].RouteId
+    );
+  }, [visibleRoutes]);
+
+  useEffect(() => {
+    if (selectedTrip && !enabledTypes.includes(selectedTrip.route.Type)) {
+      clearSelectedTrip();
+    }
+  }, [enabledTypes, selectedTrip, clearSelectedTrip]);
+
   const selectedScheduleRoute = useMemo(
-    () => routes.find((r) => r.RouteId === selectedScheduleRouteId) ?? null,
-    [routes, selectedScheduleRouteId]
+    () => visibleRoutes.find((r) => r.RouteId === selectedScheduleRouteId) ?? null,
+    [visibleRoutes, selectedScheduleRouteId]
   );
 
   // Resolve start -> finish endpoints for each scoreboard route using parallel getStopRoutes data
@@ -2054,10 +2075,14 @@ export function StopSheet({
                 ))}
               </div>
             )}
-            {!loadingRoutes && routes.length === 0 && (
-              <div className="empty-box">Маршруты для этой остановки не найдены</div>
+            {!loadingRoutes && visibleRoutes.length === 0 && (
+              <div className="empty-box">
+                {routes.length > 0
+                  ? 'Нет маршрутов выбранных видов транспорта'
+                  : 'Маршруты для этой остановки не найдены'}
+              </div>
             )}
-            {routes.map((r, idx) => {
+            {visibleRoutes.map((r, idx) => {
               const metroLine =
                 r.Type === 4
                   ? resolveMinskMetroLine({
@@ -2176,12 +2201,12 @@ export function StopSheet({
 
         {tab === 'schedule' && (
           <div key="tab-schedule" className={`schedule-pane tab-pane tab-pane-${tabDir}`}>
-            {routes.length > 0 && (
+            {visibleRoutes.length > 0 && (
               <InAppScrollX
                 className="route-chip-scroll-wrap"
                 scrollerClassName="route-chip-scroller"
               >
-                {routes.map((r) => {
+                {visibleRoutes.map((r) => {
                   const metroLine =
                     r.Type === 4
                       ? resolveMinskMetroLine({
@@ -2335,6 +2360,12 @@ export function StopSheet({
                     </ol>
                   );
                 })()}
+              </div>
+            ) : !loadingRoutes && visibleRoutes.length === 0 ? (
+              <div className="empty-box panel-fade">
+                {routes.length > 0
+                  ? 'Нет маршрутов выбранных видов транспорта'
+                  : 'Маршруты для этой остановки не найдены'}
               </div>
             ) : (
               <>

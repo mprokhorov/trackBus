@@ -32,6 +32,7 @@ import {
 } from '../types/transport';
 import {
   fetchSettlementsRouteCatalog,
+  getCachedStopServedTypes,
   searchStopsAndPlaces,
 } from '../api/transportApi';
 import { getRailStations } from '../api/railApi';
@@ -83,8 +84,17 @@ export function SearchSheet({
   onOpenSettings,
   onClose,
 }: SearchSheetProps) {
+  const enabledTypesOrdered = useMemo(() => {
+    const filtered = ALL_TRANSPORT_TYPES.filter((t) => settings.enabledTypes.includes(t));
+    return filtered.length > 0 ? filtered : ALL_TRANSPORT_TYPES;
+  }, [settings.enabledTypes]);
+
   const [query, setQuery] = useState(initialQuery);
-  const [typeFilter, setTypeFilter] = useState<TransportType>(initialTypeFilter);
+  const [typeFilter, setTypeFilter] = useState<TransportType>(() =>
+    enabledTypesOrdered.includes(initialTypeFilter)
+      ? initialTypeFilter
+      : enabledTypesOrdered[0]
+  );
   const [filterDir, setFilterDir] = useState<'left' | 'right'>('right');
   const [catalog, setCatalog] = useState<CatalogRouteEntry[]>(
     () => loadCachedCatalog(settings.selectedSettlementIds) ?? []
@@ -99,6 +109,14 @@ export function SearchSheet({
   const [railStations, setRailStations] = useState<RailStation[]>([]);
   const [loadingRail, setLoadingRail] = useState(false);
   const [railError, setRailError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!enabledTypesOrdered.includes(typeFilter)) {
+      const next = enabledTypesOrdered[0];
+      setTypeFilter(next);
+      onDraftChange?.(query, next);
+    }
+  }, [enabledTypesOrdered, typeFilter, query, onDraftChange]);
 
   useEffect(() => {
     if (typeFilter !== RAIL_STOP_TYPE || railStations.length > 0) return;
@@ -168,7 +186,7 @@ export function SearchSheet({
   const handleSelectTypeFilter = (next: TransportType) => {
     if (next === typeFilter) return;
     setFilterDir(
-      ALL_TRANSPORT_TYPES.indexOf(next) > ALL_TRANSPORT_TYPES.indexOf(typeFilter)
+      enabledTypesOrdered.indexOf(next) > enabledTypesOrdered.indexOf(typeFilter)
         ? 'right'
         : 'left'
     );
@@ -316,6 +334,23 @@ export function SearchSheet({
       });
   }, [catalog, query, typeFilter]);
 
+  const visibleStops = useMemo(() => {
+    const enabledSet = new Set(settings.enabledTypes);
+    const hasGround = [0, 1, 2, 3].some((t) => enabledSet.has(t as TransportType));
+    return stops.filter((st) => {
+      if (st.StopType === 2) return enabledSet.has(4);
+      if (!hasGround) return false;
+      const served = getCachedStopServedTypes(String(st.StopId));
+      if (served) {
+        for (const t of served) {
+          if (enabledSet.has(t)) return true;
+        }
+        return false;
+      }
+      return true;
+    });
+  }, [stops, settings.enabledTypes]);
+
   const totalMatches = matchingMetroLines.length + matchingSurfaceRoutes.length;
   const navClass =
     navMode === 'push' ? 'is-nav-push' : navMode === 'pop' ? 'is-nav-pop' : '';
@@ -394,9 +429,9 @@ export function SearchSheet({
         </button>
       </div>
 
-      {/* Transport type filter chips — full names, defaults to Автобусы */}
+      {/* Transport type filter chips — only enabled transport types */}
       <InAppScrollX className="filter-chip-scroll-wrap" scrollerClassName="filter-chip-row">
-        {ALL_TRANSPORT_TYPES.map((t) => {
+        {enabledTypesOrdered.map((t) => {
           const m = TRANSPORT_META[t];
           const active = typeFilter === t;
           const chipPill = getRoutePillStyle(t, settings.vehicleIconMode);
@@ -426,10 +461,10 @@ export function SearchSheet({
         resetScrollKey={typeFilter}
         detent={detent}
         onSwipeX={(dir) => {
-          const idx = ALL_TRANSPORT_TYPES.indexOf(typeFilter);
+          const idx = enabledTypesOrdered.indexOf(typeFilter);
           const nextIdx = idx + (dir === 'next' ? 1 : -1);
-          if (nextIdx >= 0 && nextIdx < ALL_TRANSPORT_TYPES.length) {
-            handleSelectTypeFilter(ALL_TRANSPORT_TYPES[nextIdx]);
+          if (nextIdx >= 0 && nextIdx < enabledTypesOrdered.length) {
+            handleSelectTypeFilter(enabledTypesOrdered[nextIdx]);
           }
         }}
       >
@@ -651,9 +686,9 @@ export function SearchSheet({
         {typeFilter !== RAIL_STOP_TYPE && query.trim().length >= 2 && (
           <div className="search-section">
             <div className="section-label">
-              Остановки {searching ? '' : `(${stops.length})`}
+              Остановки {searching ? '' : `(${visibleStops.length})`}
             </div>
-            {searching && stops.length === 0 && (
+            {searching && visibleStops.length === 0 && (
               <div className="skeleton-stack" aria-label="Поиск остановок">
                 {Array.from({ length: 3 }).map((_, idx) => (
                   <div key={idx} className="skeleton-row-card">
@@ -666,12 +701,12 @@ export function SearchSheet({
                 ))}
               </div>
             )}
-            {!searching && stops.length === 0 && (
+            {!searching && visibleStops.length === 0 && (
               <div className="empty-inline">
                 В выбранных населённых пунктах остановок не найдено
               </div>
             )}
-            {stops.map((st, idx) => {
+            {visibleStops.map((st, idx) => {
               const cleanAddr = formatStopAddress(st.Address);
               const isMetro = st.StopType === 2;
               const transfers = isMetro ? getMetroStationTransfers(st.StopName) : [];

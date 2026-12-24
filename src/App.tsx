@@ -606,6 +606,7 @@ export default function App() {
           <FavoritesSheet
             favoriteStops={favoriteStops}
             favoriteRoutes={favoriteRoutes}
+            enabledTypes={settings.enabledTypes}
             vehicleIconMode={settings.vehicleIconMode}
             closing={isClosing}
             expandSignal={sheetExpandSeq}

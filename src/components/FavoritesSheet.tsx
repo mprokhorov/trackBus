@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react';
+import { useMemo, type CSSProperties } from 'react';
 import {
   IconBack,
   IconClose,
@@ -17,9 +17,12 @@ import type {
   FavoriteRoute,
   FavoriteStop,
   SelectedRouteState,
+  TransportType,
   VehicleIconMode,
 } from '../types/transport';
 import { formatStopAddress } from '../types/transport';
+import { getCachedStopServedTypes } from '../api/transportApi';
+import { RAIL_STOP_TYPE } from '../types/rail';
 import {
   getMetroStationTransfers,
   getRoutePillStyle,
@@ -29,6 +32,7 @@ import {
 interface FavoritesSheetProps {
   favoriteStops: FavoriteStop[];
   favoriteRoutes: FavoriteRoute[];
+  enabledTypes: TransportType[];
   vehicleIconMode: VehicleIconMode;
   closing?: boolean;
   expandSignal?: number;
@@ -46,6 +50,7 @@ interface FavoritesSheetProps {
 export function FavoritesSheet({
   favoriteStops,
   favoriteRoutes,
+  enabledTypes,
   vehicleIconMode,
   closing = false,
   expandSignal,
@@ -59,7 +64,32 @@ export function FavoritesSheet({
   onRemoveRoute,
   onClose,
 }: FavoritesSheetProps) {
-  const isEmpty = favoriteStops.length === 0 && favoriteRoutes.length === 0;
+  const visibleStops = useMemo(() => {
+    const enabledSet = new Set(enabledTypes);
+    const hasGround = [0, 1, 2, 3].some((t) => enabledSet.has(t as TransportType));
+    return favoriteStops.filter((st) => {
+      const stopType = st.stopType ?? 1;
+      if (stopType === RAIL_STOP_TYPE) return enabledSet.has(RAIL_STOP_TYPE);
+      if (stopType === 2) return enabledSet.has(4);
+      if (!hasGround) return false;
+      const served = getCachedStopServedTypes(String(st.stopId));
+      if (served) {
+        for (const t of served) {
+          if (enabledSet.has(t)) return true;
+        }
+        return false;
+      }
+      return true;
+    });
+  }, [favoriteStops, enabledTypes]);
+
+  const visibleRoutes = useMemo(() => {
+    const enabledSet = new Set(enabledTypes);
+    return favoriteRoutes.filter((r) => enabledSet.has(r.type));
+  }, [favoriteRoutes, enabledTypes]);
+
+  const hasAnySaved = favoriteStops.length > 0 || favoriteRoutes.length > 0;
+  const isEmpty = visibleStops.length === 0 && visibleRoutes.length === 0;
   const { sheetRef, detent, isCollapsed, isExpanded, sheetStyle, dragBind } =
     useSheetDragClose(onClose, expandSignal, closing, {
       initialDetent: 'full',
@@ -113,22 +143,27 @@ export function FavoritesSheet({
         {isEmpty && (
           <div className="empty-state-card panel-fade">
             <IconStar size={28} className="empty-star-icon" />
-            <h3>Пока ничего не сохранено</h3>
+            <h3>
+              {hasAnySaved
+                ? 'Скрыто фильтром видов транспорта'
+                : 'Пока ничего не сохранено'}
+            </h3>
             <p>
-              Откройте любую остановку или маршрут на карте и нажмите значок звезды.
-              Прямое и обратное направления маршрута сохраняются отдельно.
+              {hasAnySaved
+                ? 'В избранном есть сохранённые объекты, но их виды транспорта сейчас отключены в настройках.'
+                : 'Откройте любую остановку или маршрут на карте и нажмите значок звезды. Прямое и обратное направления маршрута сохраняются отдельно.'}
             </p>
           </div>
         )}
 
-        {favoriteStops.length > 0 && (
+        {visibleStops.length > 0 && (
           <div className="fav-section">
             <div className="section-label">
               <IconStopShelter size={14} />
-              <span>Остановки ({favoriteStops.length})</span>
+              <span>Остановки ({visibleStops.length})</span>
             </div>
 
-            {favoriteStops.map((st, idx) => {
+            {visibleStops.map((st, idx) => {
               const cleanAddr = formatStopAddress(st.address);
               return (
                 <div
@@ -196,14 +231,14 @@ export function FavoritesSheet({
           </div>
         )}
 
-        {favoriteRoutes.length > 0 && (
+        {visibleRoutes.length > 0 && (
           <div className="fav-section">
             <div className="section-label">
               <IconRoute size={13} />
-              <span>Маршруты ({favoriteRoutes.length})</span>
+              <span>Маршруты ({visibleRoutes.length})</span>
             </div>
 
-            {favoriteRoutes.map((r, idx) => {
+            {visibleRoutes.map((r, idx) => {
               const metroLine =
                 r.type === 4
                   ? resolveMinskMetroLine({

@@ -293,6 +293,8 @@ export async function getStopInfo(
 }
 
 const stopRoutesCache = new Map<string, ApiRouteSummary[]>();
+const stopServedTypesCache = new Map<string, Set<TransportType>>();
+const ALL_STOP_ROUTE_TYPES: TransportType[] = [0, 1, 2, 3, 4];
 const scheduleCache = new Map<string, ApiScheduleResponse>();
 const scoreboardRecentCache = new Map<
   string,
@@ -309,6 +311,58 @@ export function getCachedStopRoutes(
   types: TransportType[] = [0, 1, 2, 3, 4]
 ): ApiRouteSummary[] | undefined {
   return stopRoutesCache.get(makeStopKey(String(stopId), types));
+}
+
+export function getCachedStopServedTypes(stopId: string): Set<TransportType> | undefined {
+  const sid = String(stopId);
+  const direct = stopServedTypesCache.get(sid);
+  if (direct) return direct;
+  const cachedAll = stopRoutesCache.get(makeStopKey(sid, ALL_STOP_ROUTE_TYPES));
+  if (cachedAll) {
+    const typesSet = new Set<TransportType>(cachedAll.map((r) => r.Type));
+    stopServedTypesCache.set(sid, typesSet);
+    return typesSet;
+  }
+  return undefined;
+}
+
+/**
+ * Resolves the exact set of TransportTypes serving a stop (RAM -> IndexedDB -> GetStopRouts).
+ * Returns null if aborted or unreachable (without caching a false empty result).
+ */
+export async function resolveStopServedTypes(
+  stopId: string,
+  signal?: AbortSignal
+): Promise<Set<TransportType> | null> {
+  const sid = String(stopId);
+  const cached = getCachedStopServedTypes(sid);
+  if (cached) return cached;
+
+  const persisted = await loadPersistedStopRoutes(sid);
+  if (signal?.aborted) return null;
+  if (persisted) {
+    const normalized = persisted.map(normalizeRouteSummary);
+    stopRoutesCache.set(makeStopKey(sid, ALL_STOP_ROUTE_TYPES), normalized);
+    const typesSet = new Set<TransportType>(normalized.map((r) => r.Type));
+    stopServedTypesCache.set(sid, typesSet);
+    return typesSet;
+  }
+
+  try {
+    const rawList = await postNdjson<ApiRouteSummary>(
+      'GetStopRouts',
+      { StopId: sid, Types: ALL_STOP_ROUTE_TYPES },
+      signal
+    );
+    const list = rawList.map(normalizeRouteSummary);
+    stopRoutesCache.set(makeStopKey(sid, ALL_STOP_ROUTE_TYPES), list);
+    void savePersistedStopRoutes(sid, list);
+    const typesSet = new Set<TransportType>(list.map((r) => r.Type));
+    stopServedTypesCache.set(sid, typesSet);
+    return typesSet;
+  } catch {
+    return null;
+  }
 }
 
 export function getCachedSchedule(
@@ -349,6 +403,7 @@ export async function getStopRoutes(
     const list = rawList.map(normalizeRouteSummary);
     stopRoutesCache.set(cacheKey, list);
     if (types.length >= 5) {
+      stopServedTypesCache.set(String(stopId), new Set(list.map((r) => r.Type)));
       void savePersistedStopRoutes(String(stopId), list);
     }
     if (list.length > 0) touchLastScheduleSyncAt();
@@ -357,10 +412,10 @@ export async function getStopRoutes(
     if ((err as Error).name === 'AbortError') throw err;
     const persisted = await loadPersistedStopRoutes(String(stopId));
     if (persisted) {
+      const normalized = persisted.map(normalizeRouteSummary);
+      stopServedTypesCache.set(String(stopId), new Set(normalized.map((r) => r.Type)));
       const allowed = new Set(types);
-      const filtered = persisted
-        .map(normalizeRouteSummary)
-        .filter((r) => allowed.has(r.Type));
+      const filtered = normalized.filter((r) => allowed.has(r.Type));
       stopRoutesCache.set(cacheKey, filtered);
       return filtered;
     }

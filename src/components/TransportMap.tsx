@@ -23,17 +23,20 @@ import type {
   FavoriteStop,
   RouteDirection,
   SelectedRouteState,
+  TransportType,
 } from '../types/transport';
 import { TRANSPORT_META, makeFavoriteRouteKey } from '../types/transport';
 import {
   fetchSettlementTramStopIds,
   getCachedRouteTrack,
+  getCachedStopServedTypes,
   getRectangleVehicles,
   getRouteStops,
   getRouteTrack,
   getRouteVehicles,
   getStopsInRectangle,
   hydrateRouteTracksFromStorage,
+  resolveStopServedTypes,
   resolveVehicleDirection,
 } from '../api/transportApi';
 import {
@@ -203,6 +206,55 @@ function computeMarkerScales(zoom: number): {
 // Smooth iOS-like camera deceleration curve for buttons, compass reset, and focus animations
 const easeOutQuart = (t: number): number => 1 - Math.pow(1 - t, 4);
 
+const GROUND_TRANSPORT_TYPES: TransportType[] = [0, 1, 2, 3];
+
+function isStopVisibleForEnabledTypes(
+  stopId: string,
+  stopType: number | undefined,
+  enabledTypes: TransportType[],
+  tramIds: Set<string>
+): boolean {
+  const enabledSet = new Set(enabledTypes);
+  if (stopType === RAIL_STOP_TYPE) return enabledSet.has(RAIL_STOP_TYPE);
+  if (stopType === 2) return enabledSet.has(4);
+
+  const enabledGround = GROUND_TRANSPORT_TYPES.filter((t) => enabledSet.has(t));
+  if (enabledGround.length === 0) return false;
+  if (enabledGround.length === GROUND_TRANSPORT_TYPES.length) return true;
+
+  // Fast exact path: only trams (2) enabled among ground types
+  if (enabledGround.length === 1 && enabledGround[0] === 2) {
+    const served = getCachedStopServedTypes(stopId);
+    if (served) return served.has(2);
+    return tramIds.has(stopId);
+  }
+
+  // Partial subset of ground types: check cached served types for this stop
+  const served = getCachedStopServedTypes(stopId);
+  if (served) {
+    for (const t of enabledGround) {
+      if (served.has(t)) return true;
+    }
+    return false;
+  }
+
+  // If trams are enabled and we already know it's a tram stop, show immediately
+  if (enabledSet.has(2) && tramIds.has(stopId)) return true;
+
+  return false;
+}
+
+function needsGroundStopTypeResolution(enabledTypes: TransportType[]): boolean {
+  const enabledGround = GROUND_TRANSPORT_TYPES.filter((t) => enabledTypes.includes(t));
+  if (enabledGround.length === 0 || enabledGround.length === GROUND_TRANSPORT_TYPES.length) {
+    return false;
+  }
+  if (enabledGround.length === 1 && enabledGround[0] === 2) {
+    return false;
+  }
+  return true;
+}
+
 export function TransportMap({
   settings,
   resolvedTheme,
@@ -297,6 +349,7 @@ export function TransportMap({
   const pollAbortRef = useRef<AbortController | null>(null);
   const vehiclePollFailuresRef = useRef(0);
   const stopsAbortRef = useRef<AbortController | null>(null);
+  const stopTypesAbortRef = useRef<AbortController | null>(null);
   const stopsClearTimerRef = useRef<number | null>(null);
   const selRouteVisibleRef = useRef(false);
   const selRouteRenderedKeyRef = useRef<string | null>(null);
@@ -1124,6 +1177,34 @@ export function TransportMap({
     });
   }, []);
 
+  // Update ONLY fav-stops-src (filtered by enabled transport types)
+  const syncFavStopsSource = useCallback(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    const favStopsSrc = map.getSource('fav-stops-src') as maplibregl.GeoJSONSource | undefined;
+    if (!favStopsSrc) return;
+    const enabledTypes = settingsRef.current.enabledTypes;
+    const tramIds = tramStopIdsRef.current;
+    favStopsSrc.setData({
+      type: 'FeatureCollection',
+      features: favStopsRef.current
+        .filter((st) =>
+          isStopVisibleForEnabledTypes(String(st.stopId), st.stopType ?? 1, enabledTypes, tramIds)
+        )
+        .map((st) => ({
+          type: 'Feature',
+          geometry: { type: 'Point', coordinates: [st.lng, st.lat] },
+          properties: {
+            stopId: st.stopId,
+            stopName: st.stopName,
+            address: st.address,
+            bearing: st.bearing,
+            stopType: st.stopType ?? 1,
+          },
+        })),
+    });
+  }, []);
+
   // Update ONLY regular-stops-src so viewport stop refreshes never re-tile route lines
   const syncRegularStopsSource = useCallback(() => {
     const map = mapRef.current;
@@ -1138,6 +1219,8 @@ export function TransportMap({
     if (!regStopsSrc) return;
 
     if (regularStopsRef.current.length > 0) {
+      const enabledTypes = settingsRef.current.enabledTypes;
+      const tramEnabled = enabledTypes.includes(2);
       const favIds = new Set(favStopsRef.current.map((x) => String(x.stopId)));
       const sel = selectedRouteRef.current;
       const selStopsList =
@@ -1169,14 +1252,19 @@ export function TransportMap({
       regStopsSrc.setData({
         type: 'FeatureCollection',
         features: regularStopsRef.current
-          .filter((st) => !favIds.has(String(st.StopId)) && !overlapsSelectedStop(st))
+          .filter(
+            (st) =>
+              !favIds.has(String(st.StopId)) &&
+              !overlapsSelectedStop(st) &&
+              isStopVisibleForEnabledTypes(String(st.StopId), st.StopType, enabledTypes, tramIds)
+          )
           .map((st) => {
             const isMetro = st.StopType === 2;
             const metroLine = isMetro ? resolveMetroStationLine(st.StopName) : null;
             const transfers = isMetro ? getMetroStationTransfers(st.StopName) : [];
             const transferIcon =
               transfers.length > 0 ? `metro-transfer-${transfers[0].targetLineId}` : '';
-            const isTram = !isMetro && tramIds.has(String(st.StopId));
+            const isTram = !isMetro && tramEnabled && tramIds.has(String(st.StopId));
             const category = isMetro
               ? metroLine
                 ? `metro-${metroLine.lineId}`
@@ -1208,6 +1296,86 @@ export function TransportMap({
     }
   }, [ensureCustomLayers]);
 
+  // Lazily resolve served transport types for visible ground stops when a partial subset of [0,1,2,3] is enabled
+  const resolveVisibleStopTypes = useCallback(() => {
+    stopTypesAbortRef.current?.abort();
+    stopTypesAbortRef.current = null;
+
+    const enabledTypes = settingsRef.current.enabledTypes;
+    if (!needsGroundStopTypeResolution(enabledTypes)) return;
+
+    const tramEnabled = enabledTypes.includes(2);
+    const tramIds = tramStopIdsRef.current;
+    const seen = new Set<string>();
+    const missingRegular: string[] = [];
+    const missingFav: string[] = [];
+
+    for (const st of favStopsRef.current) {
+      if ((st.stopType ?? 1) !== 1) continue;
+      const sid = String(st.stopId);
+      if (seen.has(sid)) continue;
+      if (getCachedStopServedTypes(sid)) continue;
+      if (tramEnabled && tramIds.has(sid)) continue;
+      seen.add(sid);
+      missingFav.push(sid);
+    }
+
+    for (const st of regularStopsRef.current) {
+      if (st.StopType !== 1) continue;
+      const sid = String(st.StopId);
+      if (seen.has(sid)) continue;
+      if (getCachedStopServedTypes(sid)) continue;
+      if (tramEnabled && tramIds.has(sid)) continue;
+      seen.add(sid);
+      missingRegular.push(sid);
+    }
+
+    const queue = [...missingFav, ...missingRegular];
+    if (queue.length === 0) return;
+
+    const ac = new AbortController();
+    stopTypesAbortRef.current = ac;
+    const favSet = new Set(missingFav);
+    let cursor = 0;
+    let resolvedSinceSync = 0;
+    let favDirty = false;
+    let regDirty = false;
+
+    const flush = () => {
+      if (ac.signal.aborted) return;
+      if (favDirty) {
+        favDirty = false;
+        syncFavStopsSource();
+      }
+      if (regDirty) {
+        regDirty = false;
+        syncRegularStopsSource();
+      }
+      resolvedSinceSync = 0;
+    };
+
+    const worker = async () => {
+      while (!ac.signal.aborted && cursor < queue.length) {
+        const sid = queue[cursor++];
+        const types = await resolveStopServedTypes(sid, ac.signal);
+        if (ac.signal.aborted) return;
+        if (types !== null) {
+          if (favSet.has(sid)) favDirty = true;
+          else regDirty = true;
+          resolvedSinceSync += 1;
+          if (resolvedSinceSync >= 6) {
+            flush();
+          }
+        }
+      }
+    };
+
+    const concurrency = Math.min(6, queue.length);
+    void Promise.all(Array.from({ length: concurrency }, worker)).then(() => {
+      flush();
+    });
+  }, [syncFavStopsSource, syncRegularStopsSource]);
+
   // Push current GeoJSON sources to MapLibre
   const syncGeoJsonSources = useCallback(() => {
     const map = mapRef.current;
@@ -1220,24 +1388,8 @@ export function TransportMap({
 
     const s = settingsRef.current;
 
-    // Favorite stops (visible at ALL zoom levels)
-    const favStopsSrc = map.getSource('fav-stops-src') as maplibregl.GeoJSONSource | undefined;
-    if (favStopsSrc) {
-      favStopsSrc.setData({
-        type: 'FeatureCollection',
-        features: favStopsRef.current.map((st) => ({
-          type: 'Feature',
-          geometry: { type: 'Point', coordinates: [st.lng, st.lat] },
-          properties: {
-            stopId: st.stopId,
-            stopName: st.stopName,
-            address: st.address,
-            bearing: st.bearing,
-            stopType: st.stopType ?? 1,
-          },
-        })),
-      });
-    }
+    // Favorite stops (visible at ALL zoom levels, filtered by enabled transport types)
+    syncFavStopsSource();
 
     // Favorite routes lines (keep GeoJSON populated so 480ms GPU fade-out/in runs cleanly across FAV_ROUTES_ZOOM)
     const favRoutesSrc = map.getSource('fav-routes-src') as maplibregl.GeoJSONSource | undefined;
@@ -1487,7 +1639,7 @@ export function TransportMap({
       map.setPaintProperty('rail-stations-circle', 'icon-opacity', regIconOp);
       map.setPaintProperty('rail-stations-circle', 'text-opacity', regTextOp);
     }
-  }, [ensureCustomLayers, syncRegularStopsSource, syncRailStationsSource]);
+  }, [ensureCustomLayers, syncFavStopsSource, syncRegularStopsSource, syncRailStationsSource]);
 
   const railwayEnabled = settings.enabledTypes.includes(RAIL_STOP_TYPE);
   useEffect(() => {
@@ -2147,6 +2299,17 @@ export function TransportMap({
     if (!map) return;
 
     const s = settingsRef.current;
+    const hasSurfaceOrMetro = s.enabledTypes.some((t) => t !== RAIL_STOP_TYPE);
+    if (!hasSurfaceOrMetro) {
+      stopsAbortRef.current?.abort();
+      stopTypesAbortRef.current?.abort();
+      if (regularStopsRef.current.length > 0) {
+        regularStopsRef.current = [];
+        syncRegularStopsSource();
+      }
+      return;
+    }
+
     const zoom = map.getZoom();
     if (zoom < REG_STOPS_ZOOM) {
       // Do not clear GeoJSON abruptly — wait until the 480ms fade-out completes
@@ -2198,12 +2361,13 @@ export function TransportMap({
         isPointInSettlements(st.Point.Latitude, st.Point.Longitude, settlements)
       );
       syncRegularStopsSource();
+      resolveVisibleStopTypes();
     } catch (err) {
       if ((err as Error).name !== 'AbortError') {
         // Soft fail; don't overwrite error if live poll handles it
       }
     }
-  }, [syncRegularStopsSource]);
+  }, [resolveVisibleStopTypes, syncRegularStopsSource]);
 
   // Poll live vehicles with crisp binary zoom thresholds (markers fade out over 480ms on threshold cross)
   const pollVehicles = useCallback(async () => {
@@ -2913,6 +3077,7 @@ export function TransportMap({
       if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
       pollAbortRef.current?.abort();
       stopsAbortRef.current?.abort();
+      stopTypesAbortRef.current?.abort();
       for (const m of markersRef.current.values()) {
         if (m.removeTimer !== null) window.clearTimeout(m.removeTimer);
         if (m.revealTimer !== null) window.clearTimeout(m.revealTimer);
@@ -3015,6 +3180,7 @@ export function TransportMap({
   // Sync favorite stops + settings changes
   useEffect(() => {
     syncGeoJsonSources();
+    resolveVisibleStopTypes();
     refreshRegularStops();
     pollVehicles();
   }, [
@@ -3027,6 +3193,7 @@ export function TransportMap({
     highlightedVehicleId,
     pollVehicles,
     refreshRegularStops,
+    resolveVisibleStopTypes,
     syncGeoJsonSources,
   ]);
 

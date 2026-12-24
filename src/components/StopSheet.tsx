@@ -16,7 +16,7 @@ import {
   IconStopShelter,
 } from './Icons';
 import { EtaText } from './EtaText';
-import { InAppScrollX, useInAppScrollbar } from './InAppScroll';
+import { InAppScrollX, useHorizontalScrollUX } from './InAppScroll';
 import { RouteEndpoints } from './RouteEndpoints';
 import { FitChipText, RoutePill } from './RoutePill';
 import { AnimatedSheetBody, useSheetDragClose, type SheetDetent, type SheetNavMode } from './SheetMotion';
@@ -369,8 +369,6 @@ export function StopSheet({
   const boardReqSeqRef = useRef(0);
   const sbWrapRef = useRef<HTMLDivElement | null>(null);
   const scoreboardListRef = useRef<HTMLDivElement | null>(null);
-  const sbTrackRef = useRef<HTMLDivElement | null>(null);
-  const sbThumbRef = useRef<HTMLDivElement | null>(null);
   const scoreboardRef = useRef<ApiScoreboardItem[]>(scoreboard);
   const tabRef = useRef<StopTab>(tab);
   const isMetroStopRef = useRef<boolean>(isMetroStop);
@@ -528,7 +526,7 @@ export function StopSheet({
   const isMiniScoreboardRef = useRef(isMiniScoreboard);
   isMiniScoreboardRef.current = isMiniScoreboard;
 
-  useInAppScrollbar(scoreboardListRef, sbThumbRef, sbTrackRef, 'x', {
+  useHorizontalScrollUX(scoreboardListRef, {
     wrapRef: sbWrapRef,
     active: isMiniScoreboard,
   });
@@ -2053,9 +2051,6 @@ export function StopSheet({
                   </>
                 );
               })()}
-            </div>
-            <div ref={sbTrackRef} className="inapp-scroll-track-x" aria-hidden="true">
-              <div ref={sbThumbRef} className="inapp-scroll-thumb-x" />
             </div>
           </div>
         )}

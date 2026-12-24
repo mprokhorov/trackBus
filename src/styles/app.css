@@ -168,19 +168,7 @@ body,
   -webkit-tap-highlight-color: transparent;
 }
 
-/* Hide all native OS scrollbars globally; every scroll surface uses custom in-app indicators */
-* {
-  scrollbar-width: none;
-  -ms-overflow-style: none;
-}
-
-*::-webkit-scrollbar {
-  display: none;
-  width: 0;
-  height: 0;
-}
-
-/* Custom In-App Liquid Glass Overlay Scrollbars */
+/* Scroll wrappers and subtle horizontal edge fade cues (native OS scrollbars) */
 .inapp-scroll-x-wrap,
 .inapp-scroll-y-wrap,
 .scoreboard-scroll-wrap {
@@ -231,72 +219,6 @@ body,
     #000 calc(100% - 22px),
     transparent 100%
   );
-}
-
-.inapp-scroll-track-y {
-  position: absolute;
-  top: 6px;
-  bottom: 10px;
-  right: 4px;
-  width: 3.5px;
-  border-radius: 999px;
-  background: rgba(15, 23, 42, 0.055);
-  pointer-events: none;
-  opacity: 0;
-  transition: opacity 0.28s var(--ease-fluid);
-  z-index: 6;
-}
-
-.inapp-scroll-track-y.has-overflow.is-visible {
-  opacity: 1;
-}
-
-.inapp-scroll-thumb-y {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  border-radius: 999px;
-  background: rgba(15, 23, 42, 0.28);
-  will-change: transform, height;
-}
-
-.inapp-scroll-track-x {
-  position: absolute;
-  left: 10px;
-  right: 10px;
-  bottom: 1px;
-  height: 3px;
-  border-radius: 999px;
-  background: rgba(15, 23, 42, 0.06);
-  pointer-events: none;
-  opacity: 0;
-  transition: opacity 0.28s var(--ease-fluid);
-  z-index: 6;
-}
-
-.inapp-scroll-track-x.has-overflow.is-visible {
-  opacity: 0.95;
-}
-
-.inapp-scroll-thumb-x {
-  position: absolute;
-  top: 0;
-  left: 0;
-  height: 100%;
-  border-radius: 999px;
-  background: rgba(15, 23, 42, 0.26);
-  will-change: transform, width;
-}
-
-[data-theme='dark'] .inapp-scroll-track-y,
-[data-theme='dark'] .inapp-scroll-track-x {
-  background: rgba(255, 255, 255, 0.075);
-}
-
-[data-theme='dark'] .inapp-scroll-thumb-y,
-[data-theme='dark'] .inapp-scroll-thumb-x {
-  background: rgba(255, 255, 255, 0.34);
 }
 
 button,
@@ -2137,12 +2059,6 @@ input[type='range']::-webkit-slider-thumb {
   width: 100%;
 }
 
-.metro-diagonal-scroll-wrap > .inapp-scroll-track-x {
-  left: 14px;
-  right: 14px;
-  bottom: 1px;
-}
-
 .metro-diagonal-scroll {
   display: flex;
   width: 100%;
@@ -2380,12 +2296,6 @@ input[type='range']::-webkit-slider-thumb {
 
 .scoreboard-scroll-wrap.is-mini {
   margin: 0 -16px;
-}
-
-.scoreboard-scroll-wrap.is-mini > .inapp-scroll-track-x {
-  left: 16px;
-  right: 16px;
-  bottom: 0;
 }
 
 .scoreboard-list,
@@ -3160,12 +3070,6 @@ input[type='range']::-webkit-slider-thumb {
 
 .route-chip-scroll-wrap {
   margin: -4px -5px -4px;
-}
-
-.route-chip-scroll-wrap > .inapp-scroll-track-x {
-  left: 5px;
-  right: 5px;
-  bottom: 0;
 }
 
 .route-chip-scroller {
@@ -4026,12 +3930,6 @@ input[type='range']::-webkit-slider-thumb {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.filter-chip-scroll-wrap > .inapp-scroll-track-x {
-  left: 16px;
-  right: 16px;
-  bottom: 3px;
 }
 
 .filter-chip-row {
@@ -5016,8 +4914,6 @@ input[type='range']::-webkit-slider-thumb {
   .scoreboard-row.is-exiting,
   .scoreboard-list.is-mini .scoreboard-row.is-exiting,
   .metro-direction-card.is-exiting,
-  .inapp-scroll-track-x,
-  .inapp-scroll-track-y,
   .ctrl-fade-in,
   .compass-slot,
   .collapsible-section,

@@ -9,7 +9,6 @@ import {
   type ReactNode,
 } from 'react';
 import { triggerHaptic } from '../utils/haptics';
-import { useInAppScrollbar } from './InAppScroll';
 
 export type SheetNavMode = 'open' | 'push' | 'pop';
 
@@ -64,8 +63,6 @@ export function AnimatedSheetBody({
   const shellRef = useRef<HTMLDivElement | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const innerRef = useRef<HTMLDivElement | null>(null);
-  const trackRef = useRef<HTMLDivElement | null>(null);
-  const thumbRef = useRef<HTMLDivElement | null>(null);
   const measureRafRef = useRef<number | null>(null);
 
   const detentRef = useRef<SheetDetent>(detent);
@@ -74,8 +71,6 @@ export function AnimatedSheetBody({
   fitContentRef.current = fitContent;
   const onSwipeXRef = useRef(onSwipeX);
   onSwipeXRef.current = onSwipeX;
-
-  useInAppScrollbar(scrollRef, thumbRef, trackRef, 'y', { wrapRef: shellRef });
 
   const [heightPx, setHeightPx] = useState<number | null>(null);
   const [animate, setAnimate] = useState(false);
@@ -358,9 +353,6 @@ export function AnimatedSheetBody({
         <div ref={innerRef} className={`sheet-body-inner ${className}`.trim()}>
           {children}
         </div>
-      </div>
-      <div ref={trackRef} className="inapp-scroll-track-y" aria-hidden="true">
-        <div ref={thumbRef} className="inapp-scroll-thumb-y" />
       </div>
     </div>
   );

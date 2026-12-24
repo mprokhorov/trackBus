@@ -4360,6 +4360,182 @@ input[type='range']::-webkit-slider-thumb {
   white-space: nowrap;
 }
 
+/* Hidden developer diagnostics: Системные оповещения */
+.sys-alerts-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sys-alerts-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sys-alerts-btn {
+  padding: 5px 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border);
+  background: var(--surface-card);
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 650;
+  cursor: pointer;
+  transition: opacity 0.2s var(--ease-fluid), transform 0.12s var(--ease-press);
+}
+
+.sys-alerts-btn.is-subtle {
+  color: var(--ink-secondary);
+}
+
+.sys-alerts-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.sys-alerts-btn:active:not(:disabled) {
+  transform: scale(0.95);
+}
+
+.sys-health-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.sys-health-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 9px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-card);
+  border: 1px solid var(--border);
+  font-size: 11.5px;
+  line-height: 1.25;
+}
+
+.sys-health-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: #10b981;
+}
+
+.sys-health-chip.is-fallback .sys-health-dot {
+  background: #f59e0b;
+}
+
+.sys-health-chip.is-degraded .sys-health-dot,
+.sys-health-chip.is-down .sys-health-dot {
+  background: #ef4444;
+}
+
+.sys-health-name {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.sys-health-state {
+  color: var(--ink-secondary);
+  font-size: 11px;
+}
+
+.sys-alerts-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.sys-alert-item {
+  padding: 9px 11px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-card);
+  border: 1px solid var(--border);
+}
+
+.sys-alert-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.sys-alert-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: var(--radius-pill);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+.sys-alert-badge.is-error {
+  background: rgba(239, 68, 68, 0.14);
+  color: #dc2626;
+}
+
+.sys-alert-badge.is-warn {
+  background: rgba(245, 158, 11, 0.16);
+  color: #d97706;
+}
+
+.sys-alert-badge.is-info {
+  background: rgba(16, 185, 129, 0.15);
+  color: #059669;
+}
+
+[data-theme='dark'] .sys-alert-badge.is-error {
+  color: #f87171;
+}
+
+[data-theme='dark'] .sys-alert-badge.is-warn {
+  color: #fbbf24;
+}
+
+[data-theme='dark'] .sys-alert-badge.is-info {
+  color: #34d399;
+}
+
+.sys-alert-time {
+  font-size: 11px;
+  color: var(--ink-secondary);
+}
+
+.sys-alert-title {
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--ink);
+  line-height: 1.32;
+}
+
+.sys-alert-detail {
+  margin-top: 3px;
+  font-size: 12px;
+  color: var(--ink-secondary);
+  line-height: 1.4;
+}
+
+.sys-alerts-clear-btn {
+  margin-top: 10px;
+  width: 100%;
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--ink-secondary);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
 .mode-toggle-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;

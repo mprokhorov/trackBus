@@ -2590,7 +2590,8 @@ export function TransportMap({
           ? getRectangleVehicles(
               { Latitude: rectQueryBounds.north, Longitude: rectQueryBounds.west },
               { Latitude: rectQueryBounds.south, Longitude: rectQueryBounds.east },
-              ac.signal
+              ac.signal,
+              s.enabledTypes
             )
           : Promise.resolve([] as ApiVehicle[]),
       ]);

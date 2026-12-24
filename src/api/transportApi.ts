@@ -40,6 +40,12 @@ import {
 } from '../utils/transitCache';
 import { touchLastScheduleSyncAt } from '../utils/storage';
 import { nativeApiFetch } from '../utils/nativeBridge';
+import {
+  recordApiError,
+  recordApiSuccess,
+  recordFallbackActivated,
+  recordSchemaAnomaly,
+} from '../utils/upstreamMonitor';
 
 // Browsers cannot forge Origin/Referer/User-Agent, so production always uses the
 // VPS relay. The local Vite proxy provides the same behaviour in development.
@@ -101,10 +107,22 @@ function parseNdjson<T>(raw: string): T[] {
   return out;
 }
 
+class ApiHttpError extends Error {
+  status: number | null;
+  detail: string;
+  constructor(method: string, status: number | null, detail = '') {
+    super(`API ${method} failed${status ? ` (${status})` : ''}`);
+    this.name = 'ApiHttpError';
+    this.status = status;
+    this.detail = detail;
+  }
+}
+
 async function postRaw(
   method: string,
   body: Record<string, unknown>,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  opts?: { suppressErrorAlert?: boolean }
 ): Promise<string> {
   const payload = JSON.stringify(body);
   const url = `${PROXY_API_BASE}/${method}`;
@@ -112,6 +130,7 @@ async function postRaw(
     'Content-Type': 'application/json',
     Accept: 'application/json, text/plain, */*',
   };
+  const startedAt = performance.now();
 
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
@@ -122,12 +141,18 @@ async function postRaw(
         signal,
       });
       if (nativeRes) {
-        if (nativeRes.ok) return nativeRes.text;
+        if (nativeRes.ok) {
+          recordApiSuccess(method, performance.now() - startedAt);
+          return nativeRes.text;
+        }
         if (attempt === 0 && [502, 503, 504].includes(nativeRes.status)) {
           await new Promise((resolve) => setTimeout(resolve, 250));
           continue;
         }
-        throw new Error(`API ${method} failed (${nativeRes.status})`);
+        if (!opts?.suppressErrorAlert) {
+          recordApiError(method, nativeRes.status, nativeRes.text.slice(0, 140));
+        }
+        throw new ApiHttpError(method, nativeRes.status, nativeRes.text.slice(0, 140));
       }
 
       const response = await fetch(url, {
@@ -137,40 +162,71 @@ async function postRaw(
         body: payload,
         signal,
       });
-      if (response.ok) return response.text();
+      if (response.ok) {
+        const text = await response.text();
+        recordApiSuccess(method, performance.now() - startedAt);
+        return text;
+      }
       if (attempt === 0 && [502, 503, 504].includes(response.status)) {
         await new Promise((resolve) => setTimeout(resolve, 250));
         continue;
       }
-      throw new Error(`API ${method} failed (${response.status})`);
+      const errBody = await response.text().catch(() => '');
+      if (!opts?.suppressErrorAlert) {
+        recordApiError(method, response.status, errBody.slice(0, 140));
+      }
+      throw new ApiHttpError(method, response.status, errBody.slice(0, 140));
     } catch (err) {
       if ((err as Error).name === 'AbortError') throw err;
+      if (err instanceof ApiHttpError) throw err;
       if (attempt === 0 && (err instanceof TypeError || /network|timed out|offline/i.test(String(err)))) {
         await new Promise((resolve) => setTimeout(resolve, 250));
         continue;
       }
+      if (!opts?.suppressErrorAlert) {
+        recordApiError(method, null, err instanceof Error ? err.message : String(err));
+      }
       throw err;
     }
   }
-  throw new Error(`API ${method} failed`);
+  throw new ApiHttpError(method, null);
 }
 
 async function postJson<T>(
   method: string,
   body: Record<string, unknown>,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  opts?: { suppressErrorAlert?: boolean }
 ): Promise<T> {
-  const txt = await postRaw(method, body, signal);
-  return JSON.parse(txt) as T;
+  const txt = await postRaw(method, body, signal, opts);
+  try {
+    return JSON.parse(txt) as T;
+  } catch {
+    recordSchemaAnomaly(
+      method,
+      `Сервер вернул невалидный JSON вместо ожидаемого объекта.`,
+      txt
+    );
+    throw new Error(`Invalid JSON from ${method}`);
+  }
 }
 
 async function postNdjson<T>(
   method: string,
   body: Record<string, unknown>,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  opts?: { suppressErrorAlert?: boolean }
 ): Promise<T[]> {
-  const txt = await postRaw(method, body, signal);
-  return parseNdjson<T>(txt);
+  const txt = await postRaw(method, body, signal, opts);
+  const parsed = parseNdjson<T>(txt);
+  if (parsed.length === 0 && txt.trim().length > 20 && !txt.includes('"No data"')) {
+    recordSchemaAnomaly(
+      method,
+      `Не удалось разобрать поток NDJSON — возможно, изменилась обёртка ответа.`,
+      txt
+    );
+  }
+  return parsed;
 }
 
 function normalizeVehicle(v: ApiVehicle): ApiVehicle {
@@ -210,28 +266,187 @@ export async function getRouteVehicles(
   signal?: AbortSignal
 ): Promise<ApiVehicle[]> {
   const numId = Number(routeId);
-  const data = await postJson<{ Vehicles?: ApiVehicle[] }>(
+  const data = await postJson<{ Vehicles?: ApiVehicle[]; error?: string }>(
     'GetRouteVehicles',
     { RouteId: Number.isFinite(numId) ? numId : routeId },
     signal
   );
+  if (data && !Array.isArray(data.Vehicles) && !('error' in data)) {
+    recordSchemaAnomaly(
+      'GetRouteVehicles',
+      'В ответе отсутствует массив Vehicles — формат данных о транспорте мог измениться.',
+      JSON.stringify(data)
+    );
+  }
   return Array.isArray(data?.Vehicles) ? data.Vehicles.map(normalizeVehicle) : [];
+}
+
+// Circuit-breaker for GetRectangleVehicles: when transport-by.app breaks this endpoint (e.g. 502),
+// automatically fall back to GetRectangleRoutes + parallel GetRouteVehicles for 60s before re-probing.
+const RECT_VEHICLES_COOLDOWN_MS = 60_000;
+const RECT_ROUTES_CACHE_TTL_MS = 120_000;
+const RECT_FALLBACK_MAX_ROUTES = 28;
+let rectVehiclesDownUntil = 0;
+const rectFallbackRoutesCache = new Map<string, { routeIds: string[]; fetchedAt: number }>();
+
+function makeRectRoutesCacheKey(
+  nw: GeoPoint,
+  se: GeoPoint,
+  enabledTypes?: TransportType[]
+): string {
+  const q = (n: number) => Math.round(n * 100) / 100;
+  const typesKey = enabledTypes ? enabledTypes.slice().sort().join(',') : 'all';
+  return `${q(nw.Latitude)},${q(nw.Longitude)}|${q(se.Latitude)},${q(se.Longitude)}|${typesKey}`;
+}
+
+async function fetchRectangleVehiclesViaRoutes(
+  nw: GeoPoint,
+  se: GeoPoint,
+  signal?: AbortSignal,
+  enabledTypes?: TransportType[]
+): Promise<ApiVehicle[]> {
+  const cacheKey = makeRectRoutesCacheKey(nw, se, enabledTypes);
+  const cached = rectFallbackRoutesCache.get(cacheKey);
+  let routeIds: string[];
+
+  if (cached && Date.now() - cached.fetchedAt < RECT_ROUTES_CACHE_TTL_MS) {
+    routeIds = cached.routeIds;
+  } else {
+    const rawRoutes = await postNdjson<ApiRouteSummary>(
+      'GetRectangleRoutes',
+      { Point1: nw, Point2: se },
+      signal
+    );
+    const enabledSet = enabledTypes ? new Set(enabledTypes) : null;
+    const seen = new Set<string>();
+    const ids: string[] = [];
+    for (const r of rawRoutes) {
+      if (!r?.RouteId) continue;
+      const type = normalizeTransportType(r.Type);
+      if (type === 4) continue; // metro has no GPS vehicle positions
+      if (enabledSet && !enabledSet.has(type)) continue;
+      const rid = String(r.RouteId);
+      if (seen.has(rid)) continue;
+      seen.add(rid);
+      ids.push(rid);
+      if (ids.length >= RECT_FALLBACK_MAX_ROUTES) break;
+    }
+    routeIds = ids;
+    rectFallbackRoutesCache.set(cacheKey, { routeIds, fetchedAt: Date.now() });
+    if (rectFallbackRoutesCache.size > 40) {
+      const oldestKey = rectFallbackRoutesCache.keys().next().value;
+      if (oldestKey) rectFallbackRoutesCache.delete(oldestKey);
+    }
+  }
+
+  if (routeIds.length === 0) return [];
+
+  const minLat = Math.min(nw.Latitude, se.Latitude) - 0.002;
+  const maxLat = Math.max(nw.Latitude, se.Latitude) + 0.002;
+  const minLng = Math.min(nw.Longitude, se.Longitude) - 0.003;
+  const maxLng = Math.max(nw.Longitude, se.Longitude) + 0.003;
+
+  const byVehicleId = new Map<string, ApiVehicle>();
+  let cursor = 0;
+
+  const worker = async () => {
+    while (!signal?.aborted && cursor < routeIds.length) {
+      const rid = routeIds[cursor++];
+      try {
+        const list = await getRouteVehicles(rid, signal);
+        for (const v of list) {
+          if (!v?.Point) continue;
+          const lat = v.Point.Latitude;
+          const lng = v.Point.Longitude;
+          if (lat < minLat || lat > maxLat || lng < minLng || lng > maxLng) continue;
+          byVehicleId.set(String(v.VehicleId), v);
+        }
+      } catch (err) {
+        if ((err as Error).name === 'AbortError') return;
+        // Skip individual failed route so the rest of the map stays live
+      }
+    }
+  };
+
+  const concurrency = Math.min(6, routeIds.length);
+  await Promise.all(Array.from({ length: concurrency }, worker));
+  return Array.from(byVehicleId.values());
 }
 
 /**
  * Live vehicles inside a bounding box (NW Point1 -> SE Point2).
+ * Automatically falls back to GetRectangleRoutes + GetRouteVehicles when GetRectangleVehicles fails.
  */
 export async function getRectangleVehicles(
   nw: GeoPoint,
   se: GeoPoint,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  enabledTypes?: TransportType[]
 ): Promise<ApiVehicle[]> {
-  const list = await postNdjson<ApiVehicle>(
-    'GetRectangleVehicles',
-    { Point1: nw, Point2: se },
-    signal
-  );
-  return list.map(normalizeVehicle);
+  if (Date.now() < rectVehiclesDownUntil) {
+    return fetchRectangleVehiclesViaRoutes(nw, se, signal, enabledTypes);
+  }
+
+  try {
+    const list = await postNdjson<ApiVehicle>(
+      'GetRectangleVehicles',
+      { Point1: nw, Point2: se },
+      signal,
+      { suppressErrorAlert: true }
+    );
+    rectVehiclesDownUntil = 0;
+    const normalized = list.map(normalizeVehicle);
+    if (normalized.length > 0 && (!normalized[0].VehicleId || !normalized[0].Point)) {
+      recordSchemaAnomaly(
+        'GetRectangleVehicles',
+        'У записей транспорта отсутствуют поля VehicleId или Point.',
+        JSON.stringify(normalized[0])
+      );
+    }
+    return normalized;
+  } catch (err) {
+    if ((err as Error).name === 'AbortError') throw err;
+    const status = err instanceof ApiHttpError ? err.status : null;
+    rectVehiclesDownUntil = Date.now() + RECT_VEHICLES_COOLDOWN_MS;
+    recordFallbackActivated(
+      'GetRectangleVehicles',
+      status,
+      'Включён резервный режим: маршруты в кадре берутся через GetRectangleRoutes, а координаты ТС — через GetRouteVehicles. Повторная проверка штатного метода через 60 сек.'
+    );
+    return fetchRectangleVehiclesViaRoutes(nw, se, signal, enabledTypes);
+  }
+}
+
+/**
+ * Runs an active diagnostic check of the key transport-by.app endpoints on demand.
+ */
+export async function runUpstreamHealthProbe(): Promise<void> {
+  const nw: GeoPoint = { Latitude: 53.91, Longitude: 27.55 };
+  const se: GeoPoint = { Latitude: 53.9, Longitude: 27.57 };
+  rectVehiclesDownUntil = 0;
+
+  await Promise.allSettled([
+    postNdjson<ApiVehicle>('GetRectangleVehicles', { Point1: nw, Point2: se }, undefined, {
+      suppressErrorAlert: true,
+    }).catch((err) => {
+      const status = err instanceof ApiHttpError ? err.status : null;
+      rectVehiclesDownUntil = Date.now() + RECT_VEHICLES_COOLDOWN_MS;
+      recordFallbackActivated(
+        'GetRectangleVehicles',
+        status,
+        'Штатный метод недоступен — активен резервный режим через GetRectangleRoutes + GetRouteVehicles.'
+      );
+    }),
+    postNdjson<ApiStop>('GetStops', { Point1: nw, Point2: se }),
+    postNdjson<ApiRouteSummary>('GetRectangleRoutes', { Point1: nw, Point2: se }).then(
+      async (routes) => {
+        const first = routes.find((r) => r?.RouteId && normalizeTransportType(r.Type) !== 4);
+        if (first) {
+          await getRouteVehicles(first.RouteId);
+        }
+      }
+    ),
+  ]);
 }
 
 /**

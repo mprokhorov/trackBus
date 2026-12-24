@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import {
   IconBack,
   IconCheck,
@@ -26,6 +26,15 @@ import {
 } from '../utils/vehicleSvg';
 import { triggerHaptic } from '../utils/haptics';
 import { getLastScheduleSyncAt } from '../utils/storage';
+import { runUpstreamHealthProbe } from '../api/transportApi';
+import {
+  SYS_ALERTS_EVENT,
+  clearSystemAlerts,
+  getEndpointHealthList,
+  getSystemAlerts,
+  type EndpointHealth,
+  type SystemAlert,
+} from '../utils/upstreamMonitor';
 
 interface SettingsSheetProps {
   settings: AppSettings;
@@ -84,12 +93,65 @@ export function SettingsSheet({
   const [lastScheduleSyncAt, setLastScheduleSyncAt] = useState<number | null>(() =>
     getLastScheduleSyncAt()
   );
+  const [showSysAlerts, setShowSysAlerts] = useState(false);
+  const [sysAlerts, setSysAlerts] = useState<SystemAlert[]>(() => getSystemAlerts());
+  const [endpointHealth, setEndpointHealth] = useState<EndpointHealth[]>(() =>
+    getEndpointHealthList()
+  );
+  const [probing, setProbing] = useState(false);
+  const secretTapRef = useRef<{ count: number; lastAt: number }>({ count: 0, lastAt: 0 });
+  const sysAlertsCardRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     const sync = () => setLastScheduleSyncAt(getLastScheduleSyncAt());
     window.addEventListener('tby-schedule-sync', sync);
     return () => window.removeEventListener('tby-schedule-sync', sync);
   }, []);
+
+  useEffect(() => {
+    const syncAlerts = () => {
+      setSysAlerts([...getSystemAlerts()]);
+      setEndpointHealth(getEndpointHealthList());
+    };
+    window.addEventListener(SYS_ALERTS_EVENT, syncAlerts);
+    return () => window.removeEventListener(SYS_ALERTS_EVENT, syncAlerts);
+  }, []);
+
+  const handleTitleSecretTap = () => {
+    const now = Date.now();
+    const prev = secretTapRef.current;
+    const count = now - prev.lastAt < 2500 ? prev.count + 1 : 1;
+    secretTapRef.current = { count, lastAt: now };
+    if (count >= 3 && count < 5) {
+      triggerHaptic('selection');
+    }
+    if (count >= 5) {
+      secretTapRef.current = { count: 0, lastAt: 0 };
+      triggerHaptic('medium');
+      setShowSysAlerts((wasOpen) => {
+        const next = !wasOpen;
+        if (next) {
+          requestAnimationFrame(() => {
+            sysAlertsCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          });
+        }
+        return next;
+      });
+    }
+  };
+
+  const handleRunProbe = async () => {
+    if (probing) return;
+    triggerHaptic('selection');
+    setProbing(true);
+    try {
+      await runUpstreamHealthProbe();
+    } finally {
+      setSysAlerts([...getSystemAlerts()]);
+      setEndpointHealth(getEndpointHealthList());
+      setProbing(false);
+    }
+  };
 
   const { sheetRef, detent, isCollapsed, isExpanded, sheetStyle, dragBind } =
     useSheetDragClose(onClose, expandSignal, closing, {
@@ -161,7 +223,9 @@ export function SettingsSheet({
             </button>
           )}
           <div className="sheet-title-block">
-            <h2 className="sheet-title">Настройки</h2>
+            <h2 className="sheet-title" onClick={handleTitleSecretTap}>
+              Настройки
+            </h2>
           </div>
           <button
             type="button"
@@ -500,6 +564,107 @@ export function SettingsSheet({
             слабом интернете.
           </p>
         </div>
+
+        {/* Hidden developer diagnostics: unlocked by 5 taps on "Настройки" */}
+        {showSysAlerts && (
+          <div ref={sysAlertsCardRef} className="settings-card sys-alerts-card panel-fade">
+            <div className="sys-alerts-head">
+              <span className="settings-card-title" style={{ marginBottom: 0 }}>
+                Системные оповещения
+              </span>
+              <div className="sys-alerts-actions">
+                <button
+                  type="button"
+                  className="sys-alerts-btn"
+                  disabled={probing}
+                  onClick={() => void handleRunProbe()}
+                >
+                  {probing ? 'Проверка…' : 'Проверить'}
+                </button>
+                <button
+                  type="button"
+                  className="sys-alerts-btn is-subtle"
+                  onClick={() => setShowSysAlerts(false)}
+                >
+                  Скрыть
+                </button>
+              </div>
+            </div>
+
+            {endpointHealth.length > 0 && (
+              <div className="sys-health-grid">
+                {endpointHealth.map((ep) => (
+                  <div key={ep.method} className={`sys-health-chip is-${ep.state}`}>
+                    <span className="sys-health-dot" aria-hidden="true" />
+                    <span className="sys-health-name">{ep.label}</span>
+                    <span className="sys-health-state mono-num">
+                      {ep.state === 'ok'
+                        ? ep.lastLatencyMs !== null
+                          ? `${ep.lastLatencyMs} мс`
+                          : 'ОК'
+                        : ep.state === 'fallback'
+                          ? 'резерв'
+                          : ep.state === 'degraded'
+                            ? 'формат'
+                            : ep.lastStatus
+                              ? `${ep.lastStatus}`
+                              : 'сбой'}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {sysAlerts.length === 0 ? (
+              <p className="settings-card-hint" style={{ marginTop: 10, marginBottom: 0 }}>
+                Сбоев и изменений API transport-by.app пока не зафиксировано.
+              </p>
+            ) : (
+              <>
+                <div className="sys-alerts-list">
+                  {sysAlerts.map((alert) => {
+                    const timeStr = new Intl.DateTimeFormat('ru-RU', {
+                      day: '2-digit',
+                      month: '2-digit',
+                      hour: '2-digit',
+                      minute: '2-digit',
+                      second: '2-digit',
+                    }).format(new Date(alert.lastSeenAt));
+                    return (
+                      <div key={alert.id} className={`sys-alert-item is-${alert.severity}`}>
+                        <div className="sys-alert-meta">
+                          <span className={`sys-alert-badge is-${alert.severity}`}>
+                            {alert.severity === 'error'
+                              ? 'Сбой'
+                              : alert.severity === 'warn'
+                                ? 'Резерв'
+                                : 'Восстановлено'}
+                          </span>
+                          <span className="sys-alert-time mono-num">
+                            {timeStr}
+                            {alert.count > 1 ? ` · ×${alert.count}` : ''}
+                          </span>
+                        </div>
+                        <div className="sys-alert-title">{alert.title}</div>
+                        <div className="sys-alert-detail">{alert.detail}</div>
+                      </div>
+                    );
+                  })}
+                </div>
+                <button
+                  type="button"
+                  className="sys-alerts-clear-btn"
+                  onClick={() => {
+                    triggerHaptic('selection');
+                    clearSystemAlerts();
+                  }}
+                >
+                  Очистить журнал
+                </button>
+              </>
+            )}
+          </div>
+        )}
       </AnimatedSheetBody>
     </section>
   );

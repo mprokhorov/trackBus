@@ -7,11 +7,12 @@ import type {
 } from '../types/transport';
 
 const DB_NAME = 'tby-transit-v1';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const STORE_STOP_ROUTES = 'stopRoutes';
 const STORE_SCHEDULES = 'schedules';
 const STORE_ROUTE_STOPS = 'routeStops';
 const STORE_STOPS = 'stops';
+const STORE_PLACE_STOPS = 'placeStops';
 
 const MAX_STOP_ROUTES = 400;
 const MAX_SCHEDULES = 1200;
@@ -41,6 +42,7 @@ function openTransitDb(): Promise<IDBDatabase | null> {
           STORE_SCHEDULES,
           STORE_ROUTE_STOPS,
           STORE_STOPS,
+          STORE_PLACE_STOPS,
         ]) {
           if (!db.objectStoreNames.contains(name)) {
             const store = db.createObjectStore(name, { keyPath: 'key' });
@@ -274,3 +276,49 @@ export async function loadPersistedStopsInRect(nw: GeoPoint, se: GeoPoint): Prom
   });
   return out;
 }
+
+export async function loadPersistedPlaceStops(
+  placeId: string
+): Promise<{ stops: ApiStop[]; updatedAt: number } | null> {
+  const db = await openTransitDb();
+  if (!db) return null;
+  return new Promise<{ stops: ApiStop[]; updatedAt: number } | null>((resolve) => {
+    try {
+      const tx = db.transaction(STORE_PLACE_STOPS, 'readonly');
+      const req = tx.objectStore(STORE_PLACE_STOPS).get(String(placeId));
+      req.onsuccess = () => {
+        const rec = req.result as CacheRecord<ApiStop[]> | undefined;
+        if (rec && Array.isArray(rec.data)) {
+          resolve({ stops: rec.data, updatedAt: rec.updatedAt || 0 });
+        } else {
+          resolve(null);
+        }
+      };
+      req.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+export async function savePersistedPlaceStops(placeId: string, stops: ApiStop[]): Promise<void> {
+  const db = await openTransitDb();
+  if (!db) return;
+  const now = Date.now();
+  await new Promise<void>((resolve) => {
+    try {
+      const tx = db.transaction(STORE_PLACE_STOPS, 'readwrite');
+      tx.objectStore(STORE_PLACE_STOPS).put({
+        key: String(placeId),
+        data: stops,
+        updatedAt: now,
+      } satisfies CacheRecord<ApiStop[]>);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+      tx.onabort = () => resolve();
+    } catch {
+      resolve();
+    }
+  });
+}
+

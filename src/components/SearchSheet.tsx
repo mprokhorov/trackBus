@@ -34,10 +34,14 @@ import {
   fetchSettlementsRouteCatalog,
   getCachedStopServedTypes,
   searchStopsAndPlaces,
+  searchSyncedStopsLocally,
 } from '../api/transportApi';
 import { getRailStations } from '../api/railApi';
 import { RAIL_STOP_TYPE, railStationToStop, type RailStation } from '../types/rail';
-import { getSelectedSettlements } from '../data/settlements';
+import {
+  SETTLEMENTS_UPDATED_EVENT,
+  getSelectedSettlements,
+} from '../data/settlements';
 import {
   MINSK_METRO_LINES,
   getMetroStationTransfers,
@@ -193,13 +197,22 @@ export function SearchSheet({
     setTypeFilter(next);
     onDraftChange?.(query, next);
   };
-  const settlements = useMemo(
-    () => getSelectedSettlements(settings.selectedSettlementIds),
-    [settings.selectedSettlementIds]
-  );
+  const [placesRev, setPlacesRev] = useState(0);
+
+  useEffect(() => {
+    const onPlaces = () => setPlacesRev((v) => v + 1);
+    window.addEventListener(SETTLEMENTS_UPDATED_EVENT, onPlaces);
+    return () => window.removeEventListener(SETTLEMENTS_UPDATED_EVENT, onPlaces);
+  }, []);
+
+  const settlements = useMemo(() => {
+    void placesRev;
+    return getSelectedSettlements(settings.selectedSettlementIds);
+  }, [settings.selectedSettlementIds, placesRev]);
 
   const hasMinskSelected = useMemo(
     () =>
+      settings.selectedSettlementIds.includes('100') ||
       settings.selectedSettlementIds.includes('minsk') ||
       catalog.some((r) => r.type === 4),
     [settings.selectedSettlementIds, catalog]
@@ -256,7 +269,7 @@ export function SearchSheet({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [settings.selectedSettlementIds.join(',')]);
 
-  // Debounced stop & place search
+  // Debounced stop & place search (instant local synced stops + remote Pelias/API merge)
   useEffect(() => {
     const q = query.trim();
     if (q.length < 2) {
@@ -266,18 +279,37 @@ export function SearchSheet({
       return;
     }
 
+    const localStops = searchSyncedStopsLocally(q, settlements, 30);
+    setStops(localStops);
+
     const ac = new AbortController();
     setSearching(true);
     const timer = window.setTimeout(async () => {
       try {
         const res = await searchStopsAndPlaces(q, settlements, ac.signal);
         if (!ac.signal.aborted) {
-          setStops(res.stops);
+          const seen = new Set<string>();
+          const merged: ApiStop[] = [];
+          for (const st of localStops) {
+            const sid = String(st.StopId);
+            if (!seen.has(sid)) {
+              seen.add(sid);
+              merged.push(st);
+            }
+          }
+          for (const st of res.stops) {
+            const sid = String(st.StopId);
+            if (!seen.has(sid)) {
+              seen.add(sid);
+              merged.push(st);
+            }
+          }
+          setStops(merged);
           setAddresses(res.addresses);
         }
       } catch {
         if (!ac.signal.aborted) {
-          setStops([]);
+          setStops(localStops);
           setAddresses([]);
         }
       } finally {

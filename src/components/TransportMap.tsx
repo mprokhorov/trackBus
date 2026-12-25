@@ -36,10 +36,13 @@ import {
   getRouteVehicles,
   getStopsInRectangle,
   hydrateRouteTracksFromStorage,
+  querySyncedStopsInRect,
   resolveStopServedTypes,
   resolveVehicleDirection,
+  syncStopsForSettlements,
 } from '../api/transportApi';
 import {
+  SETTLEMENTS_UPDATED_EVENT,
   doesViewportOverlapSettlements,
   getSelectedSettlements,
   isPointInSettlements,
@@ -1813,6 +1816,13 @@ export function TransportMap({
   }, [mapReady, railwayEnabled, syncRailStationsSource]);
 
   // Load exact tram stop IDs for active settlements (instant from 24h cache, debounced background refresh)
+  const [placesRev, setPlacesRev] = useState(0);
+  useEffect(() => {
+    const onPlaces = () => setPlacesRev((v) => v + 1);
+    window.addEventListener(SETTLEMENTS_UPDATED_EVENT, onPlaces);
+    return () => window.removeEventListener(SETTLEMENTS_UPDATED_EVENT, onPlaces);
+  }, []);
+
   const settlementKey = settings.selectedSettlementIds.slice().sort().join(',');
   useEffect(() => {
     const ids = settingsRef.current.selectedSettlementIds;
@@ -1841,7 +1851,19 @@ export function TransportMap({
       window.clearTimeout(timer);
       ac.abort();
     };
-  }, [settlementKey, syncRegularStopsSource]);
+  }, [settlementKey, placesRev, syncRegularStopsSource]);
+
+  const loadViewportStopsRef = useRef<(() => void) | null>(null);
+  useEffect(() => {
+    const settlements = getSelectedSettlements(settingsRef.current.selectedSettlementIds);
+    const ac = new AbortController();
+    void syncStopsForSettlements(settlements, ac.signal).then((ok) => {
+      if (ok && !ac.signal.aborted) {
+        loadViewportStopsRef.current?.();
+      }
+    });
+    return () => ac.abort();
+  }, [settlementKey, placesRev]);
 
   // Track in-flight background route-track fetches so regular buses snap to real roads
   const prefetchingRoutesRef = useRef<Set<string>>(new Set());
@@ -2492,16 +2514,26 @@ export function TransportMap({
       return;
     }
 
+    const nw = { Latitude: qBounds.north, Longitude: qBounds.west };
+    const se = { Latitude: qBounds.south, Longitude: qBounds.east };
+
+    const syncedStops = querySyncedStopsInRect(nw, se, settlements);
+    if (syncedStops !== null) {
+      stopsAbortRef.current?.abort();
+      regularStopsRef.current = syncedStops.filter((st) =>
+        isPointInSettlements(st.Point.Latitude, st.Point.Longitude, settlements)
+      );
+      syncRegularStopsSource();
+      resolveVisibleStopTypes();
+      return;
+    }
+
     stopsAbortRef.current?.abort();
     const ac = new AbortController();
     stopsAbortRef.current = ac;
 
     try {
-      const stops = await getStopsInRectangle(
-        { Latitude: qBounds.north, Longitude: qBounds.west },
-        { Latitude: qBounds.south, Longitude: qBounds.east },
-        ac.signal
-      );
+      const stops = await getStopsInRectangle(nw, se, ac.signal);
       if (ac.signal.aborted) return;
       regularStopsRef.current = stops.filter((st) =>
         isPointInSettlements(st.Point.Latitude, st.Point.Longitude, settlements)
@@ -2514,6 +2546,10 @@ export function TransportMap({
       }
     }
   }, [resolveVisibleStopTypes, syncRegularStopsSource]);
+
+  loadViewportStopsRef.current = () => {
+    void refreshRegularStops();
+  };
 
   // Poll live vehicles with crisp binary zoom thresholds (markers fade out over 480ms on threshold cross)
   const pollVehicles = useCallback(async () => {

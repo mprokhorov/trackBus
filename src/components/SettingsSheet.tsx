@@ -18,7 +18,10 @@ import type {
 } from '../types/transport';
 import { ALL_TRANSPORT_TYPES, TRANSPORT_META } from '../types/transport';
 import { getRoutePillStyle } from '../data/minskMetro';
-import { BELARUS_SETTLEMENTS } from '../data/settlements';
+import {
+  SETTLEMENTS_UPDATED_EVENT,
+  getAllSettlements,
+} from '../data/settlements';
 import {
   getClassicDropSvg,
   getVehicleFigureSvg,
@@ -177,15 +180,30 @@ export function SettingsSheet({
     onChangeSettings({ ...settings, selectedSettlementIds: next });
   };
 
-  const filteredSettlements = BELARUS_SETTLEMENTS.filter((s) => {
+  const [allSettlements, setAllSettlements] = useState(() => getAllSettlements());
+
+  useEffect(() => {
+    const syncPlaces = () => setAllSettlements(getAllSettlements());
+    window.addEventListener(SETTLEMENTS_UPDATED_EVENT, syncPlaces);
+    return () => window.removeEventListener(SETTLEMENTS_UPDATED_EVENT, syncPlaces);
+  }, []);
+
+  const filteredSettlements = (() => {
     const q = regionQuery.trim().toLowerCase();
-    if (!q) return true;
-    return (
-      s.name.toLowerCase().includes(q) ||
-      s.subtitle.toLowerCase().includes(q) ||
-      s.region.toLowerCase().includes(q)
-    );
-  });
+    const list = allSettlements.filter((s) => {
+      if (!q) return true;
+      return (
+        s.name.toLowerCase().includes(q) ||
+        s.subtitle.toLowerCase().includes(q) ||
+        s.region.toLowerCase().includes(q)
+      );
+    });
+    if (q) return list;
+    const selectedSet = new Set(settings.selectedSettlementIds);
+    const picked = list.filter((s) => selectedSet.has(s.id));
+    const rest = list.filter((s) => !selectedSet.has(s.id));
+    return picked.concat(rest);
+  })();
 
   const themeOptions: Array<{ id: ThemeMode; label: string; icon: React.ReactNode }> = [
     { id: 'system', label: 'Системная', icon: <IconMonitor size={14} /> },

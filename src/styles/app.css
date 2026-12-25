@@ -3325,7 +3325,8 @@ input[type='range']::-webkit-slider-thumb {
   color: var(--ink-secondary);
 }
 
-.trip-stops-timeline .is-passed-trip-stop {
+.trip-stops-timeline .is-passed-trip-stop,
+.route-stops-timeline .is-passed-trip-stop {
   opacity: 0.56;
 }
 

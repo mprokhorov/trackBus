@@ -32,6 +32,67 @@ export interface ApiStop {
   Bearing: number;
   StopType: number;
   Address: string;
+  PlaceId?: string;
+}
+
+export interface ApiPlace {
+  placeId: number;
+  name: string;
+  region: string;
+  center: [number, number];
+  bbox: [number, number, number, number];
+  defaultZoom: number;
+  radiusKm: number;
+  stopsCount?: number;
+  routesCount?: number;
+}
+
+export interface ApiTripInfoItem {
+  Hour: string;
+  Minutes: string;
+  StopId: string;
+  StopName: string;
+  SortedId: number;
+  TargetTime?: string;
+}
+
+export interface ApiTripInfo {
+  Items: ApiTripInfoItem[];
+  StartStopId?: string;
+  StartStopName?: string;
+  FinishStopId?: string;
+  FinishStopName?: string;
+}
+
+export interface ApiRouteScoreboardStop {
+  StopId: string;
+  Info: number[];
+  InfoM: number[];
+  IsScheduled1: boolean;
+  IsScheduled2: boolean;
+  Depart?: string;
+}
+
+export interface ApiRouteScoreboard {
+  StopsA: ApiRouteScoreboardStop[];
+  StopsB: ApiRouteScoreboardStop[];
+}
+
+export interface ApiVehicleTripStop {
+  RouteId: string;
+  StopId: string;
+  Time: number;
+}
+
+export interface ApiVehicleTripInfo {
+  VehicleId: string;
+  RouteId: string;
+  StartStopName: string;
+  FinishStopName: string;
+  stopinfo: ApiVehicleTripStop[];
+  IsFinish: boolean;
+  TripId: string;
+  Bearing: number;
 }
 
 export interface ApiRouteSummary {
@@ -173,6 +234,7 @@ export interface AppSettings {
 
 export interface Settlement {
   id: string;
+  placeId?: number;
   name: string;
   subtitle: string;
   region: string;
@@ -181,6 +243,8 @@ export interface Settlement {
   radiusKm: number;
   /** [minLng, minLat, maxLng, maxLat] */
   bbox: [number, number, number, number];
+  stopsCount?: number;
+  routesCount?: number;
 }
 
 export interface SelectedRouteState {

@@ -1,4 +1,6 @@
 import type {
+  ApiPlace,
+  ApiRouteScoreboard,
   ApiRouteStops,
   ApiRouteSummary,
   ApiRouteTrack,
@@ -7,7 +9,9 @@ import type {
   ApiScoreboardItem,
   ApiStop,
   ApiTrackPoint,
+  ApiTripInfo,
   ApiVehicle,
+  ApiVehicleTripInfo,
   CatalogRouteEntry,
   GeoPoint,
   RouteDirection,
@@ -21,18 +25,25 @@ import {
   normalizeTransportType,
   normalizeTypographyQuotes,
 } from '../types/transport';
-import { getCombinedSearchCircle, isPointInSettlements } from '../data/settlements';
+import {
+  applySyncedPlaces,
+  getCombinedSearchCircle,
+  hasFreshCachedPlaces,
+  isPointInSettlements,
+} from '../data/settlements';
 import {
   loadCachedTrack,
   loadCachedTracksBatch,
   saveCachedTrack,
 } from '../utils/trackCache';
 import {
+  loadPersistedPlaceStops,
   loadPersistedRouteStops,
   loadPersistedSchedule,
   loadPersistedSchedulesForStop,
   loadPersistedStopRoutes,
   loadPersistedStopsInRect,
+  savePersistedPlaceStops,
   savePersistedRouteStops,
   savePersistedSchedule,
   savePersistedStopRoutes,
@@ -486,6 +497,236 @@ export async function getStopsInRectangle(
   }
 }
 
+const PLACE_STOPS_TTL_MS = 24 * 60 * 60 * 1000;
+const placeStopsMemoryCache = new Map<string, { stops: ApiStop[]; updatedAt: number }>();
+const placeStopsByIdLookup = new Map<string, ApiStop>();
+const inFlightPlaceSync = new Map<string, Promise<boolean>>();
+
+function indexPlaceStopsInMemory(placeId: string, stops: ApiStop[], updatedAt: number): void {
+  placeStopsMemoryCache.set(placeId, { stops, updatedAt });
+  for (const st of stops) {
+    if (st?.StopId) {
+      placeStopsByIdLookup.set(String(st.StopId), st);
+    }
+  }
+}
+
+/**
+ * Fetches all Belarus settlements from the relay's SyncPlaces directory.
+ */
+export async function getPlaces(signal?: AbortSignal): Promise<ApiPlace[]> {
+  const data = await postJson<{ Places?: ApiPlace[] }>(
+    'GetPlaces',
+    {},
+    signal,
+    { suppressErrorAlert: true }
+  );
+  return Array.isArray(data?.Places) ? data.Places : [];
+}
+
+/**
+ * Background refresh of all 126 Belarus settlements into localStorage (24h TTL).
+ */
+let placesRefreshPromise: Promise<void> | null = null;
+export function refreshBelarusPlaces(): Promise<void> {
+  if (hasFreshCachedPlaces()) return Promise.resolve();
+  if (placesRefreshPromise) return placesRefreshPromise;
+  placesRefreshPromise = getPlaces()
+    .then((places) => {
+      if (places.length > 0) {
+        applySyncedPlaces(places);
+      }
+    })
+    .catch(() => {
+      // Silently keep fallback / cached settlements if VPS hasn't updated yet
+    })
+    .finally(() => {
+      placesRefreshPromise = null;
+    });
+  return placesRefreshPromise;
+}
+
+/**
+ * Fetches routes serving the specified Belarus PlaceIds from the relay's RAM directory.
+ */
+export async function getRoutesByPlaces(
+  placeIds: number[],
+  signal?: AbortSignal
+): Promise<ApiRouteSummary[]> {
+  if (placeIds.length === 0) return [];
+  const data = await postJson<{ Routes?: ApiRouteSummary[] }>(
+    'GetRoutesByPlaces',
+    { PlaceIds: placeIds },
+    signal,
+    { suppressErrorAlert: true }
+  );
+  return Array.isArray(data?.Routes) ? data.Routes.map(normalizeRouteSummary) : [];
+}
+
+/**
+ * Syncs all stops for the selected settlements into RAM + IndexedDB via a single GetStopsByPlaces call.
+ * Returns true if every selected settlement is available in local RAM cache, false otherwise.
+ */
+export async function syncStopsForSettlements(
+  settlements: Settlement[],
+  signal?: AbortSignal
+): Promise<boolean> {
+  const placeIds: number[] = [];
+  for (const s of settlements) {
+    if (typeof s.placeId === 'number' && Number.isFinite(s.placeId) && s.placeId > 0) {
+      if (!placeIds.includes(s.placeId)) placeIds.push(s.placeId);
+    } else {
+      return false;
+    }
+  }
+  if (placeIds.length === 0) return false;
+
+  const key = [...placeIds].sort((a, b) => a - b).join(',');
+  const existingPromise = inFlightPlaceSync.get(key);
+  if (existingPromise) return awaitWithSignal(existingPromise, signal);
+
+  const task = (async (): Promise<boolean> => {
+    const now = Date.now();
+    const needNetwork: number[] = [];
+
+    // 1. Hydrate from IndexedDB when missing in RAM
+    await Promise.all(
+      placeIds.map(async (pid) => {
+        const pidStr = String(pid);
+        const mem = placeStopsMemoryCache.get(pidStr);
+        if (mem && now - mem.updatedAt < PLACE_STOPS_TTL_MS) return;
+        const persisted = await loadPersistedPlaceStops(pidStr);
+        if (persisted && persisted.stops.length > 0 && now - persisted.updatedAt < PLACE_STOPS_TTL_MS) {
+          indexPlaceStopsInMemory(pidStr, persisted.stops.map(normalizeStop), persisted.updatedAt);
+          return;
+        }
+        if (persisted && persisted.stops.length > 0 && !mem) {
+          // Keep stale stops in RAM for instant display while refreshing
+          indexPlaceStopsInMemory(pidStr, persisted.stops.map(normalizeStop), persisted.updatedAt);
+        }
+        needNetwork.push(pid);
+      })
+    );
+
+    if (needNetwork.length === 0) return true;
+
+    try {
+      const data = await postJson<{ Stops?: ApiStop[] }>(
+        'GetStopsByPlaces',
+        { PlaceIds: needNetwork },
+        undefined,
+        { suppressErrorAlert: true }
+      );
+      if (!Array.isArray(data?.Stops)) {
+        return placeIds.every((pid) => placeStopsMemoryCache.has(String(pid)));
+      }
+      const grouped = new Map<string, ApiStop[]>();
+      for (const pid of needNetwork) grouped.set(String(pid), []);
+      for (const rawStop of data.Stops) {
+        if (!rawStop?.StopId) continue;
+        const norm = normalizeStop(rawStop);
+        const pidStr = String(norm.PlaceId ?? '');
+        let bucket = grouped.get(pidStr);
+        if (!bucket) {
+          bucket = [];
+          grouped.set(pidStr, bucket);
+        }
+        bucket.push(norm);
+      }
+      const syncedAt = Date.now();
+      for (const pid of needNetwork) {
+        const pidStr = String(pid);
+        const list = grouped.get(pidStr) ?? [];
+        indexPlaceStopsInMemory(pidStr, list, syncedAt);
+        void savePersistedPlaceStops(pidStr, list);
+      }
+      return true;
+    } catch {
+      return placeIds.every((pid) => placeStopsMemoryCache.has(String(pid)));
+    }
+  })().finally(() => {
+    inFlightPlaceSync.delete(key);
+  });
+
+  inFlightPlaceSync.set(key, task);
+  return awaitWithSignal(task, signal);
+}
+
+/**
+ * Synchronously queries synced stops in RAM for the given bounding box.
+ * Returns null if any selected settlement is not yet synced locally.
+ */
+export function querySyncedStopsInRect(
+  nw: GeoPoint,
+  se: GeoPoint,
+  settlements: Settlement[]
+): ApiStop[] | null {
+  if (settlements.length === 0) return null;
+  const buckets: ApiStop[][] = [];
+  for (const s of settlements) {
+    if (typeof s.placeId !== 'number' || s.placeId <= 0) return null;
+    const entry = placeStopsMemoryCache.get(String(s.placeId));
+    if (!entry) return null;
+    buckets.push(entry.stops);
+  }
+
+  const minLat = Math.min(nw.Latitude, se.Latitude);
+  const maxLat = Math.max(nw.Latitude, se.Latitude);
+  const minLng = Math.min(nw.Longitude, se.Longitude);
+  const maxLng = Math.max(nw.Longitude, se.Longitude);
+
+  const seen = new Set<string>();
+  const out: ApiStop[] = [];
+  for (const list of buckets) {
+    for (const st of list) {
+      const lat = st.Point?.Latitude;
+      const lng = st.Point?.Longitude;
+      if (lat < minLat || lat > maxLat || lng < minLng || lng > maxLng) continue;
+      const sid = String(st.StopId);
+      if (seen.has(sid)) continue;
+      seen.add(sid);
+      out.push(st);
+    }
+  }
+  return out;
+}
+
+/**
+ * Instant local/offline stop search across synced settlements in RAM.
+ */
+export function searchSyncedStopsLocally(
+  query: string,
+  settlements: Settlement[],
+  limit = 30
+): ApiStop[] {
+  const q = query.trim().toLowerCase();
+  if (q.length < 2) return [];
+
+  const prefix: ApiStop[] = [];
+  const substr: ApiStop[] = [];
+  const seen = new Set<string>();
+
+  for (const s of settlements) {
+    if (typeof s.placeId !== 'number' || s.placeId <= 0) continue;
+    const entry = placeStopsMemoryCache.get(String(s.placeId));
+    if (!entry) continue;
+    for (const st of entry.stops) {
+      const sid = String(st.StopId);
+      if (seen.has(sid)) continue;
+      const name = st.StopName.toLowerCase();
+      if (name.startsWith(q)) {
+        seen.add(sid);
+        prefix.push(st);
+      } else if (name.includes(q) || (st.Address && st.Address.toLowerCase().includes(q))) {
+        seen.add(sid);
+        substr.push(st);
+      }
+    }
+  }
+
+  return prefix.concat(substr).slice(0, limit);
+}
+
 /**
  * Single stop details.
  */
@@ -493,12 +734,18 @@ export async function getStopInfo(
   stopId: string,
   signal?: AbortSignal
 ): Promise<ApiStop | null> {
-  if (stopInfoCache.has(stopId)) return stopInfoCache.get(stopId)!;
+  const sid = String(stopId);
+  if (stopInfoCache.has(sid)) return stopInfoCache.get(sid)!;
+  const synced = placeStopsByIdLookup.get(sid);
+  if (synced) {
+    stopInfoCache.set(sid, synced);
+    return synced;
+  }
   try {
-    const data = await postJson<ApiStop>('GetStopInfo', { id: stopId }, signal);
+    const data = await postJson<ApiStop>('GetStopInfo', { id: sid }, signal);
     if (data && data.StopId) {
       const clean = normalizeStop(data);
-      stopInfoCache.set(stopId, clean);
+      stopInfoCache.set(sid, clean);
       return clean;
     }
     return null;
@@ -1034,20 +1281,67 @@ export async function searchStopsAndPlaces(
 }
 
 /**
- * Fetch route catalog for selected settlements via GetRectangleRoutes.
- * Splits large settlements into sub-tiles so no routes are missed.
+ * Helper: extracts valid PlaceIds when every settlement in the array has one.
+ */
+function extractAllPlaceIds(settlements: Settlement[]): number[] | null {
+  if (settlements.length === 0) return null;
+  const ids: number[] = [];
+  for (const s of settlements) {
+    if (typeof s.placeId === 'number' && Number.isFinite(s.placeId) && s.placeId > 0) {
+      if (!ids.includes(s.placeId)) ids.push(s.placeId);
+    } else {
+      return null;
+    }
+  }
+  return ids;
+}
+
+/**
+ * Fetch route catalog for selected settlements via single GetRoutesByPlaces call
+ * (falling back to GetRectangleRoutes sub-tiles if relay isn't upgraded yet).
  */
 export async function fetchSettlementsRouteCatalog(
   settlements: Settlement[],
   signal?: AbortSignal
 ): Promise<CatalogRouteEntry[]> {
   const map = new Map<string, CatalogRouteEntry>();
+  const placeIds = extractAllPlaceIds(settlements);
+
+  if (placeIds) {
+    try {
+      const list = await getRoutesByPlaces(placeIds, signal);
+      for (const r of list) {
+        if (!r?.RouteId || !r?.Number) continue;
+        if (!map.has(r.RouteId)) {
+          map.set(r.RouteId, {
+            routeId: String(r.RouteId),
+            type: (r.Type ?? 0) as TransportType,
+            number: String(r.Number),
+            startStopName: r.StartStopName || '',
+            finishStopName: r.FinishStopName || '',
+          });
+        }
+      }
+      if (map.size > 0) {
+        return Array.from(map.values()).sort((a, b) => {
+          const na = parseInt(a.number, 10);
+          const nb = parseInt(b.number, 10);
+          if (!Number.isNaN(na) && !Number.isNaN(nb) && na !== nb) return na - nb;
+          return a.number.localeCompare(b.number, 'ru');
+        });
+      }
+    } catch (err) {
+      if ((err as Error).name === 'AbortError') throw err;
+      // Fall back to GetRectangleRoutes grid below
+    }
+  }
 
   const queries: Array<{ nw: GeoPoint; se: GeoPoint }> = [];
   for (const s of settlements) {
     const [minLng, minLat, maxLng, maxLat] = s.bbox;
     // Subdivide into 2x2 grid for dense areas like Minsk
-    const steps = s.id === 'minsk' || s.id === 'minsk-district' ? 2 : 1;
+    const steps =
+      s.id === 'minsk' || s.id === 'minsk-district' || s.id === '100' || s.id === '613' ? 2 : 1;
     const dLat = (maxLat - minLat) / steps;
     const dLng = (maxLng - minLng) / steps;
     for (let i = 0; i < steps; i++) {
@@ -1099,40 +1393,59 @@ export async function fetchSettlementsRouteCatalog(
 
 /**
  * Resolves the exact set of StopIds served by tram routes (Type === 2) in the active settlements.
- * Runs with gentle concurrency (max 2) so adding many regions at once never triggers server rate-limits.
+ * Uses GetRoutesByPlaces first, falling back to GetRectangleRoutes.
  */
 export async function fetchSettlementTramStopIds(
   settlements: Settlement[],
   signal?: AbortSignal
 ): Promise<string[]> {
   const tramRouteIds = new Set<string>();
-  let sCursor = 0;
+  const placeIds = extractAllPlaceIds(settlements);
+  let loadedByPlaces = false;
 
-  async function settlementWorker() {
-    while (sCursor < settlements.length) {
-      if (signal?.aborted) return;
-      const s = settlements[sCursor++];
-      const [minLng, minLat, maxLng, maxLat] = s.bbox;
-      try {
-        const list = await getRectangleRoutes(
-          { Latitude: maxLat, Longitude: minLng },
-          { Latitude: minLat, Longitude: maxLng },
-          signal
-        );
-        for (const r of list) {
-          if (r?.Type === 2 && r?.RouteId) {
-            tramRouteIds.add(String(r.RouteId));
-          }
+  if (placeIds) {
+    try {
+      const list = await getRoutesByPlaces(placeIds, signal);
+      for (const r of list) {
+        if (r?.Type === 2 && r?.RouteId) {
+          tramRouteIds.add(String(r.RouteId));
         }
-      } catch {
-        // ignore individual settlement failure
       }
+      loadedByPlaces = list.length > 0;
+    } catch (err) {
+      if ((err as Error).name === 'AbortError') throw err;
     }
   }
 
-  await Promise.all(
-    Array.from({ length: Math.min(2, settlements.length) }, settlementWorker)
-  );
+  if (!loadedByPlaces) {
+    let sCursor = 0;
+
+    async function settlementWorker() {
+      while (sCursor < settlements.length) {
+        if (signal?.aborted) return;
+        const s = settlements[sCursor++];
+        const [minLng, minLat, maxLng, maxLat] = s.bbox;
+        try {
+          const list = await getRectangleRoutes(
+            { Latitude: maxLat, Longitude: minLng },
+            { Latitude: minLat, Longitude: maxLng },
+            signal
+          );
+          for (const r of list) {
+            if (r?.Type === 2 && r?.RouteId) {
+              tramRouteIds.add(String(r.RouteId));
+            }
+          }
+        } catch {
+          // ignore individual settlement failure
+        }
+      }
+    }
+
+    await Promise.all(
+      Array.from({ length: Math.min(2, settlements.length) }, settlementWorker)
+    );
+  }
 
   if (tramRouteIds.size === 0 || signal?.aborted) return [];
 
@@ -1304,10 +1617,94 @@ function circularMinuteDelta(fromMin: number, toMin: number): number {
   return d;
 }
 
+const tripScheduleCache = new Map<string, ApiTripInfo>();
+
+/**
+ * Full stop-by-stop timetable for a specific trip in a single gRPC call.
+ */
+export async function getTripSchedule(
+  tripId: string | number,
+  signal?: AbortSignal
+): Promise<ApiTripInfo> {
+  const key = String(tripId).trim();
+  const cached = tripScheduleCache.get(key);
+  if (cached) return cached;
+  const numId = Number(key);
+  const data = await postJson<ApiTripInfo>(
+    'GetTripSchedule',
+    { id: Number.isFinite(numId) ? numId : key },
+    signal,
+    { suppressErrorAlert: true }
+  );
+  const normalized: ApiTripInfo = {
+    ...data,
+    Items: Array.isArray(data?.Items)
+      ? data.Items.map((it) => ({
+          ...it,
+          StopName: normalizeTypographyQuotes(it?.StopName),
+        }))
+      : [],
+  };
+  if (normalized.Items.length > 0) {
+    tripScheduleCache.set(key, normalized);
+    if (tripScheduleCache.size > 200) {
+      const oldest = tripScheduleCache.keys().next().value;
+      if (oldest) tripScheduleCache.delete(oldest);
+    }
+  }
+  return normalized;
+}
+
+/**
+ * Exact server-computed ETAs for all stops of a route (both directions).
+ */
+export async function getScoreboardByRoute(
+  routeId: string | number,
+  signal?: AbortSignal
+): Promise<ApiRouteScoreboard> {
+  const numId = Number(routeId);
+  const data = await postJson<ApiRouteScoreboard>(
+    'GetScoreboardByRoute',
+    { RouteId: Number.isFinite(numId) ? numId : routeId },
+    signal,
+    { suppressErrorAlert: true }
+  );
+  return {
+    StopsA: Array.isArray(data?.StopsA) ? data.StopsA : [],
+    StopsB: Array.isArray(data?.StopsB) ? data.StopsB : [],
+  };
+}
+
+/**
+ * Exact server-computed countdown (in seconds) for upcoming stops of a specific vehicle.
+ */
+export async function getVehicleTripInfo(
+  vehicleId: string | number,
+  routeId: string | number,
+  stopId: string | number = 0,
+  signal?: AbortSignal
+): Promise<ApiVehicleTripInfo[]> {
+  const numVid = Number(vehicleId);
+  const numRid = Number(routeId);
+  const numSid = Number(stopId);
+  const data = await postJson<{ Items?: ApiVehicleTripInfo[] }>(
+    'GetVehicleTripInfo',
+    {
+      VehicleId: Number.isFinite(numVid) ? numVid : vehicleId,
+      StopId: Number.isFinite(numSid) ? numSid : stopId,
+      EndStopName: '',
+      RouteId: Number.isFinite(numRid) ? numRid : routeId,
+    },
+    signal,
+    { suppressErrorAlert: true }
+  );
+  return Array.isArray(data?.Items) ? data.Items : [];
+}
+
 /**
  * Resolves the full list of stops and exact arrival times for a specific scheduled trip
- * clicked inside a stop's timetable. Uses cached GetRouteStops + parallel cached GetSchedule
- * calls, matching exact TripId first and falling back to monotonic time progression.
+ * clicked inside a stop's timetable. Tries 1-call GetTripSchedule first and falls back
+ * seamlessly to parallel cached GetSchedule stitching if TripId is missing or unavailable.
  */
 export async function getTripStopSchedule(params: {
   routeId: string;
@@ -1321,7 +1718,72 @@ export async function getTripStopSchedule(params: {
   stops: TripStopArrival[];
 }> {
   const { routeId, currentStopId, clickedItem, finishStopName, matchesDay, signal } = params;
-  const rs = await getRouteStops(routeId, signal);
+  const clickedTripId = clickedItem.TripId ? String(clickedItem.TripId).trim() : '';
+  const hasRealTripId = clickedTripId !== '' && clickedTripId !== '0' && clickedTripId !== '-1';
+
+  const [rs, tripInfo] = await Promise.all([
+    getRouteStops(routeId, signal),
+    hasRealTripId
+      ? getTripSchedule(clickedTripId, signal).catch(() => null)
+      : Promise.resolve(null),
+  ]);
+
+  if (tripInfo && tripInfo.Items.length >= 2) {
+    const stopLookup = new Map<string, ApiStop>();
+    for (const st of rs.StopsA) stopLookup.set(String(st.StopId), st);
+    for (const st of rs.StopsB) stopLookup.set(String(st.StopId), st);
+
+    let overlapA = 0;
+    let overlapB = 0;
+    const setA = new Set(rs.StopsA.map((s) => String(s.StopId)));
+    const setB = new Set(rs.StopsB.map((s) => String(s.StopId)));
+    for (const it of tripInfo.Items) {
+      const sid = String(it.StopId);
+      if (setA.has(sid)) overlapA++;
+      if (setB.has(sid)) overlapB++;
+    }
+
+    const direction: RouteDirection =
+      overlapA > overlapB
+        ? 'A'
+        : overlapB > overlapA
+        ? 'B'
+        : resolveDirectionFromRouteStops(rs, {
+            stopId: currentStopId,
+            finishStopName,
+            upstreamDirection: clickedItem.IsDirect,
+          });
+
+    const hasSortedId = tripInfo.Items.some((it) => (it.SortedId ?? 0) > 0);
+    const orderedItems = hasSortedId
+      ? [...tripInfo.Items].sort((a, b) => (a.SortedId ?? 0) - (b.SortedId ?? 0))
+      : tripInfo.Items;
+
+    const mappedStops: TripStopArrival[] = orderedItems.map((it) => {
+      const sid = String(it.StopId);
+      const found = stopLookup.get(sid) ?? placeStopsByIdLookup.get(sid);
+      const stop: ApiStop = found ?? {
+        StopId: sid,
+        StopName: it.StopName || '',
+        Point: { Latitude: 0, Longitude: 0 },
+        Bearing: 0,
+        StopType: 0,
+        Address: '',
+      };
+      const hasTime = it.Hour !== '' && it.Minutes !== '';
+      return {
+        stop,
+        time: hasTime ? `${padTwo(it.Hour)}:${padTwo(it.Minutes)}` : null,
+        minutesTotal: hasTime ? (Number(it.Hour) || 0) * 60 + (Number(it.Minutes) || 0) : null,
+        isCurrentStop: sid === String(currentStopId),
+      };
+    });
+
+    if (mappedStops.length >= 2) {
+      return { direction, stops: mappedStops };
+    }
+  }
+
   const direction = resolveDirectionFromRouteStops(rs, {
     stopId: currentStopId,
     finishStopName,
@@ -1377,8 +1839,6 @@ export async function getTripStopSchedule(params: {
     Array.from({ length: Math.min(CONCURRENCY, orderedStops.length) }, worker)
   );
 
-  const clickedTripId = clickedItem.TripId ? String(clickedItem.TripId).trim() : '';
-  const hasRealTripId = clickedTripId !== '' && clickedTripId !== '0' && clickedTripId !== '-1';
   const anchorMinutes = scheduleItemMinutes(clickedItem);
   const currentIdx = orderedStops.findIndex(
     (s) => String(s.StopId) === String(currentStopId)

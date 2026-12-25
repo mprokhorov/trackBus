@@ -14,10 +14,14 @@ import { RouteEndpoints } from './RouteEndpoints';
 import { RoutePill } from './RoutePill';
 import { AnimatedSheetBody, useSheetDragClose, type SheetNavMode } from './SheetMotion';
 import type {
+  ApiRouteScoreboard,
+  ApiRouteScoreboardStop,
   ApiRouteStops,
   ApiRouteTrack,
   ApiStop,
   ApiVehicle,
+  ApiVehicleTripInfo,
+  EtaStatus,
   FavoriteRoute,
   RouteDirection,
   SelectedRouteState,
@@ -33,6 +37,8 @@ import {
   getRouteStops,
   getRouteTrack,
   getRouteVehicles,
+  getScoreboardByRoute,
+  getVehicleTripInfo,
   resolveVehicleDirection,
 } from '../api/transportApi';
 import {
@@ -41,7 +47,11 @@ import {
   resolveMinskMetroLine,
 } from '../data/minskMetro';
 import { triggerHaptic } from '../utils/haptics';
-import { computeRouteStopsEtas, motionEngine } from '../utils/motionEngine';
+import {
+  computeRouteStopsEtas,
+  motionEngine,
+  type StopRouteEta,
+} from '../utils/motionEngine';
 
 interface RouteSheetProps {
   route: SelectedRouteState;
@@ -63,6 +73,44 @@ interface RouteSheetProps {
   onSelectStopFromRoute: (stop: ApiStop) => void;
   onShowFullRoute: () => void;
   onClose: () => void;
+}
+
+function formatServerScoreboardStopEta(
+  entry: ApiRouteScoreboardStop,
+  elapsedSec: number
+): StopRouteEta | null {
+  const infoM0 = entry.InfoM?.[0];
+  const rawSec1 =
+    entry.Info?.[0] !== undefined && entry.Info[0] >= 0 ? entry.Info[0] : undefined;
+  const rawMin1 = infoM0 !== undefined && infoM0 >= 0 ? infoM0 : undefined;
+  const departFlag = (entry.Depart ?? '').trim().toUpperCase();
+
+  if (infoM0 === -2 || infoM0 === -3 || departFlag === 'A' || departFlag === 'D') {
+    return { minutes: 0, isArriving: true, status: 'arriving', distM: 0 };
+  }
+  if (infoM0 === -1 || infoM0 === 0) {
+    return { minutes: 0, isArriving: true, status: 'under_min', distM: 0 };
+  }
+  if (rawSec1 !== undefined) {
+    const remainingSec = Math.max(0, rawSec1 - elapsedSec);
+    if (remainingSec < 60) {
+      return { minutes: 0, isArriving: true, status: 'under_min', distM: 0 };
+    }
+    const serverUsesRound =
+      rawMin1 !== undefined && rawSec1 >= 60 && Math.round(rawSec1 / 60) === rawMin1;
+    const minutes = serverUsesRound
+      ? Math.max(1, Math.round(remainingSec / 60))
+      : Math.max(1, Math.floor(remainingSec / 60));
+    return { minutes, isArriving: false, status: 'minutes', distM: 0 };
+  }
+  if (rawMin1 !== undefined) {
+    const adjusted = Math.max(0, rawMin1 - Math.floor(elapsedSec / 60));
+    if (adjusted <= 0) {
+      return { minutes: 0, isArriving: true, status: 'under_min', distM: 0 };
+    }
+    return { minutes: adjusted, isArriving: false, status: 'minutes', distM: 0 };
+  }
+  return null;
 }
 
 export function RouteSheet({
@@ -97,6 +145,17 @@ export function RouteSheet({
   const [routeVehicles, setRouteVehicles] = useState<
     Array<{ vehicle: ApiVehicle; direction: RouteDirection }>
   >([]);
+  const [routeScoreboard, setRouteScoreboard] = useState<{
+    routeId: string;
+    data: ApiRouteScoreboard;
+    fetchedAt: number;
+  } | null>(null);
+  const [vehicleTripInfo, setVehicleTripInfo] = useState<{
+    vehicleId: string;
+    routeId: string;
+    data: ApiVehicleTripInfo;
+    fetchedAt: number;
+  } | null>(null);
   const [loading, setLoading] = useState(() => !initialStopsCached);
   const [flipCount, setFlipCount] = useState(0);
   const [tick, setTick] = useState(0);
@@ -147,17 +206,25 @@ export function RouteSheet({
     };
   }, [route.routeId]);
 
-  // Fetch route track and poll live vehicles of this route for per-stop arrival ETAs (chained 3s cadence)
+  const activeVehicleId = activeVehicle ? String(activeVehicle.VehicleId) : null;
+
+  // Fetch route track and poll live vehicles + exact server ETAs (GetScoreboardByRoute / GetVehicleTripInfo)
   useEffect(() => {
     if (route.type === 4) {
       setRouteTrack(null);
       setRouteVehicles([]);
+      setRouteScoreboard(null);
+      setVehicleTripInfo(null);
       return;
     }
 
     const ac = new AbortController();
     let trackLocal: ApiRouteTrack | null = getCachedRouteTrack(route.routeId) ?? null;
     setRouteTrack(trackLocal);
+    setRouteScoreboard((prev) => (prev?.routeId === route.routeId ? prev : null));
+    setVehicleTripInfo((prev) =>
+      prev?.routeId === route.routeId && prev?.vehicleId === activeVehicleId ? prev : null
+    );
     let nextTimer: number | null = null;
     let disposed = false;
 
@@ -168,7 +235,7 @@ export function RouteSheet({
         nextTimer = null;
         if (!document.hidden) void pollRouteLive();
         else scheduleNext();
-      }, 3000);
+      }, 4000);
     };
 
     const pollRouteLive = async () => {
@@ -178,19 +245,58 @@ export function RouteSheet({
           if (ac.signal.aborted) return;
           setRouteTrack(trackLocal);
         }
-        const rawList = await getRouteVehicles(route.routeId, ac.signal);
+
+        const [vehiclesRes, scoreboardRes, tripInfoRes] = await Promise.allSettled([
+          getRouteVehicles(route.routeId, ac.signal),
+          getScoreboardByRoute(route.routeId, ac.signal),
+          activeVehicleId
+            ? getVehicleTripInfo(activeVehicleId, route.routeId, 0, ac.signal)
+            : Promise.resolve(null),
+        ]);
         if (ac.signal.aborted) return;
-        const now = performance.now();
-        const mapped = rawList.map((v) => {
-          const dir = resolveVehicleDirection(
-            v,
-            trackLocal,
-            motionEngine.getDirectionHint(String(v.VehicleId))
-          );
-          motionEngine.ingestVehicle(v, dir, trackLocal, now);
-          return { vehicle: v, direction: dir };
-        });
-        setRouteVehicles(mapped);
+
+        const nowPerf = performance.now();
+        const nowWall = Date.now();
+
+        if (vehiclesRes.status === 'fulfilled') {
+          const mapped = vehiclesRes.value.map((v) => {
+            const dir = resolveVehicleDirection(
+              v,
+              trackLocal,
+              motionEngine.getDirectionHint(String(v.VehicleId))
+            );
+            motionEngine.ingestVehicle(v, dir, trackLocal, nowPerf);
+            return { vehicle: v, direction: dir };
+          });
+          setRouteVehicles(mapped);
+        }
+
+        if (scoreboardRes.status === 'fulfilled') {
+          const sb = scoreboardRes.value;
+          if (sb.StopsA.length > 0 || sb.StopsB.length > 0) {
+            setRouteScoreboard({
+              routeId: route.routeId,
+              data: sb,
+              fetchedAt: nowWall,
+            });
+          }
+        }
+
+        if (activeVehicleId && tripInfoRes.status === 'fulfilled' && Array.isArray(tripInfoRes.value)) {
+          const list = tripInfoRes.value;
+          const exact =
+            list.find(
+              (item) => String(item.RouteId) === String(route.routeId) && item.stopinfo.length > 0
+            ) ?? list.find((item) => item.stopinfo.length > 0);
+          if (exact) {
+            setVehicleTripInfo({
+              vehicleId: activeVehicleId,
+              routeId: route.routeId,
+              data: exact,
+              fetchedAt: nowWall,
+            });
+          }
+        }
       } catch {
         // Keep last known ETAs on transient network blip
       } finally {
@@ -219,7 +325,7 @@ export function RouteSheet({
       window.removeEventListener('focus', onWake);
       window.removeEventListener('pageshow', onWake);
     };
-  }, [route.routeId, route.type]);
+  }, [route.routeId, route.type, activeVehicleId]);
 
   const metroLine =
     route.type === 4
@@ -272,20 +378,140 @@ export function RouteSheet({
     '';
   const endpointsLoading = loading && (!startStopName || !finishStopName);
 
-  const stopEtas = useMemo(() => {
+  const { stopEtas, passedStopIndices, etaSource } = useMemo((): {
+    stopEtas: Map<number, StopRouteEta>;
+    passedStopIndices: Set<number>;
+    etaSource: 'vehicle' | 'server' | 'estimate';
+  } => {
     void tick;
-    if (route.type === 4 || stopsList.length === 0 || !routeTrack || routeVehicles.length === 0) {
-      return new Map();
+    const emptyPassed = new Set<number>();
+    if (route.type === 4 || stopsList.length === 0) {
+      return { stopEtas: new Map(), passedStopIndices: emptyPassed, etaSource: 'estimate' };
     }
-    return computeRouteStopsEtas({
-      stops: stopsList,
-      track: routeTrack,
-      vehicles: routeVehicles,
-      routeId: route.routeId,
-      direction: effectiveDir,
-      type: route.type,
-    });
-  }, [stopsList, routeTrack, routeVehicles, route.routeId, effectiveDir, route.type, tick]);
+
+    const nowWall = Date.now();
+
+    // Priority 1: Exact countdown for the tapped vehicle (GetVehicleTripInfo)
+    if (
+      activeVehicleId &&
+      vehicleTripInfo &&
+      vehicleTripInfo.vehicleId === activeVehicleId &&
+      vehicleTripInfo.routeId === route.routeId &&
+      vehicleTripInfo.data.stopinfo.length > 0
+    ) {
+      const elapsedSec = Math.max(0, (nowWall - vehicleTripInfo.fetchedAt) / 1000);
+      const upcoming = vehicleTripInfo.data.stopinfo;
+      const mapped = new Map<number, StopRouteEta>();
+      let cursor = 0;
+      let firstUpcomingIdx = -1;
+
+      for (let i = 0; i < stopsList.length; i++) {
+        const sid = String(stopsList[i].StopId);
+        let matchIdx = -1;
+        for (let j = cursor; j < upcoming.length; j++) {
+          if (String(upcoming[j].StopId) === sid) {
+            matchIdx = j;
+            break;
+          }
+        }
+        if (matchIdx >= 0) {
+          const entry = upcoming[matchIdx];
+          cursor = matchIdx + 1;
+          if (entry.Time > 0) {
+            const remSec = Math.max(0, entry.Time - elapsedSec);
+            let status: EtaStatus;
+            let isArriving: boolean;
+            let minutes: number;
+            if (remSec <= 25) {
+              status = 'arriving';
+              isArriving = true;
+              minutes = 0;
+            } else if (remSec < 60) {
+              status = 'under_min';
+              isArriving = true;
+              minutes = 0;
+            } else {
+              status = 'minutes';
+              isArriving = false;
+              minutes = Math.max(1, Math.round(remSec / 60));
+            }
+            if (firstUpcomingIdx === -1) firstUpcomingIdx = i;
+            mapped.set(i, { minutes, isArriving, status, distM: 0 });
+          }
+        }
+      }
+
+      if (mapped.size > 0) {
+        const passed = new Set<number>();
+        if (firstUpcomingIdx > 0) {
+          for (let i = 0; i < firstUpcomingIdx; i++) passed.add(i);
+        }
+        return { stopEtas: mapped, passedStopIndices: passed, etaSource: 'vehicle' };
+      }
+    }
+
+    // Priority 2: Exact server route scoreboard (GetScoreboardByRoute)
+    if (routeScoreboard && routeScoreboard.routeId === route.routeId) {
+      const serverStops =
+        effectiveDir === 'A' ? routeScoreboard.data.StopsA : routeScoreboard.data.StopsB;
+      if (serverStops.length > 0) {
+        const elapsedSec = Math.max(0, (nowWall - routeScoreboard.fetchedAt) / 1000);
+        const mapped = new Map<number, StopRouteEta>();
+        let cursor = 0;
+        for (let i = 0; i < stopsList.length; i++) {
+          const sid = String(stopsList[i].StopId);
+          let matchIdx = -1;
+          for (let j = cursor; j < serverStops.length; j++) {
+            if (String(serverStops[j].StopId) === sid) {
+              matchIdx = j;
+              break;
+            }
+          }
+          if (matchIdx === -1) {
+            // Secondary lookup in case server list order differs slightly
+            matchIdx = serverStops.findIndex((s) => String(s.StopId) === sid);
+          } else {
+            cursor = matchIdx + 1;
+          }
+          if (matchIdx >= 0) {
+            const eta = formatServerScoreboardStopEta(serverStops[matchIdx], elapsedSec);
+            if (eta) mapped.set(i, eta);
+          }
+        }
+        if (mapped.size > 0) {
+          return { stopEtas: mapped, passedStopIndices: emptyPassed, etaSource: 'server' };
+        }
+      }
+    }
+
+    // Priority 3: Graceful local speed-estimate fallback
+    if (!routeTrack || routeVehicles.length === 0) {
+      return { stopEtas: new Map(), passedStopIndices: emptyPassed, etaSource: 'estimate' };
+    }
+    return {
+      stopEtas: computeRouteStopsEtas({
+        stops: stopsList,
+        track: routeTrack,
+        vehicles: routeVehicles,
+        routeId: route.routeId,
+        direction: effectiveDir,
+        type: route.type,
+      }),
+      passedStopIndices: emptyPassed,
+      etaSource: 'estimate',
+    };
+  }, [
+    stopsList,
+    routeTrack,
+    routeVehicles,
+    routeScoreboard,
+    vehicleTripInfo,
+    activeVehicleId,
+    route.routeId,
+    effectiveDir,
+    route.type,
+    tick,
+  ]);
 
   const favKey = makeFavoriteRouteKey(route.routeId, effectiveDir);
   const isFavThisDir = favoriteRoutes.some((f) => f.key === favKey);
@@ -349,6 +575,12 @@ export function RouteSheet({
   const isStopsLoading = loading || loadedStopsRouteId !== route.routeId;
   const navClass =
     navMode === 'push' ? 'is-nav-push' : navMode === 'pop' ? 'is-nav-pop' : '';
+  const etaTooltip =
+    etaSource === 'vehicle'
+      ? 'Время прибытия выбранного ТС по данным сервера'
+      : etaSource === 'server'
+      ? 'Время прибытия ближайшего ТС по данным сервера'
+      : 'Расчётное время до прибытия ближайшего ТС этого маршрута';
 
   return (
     <section
@@ -534,12 +766,13 @@ export function RouteSheet({
               const isLast = idx === stopsList.length - 1;
               const cleanAddr = formatStopAddress(st.Address);
               const eta = stopEtas.get(idx);
+              const isPassed = passedStopIndices.has(idx);
               const transfers =
                 route.type === 4 || st.StopType === 2 ? getMetroStationTransfers(st.StopName) : [];
               return (
                 <li
                   key={`${st.StopId}-${idx}`}
-                  className="timeline-item list-item-enter"
+                  className={`timeline-item list-item-enter ${isPassed ? 'is-passed-trip-stop' : ''}`}
                   style={{ '--stagger-i': Math.min(idx, 10) } as CSSProperties}
                 >
                   <button
@@ -571,7 +804,7 @@ export function RouteSheet({
                     {eta ? (
                       <span
                         className={`timeline-eta-chip mono-num ${eta.isArriving ? 'is-arriving' : ''}`}
-                        title="Расчётное время до прибытия ближайшего ТС этого маршрута"
+                        title={etaTooltip}
                       >
                         <EtaText
                           minutes={eta.minutes}

@@ -39,6 +39,12 @@ const METHOD_LABELS: Record<string, string> = {
   GetRouteStops: 'Остановки маршрута',
   GetStopInfo: 'Инфо об остановке',
   Search: 'Поиск',
+  GetPlaces: 'Населённые пункты',
+  GetRoutesByPlaces: 'Каталог маршрутов',
+  GetStopsByPlaces: 'Справочник остановок',
+  GetTripSchedule: 'Расписание рейса',
+  GetScoreboardByRoute: 'Прогноз по маршруту',
+  GetVehicleTripInfo: 'Прогноз по ТС',
 };
 
 function labelForMethod(method: string): string {

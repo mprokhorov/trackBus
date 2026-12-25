@@ -9,7 +9,7 @@ import {
   normalizeTransportType,
   normalizeTypographyQuotes,
 } from '../types/transport';
-import { DEFAULT_SETTLEMENT_IDS } from '../data/settlements';
+import { DEFAULT_SETTLEMENT_IDS, migrateSettlementIds } from '../data/settlements';
 
 const KEYS = {
   FAV_STOPS: 'tby_fav_stops_v1',
@@ -130,7 +130,7 @@ function normalizeSettings(raw: LegacySettings | undefined): AppSettings {
         : [...ALL_TRANSPORT_TYPES],
     selectedSettlementIds:
       Array.isArray(src.selectedSettlementIds) && src.selectedSettlementIds.length > 0
-        ? src.selectedSettlementIds
+        ? migrateSettlementIds(src.selectedSettlementIds)
         : [...DEFAULT_SETTLEMENT_IDS],
   };
 }

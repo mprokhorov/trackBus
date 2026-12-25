@@ -1,203 +1,500 @@
-import type { Settlement } from '../types/transport';
+import type { ApiPlace, Settlement } from '../types/transport';
 
-export const BELARUS_SETTLEMENTS: Settlement[] = [
+export const SETTLEMENTS_UPDATED_EVENT = 'tby-settlements-updated';
+
+const PLACES_STORAGE_KEY = 'tby_places_v1';
+const PLACES_TTL_MS = 24 * 60 * 60 * 1000;
+
+export const LEGACY_SETTLEMENT_ID_MAP: Record<string, string[]> = {
+  minsk: ['100'],
+  'minsk-district': ['613'],
+  'dzerzhinsk-fanipol': ['606'],
+  'smolevichi-zhodino': ['619', '661'],
+  borisov: ['603'],
+  molodechno: ['614'],
+  soligorsk: ['621'],
+  brest: ['200', '204'],
+  baranovichi: ['241', '202'],
+  pinsk: ['271', '216'],
+  vitebsk: ['300', '305'],
+  'polotsk-novopolotsk': ['351', '314'],
+  orsha: ['313'],
+  gomel: ['400', '405'],
+  mozyr: ['415', '411'],
+  grodno: ['500', '505'],
+  lida: ['511'],
+  mogilev: ['700', '716'],
+  bobruisk: ['741', '703'],
+};
+
+const CURATED_SUBTITLES: Record<string, string> = {
+  '100': 'Город в пределах МКАД и микрорайоны',
+  '613': 'Боровляны, Лесной, Колодищи, Ждановичи, Заславль, Мачулищи, Сеница',
+};
+
+export const FALLBACK_SETTLEMENTS: Settlement[] = [
   {
-    id: 'minsk',
+    id: '100',
+    placeId: 100,
     name: 'Минск',
-    subtitle: 'Город в пределах МКАД и микрорайоны',
-    region: 'Минская область',
-    center: [27.559, 53.9006],
+    subtitle: CURATED_SUBTITLES['100'],
+    region: 'Минск',
+    center: [27.562, 53.902],
     defaultZoom: 12.2,
     radiusKm: 18,
     bbox: [27.38, 53.81, 27.73, 53.98],
   },
   {
-    id: 'minsk-district',
+    id: '613',
+    placeId: 613,
     name: 'Минский район',
-    subtitle: 'Боровляны, Лесной, Колодищи, Ждановичи, Заславль, Мачулищи, Сеница',
+    subtitle: CURATED_SUBTITLES['613'],
     region: 'Минская область',
-    center: [27.62, 53.95],
+    center: [27.523, 54.002],
     defaultZoom: 11.4,
     radiusKm: 36,
-    bbox: [27.10, 53.65, 28.05, 54.18],
+    bbox: [27.1, 53.65, 28.05, 54.18],
   },
   {
-    id: 'dzerzhinsk-fanipol',
-    name: 'Фаниполь и Дзержинск',
-    subtitle: 'Юго-западный пригород Минска',
-    region: 'Минская область',
-    center: [27.24, 53.72],
-    defaultZoom: 11.8,
-    radiusKm: 18,
-    bbox: [27.02, 53.62, 27.42, 53.82],
-  },
-  {
-    id: 'smolevichi-zhodino',
-    name: 'Смолевичи и Жодино',
-    subtitle: 'Северо-восточное направление (М1/Р53)',
-    region: 'Минская область',
-    center: [28.20, 54.06],
-    defaultZoom: 11.6,
-    radiusKm: 24,
-    bbox: [27.95, 53.95, 28.45, 54.18],
-  },
-  {
-    id: 'borisov',
-    name: 'Борисов',
-    subtitle: 'Город и ближайшие пригороды',
-    region: 'Минская область',
-    center: [28.505, 54.228],
-    defaultZoom: 12.5,
-    radiusKm: 16,
-    bbox: [28.35, 54.14, 28.66, 54.32],
-  },
-  {
-    id: 'molodechno',
-    name: 'Молодечно',
-    subtitle: 'Город и район',
-    region: 'Минская область',
-    center: [26.854, 54.316],
-    defaultZoom: 12.6,
-    radiusKm: 14,
-    bbox: [26.72, 54.24, 26.98, 54.39],
-  },
-  {
-    id: 'soligorsk',
-    name: 'Солигорск',
-    subtitle: 'Город и ближайший район',
-    region: 'Минская область',
-    center: [27.542, 52.788],
-    defaultZoom: 12.6,
-    radiusKm: 14,
-    bbox: [27.42, 52.70, 27.68, 52.87],
-  },
-  {
-    id: 'brest',
+    id: '200',
+    placeId: 200,
     name: 'Брест',
-    subtitle: 'Город и Брестский район',
+    subtitle: 'Брестская область',
     region: 'Брестская область',
-    center: [23.688, 52.098],
+    center: [23.685, 52.094],
     defaultZoom: 12.4,
-    radiusKm: 22,
-    bbox: [23.52, 51.98, 23.92, 52.22],
+    radiusKm: 16,
+    bbox: [23.56, 52.02, 23.84, 52.18],
   },
   {
-    id: 'baranovichi',
+    id: '300',
+    placeId: 300,
+    name: 'Витебск',
+    subtitle: 'Витебская область',
+    region: 'Витебская область',
+    center: [30.203, 55.184],
+    defaultZoom: 12.4,
+    radiusKm: 16,
+    bbox: [30.08, 55.12, 30.34, 55.26],
+  },
+  {
+    id: '400',
+    placeId: 400,
+    name: 'Гомель',
+    subtitle: 'Гомельская область',
+    region: 'Гомельская область',
+    center: [31.014, 52.424],
+    defaultZoom: 12.4,
+    radiusKm: 16,
+    bbox: [30.86, 52.34, 31.14, 52.52],
+  },
+  {
+    id: '500',
+    placeId: 500,
+    name: 'Гродно',
+    subtitle: 'Гродненская область',
+    region: 'Гродненская область',
+    center: [23.83, 53.678],
+    defaultZoom: 12.4,
+    radiusKm: 16,
+    bbox: [23.72, 53.6, 23.95, 53.76],
+  },
+  {
+    id: '700',
+    placeId: 700,
+    name: 'Могилёв',
+    subtitle: 'Могилевская область',
+    region: 'Могилевская область',
+    center: [30.331, 53.895],
+    defaultZoom: 12.4,
+    radiusKm: 16,
+    bbox: [30.2, 53.82, 30.46, 53.97],
+  },
+  {
+    id: '241',
+    placeId: 241,
     name: 'Барановичи',
-    subtitle: 'Город и ближайший пригород',
+    subtitle: 'Брестская область',
     region: 'Брестская область',
-    center: [26.014, 53.133],
+    center: [26.018, 53.132],
     defaultZoom: 12.6,
     radiusKm: 14,
     bbox: [25.88, 53.05, 26.16, 53.21],
   },
   {
-    id: 'pinsk',
-    name: 'Пинск',
-    subtitle: 'Город и ближайший пригород',
+    id: '202',
+    placeId: 202,
+    name: 'Барановичский район',
+    subtitle: 'Брестская область',
     region: 'Брестская область',
-    center: [26.102, 52.122],
-    defaultZoom: 12.6,
-    radiusKm: 14,
-    bbox: [25.96, 52.05, 26.24, 52.20],
+    center: [25.913, 53.151],
+    defaultZoom: 11.4,
+    radiusKm: 28,
+    bbox: [25.6, 52.9, 26.25, 53.35],
   },
   {
-    id: 'vitebsk',
-    name: 'Витебск',
-    subtitle: 'Город и Витебский район',
-    region: 'Витебская область',
-    center: [30.204, 55.190],
-    defaultZoom: 12.4,
-    radiusKm: 22,
-    bbox: [30.02, 55.08, 30.38, 55.34],
-  },
-  {
-    id: 'polotsk-novopolotsk',
-    name: 'Полоцк и Новополоцк',
-    subtitle: 'Агломерация двух городов',
-    region: 'Витебская область',
-    center: [28.70, 55.51],
-    defaultZoom: 12.0,
-    radiusKm: 18,
-    bbox: [28.50, 55.43, 28.92, 55.60],
-  },
-  {
-    id: 'orsha',
-    name: 'Орша',
-    subtitle: 'Город и пригород',
-    region: 'Витебская область',
-    center: [30.425, 54.508],
-    defaultZoom: 12.6,
-    radiusKm: 14,
-    bbox: [30.30, 54.42, 30.56, 54.60],
-  },
-  {
-    id: 'gomel',
-    name: 'Гомель',
-    subtitle: 'Город и Гомельский район',
-    region: 'Гомельская область',
-    center: [30.975, 52.434],
-    defaultZoom: 12.4,
-    radiusKm: 22,
-    bbox: [30.78, 52.31, 31.18, 52.56],
-  },
-  {
-    id: 'mozyr',
-    name: 'Мозырь и Калинковичи',
-    subtitle: 'Мозырская агломерация',
-    region: 'Гомельская область',
-    center: [29.26, 52.06],
-    defaultZoom: 12.0,
-    radiusKm: 18,
-    bbox: [29.10, 51.96, 29.45, 52.18],
-  },
-  {
-    id: 'grodno',
-    name: 'Гродно',
-    subtitle: 'Город и Гродненский район',
-    region: 'Гродненская область',
-    center: [23.825, 53.688],
-    defaultZoom: 12.4,
-    radiusKm: 20,
-    bbox: [23.66, 53.56, 24.02, 53.80],
-  },
-  {
-    id: 'lida',
-    name: 'Лида',
-    subtitle: 'Город и пригород',
-    region: 'Гродненская область',
-    center: [25.299, 53.888],
-    defaultZoom: 12.6,
-    radiusKm: 14,
-    bbox: [25.18, 53.81, 25.43, 53.97],
-  },
-  {
-    id: 'mogilev',
-    name: 'Могилёв',
-    subtitle: 'Город и Могилёвский район',
-    region: 'Могилёвская область',
-    center: [30.335, 53.900],
-    defaultZoom: 12.4,
-    radiusKm: 20,
-    bbox: [30.16, 53.78, 30.52, 54.02],
-  },
-  {
-    id: 'bobruisk',
+    id: '741',
+    placeId: 741,
     name: 'Бобруйск',
-    subtitle: 'Город и пригород',
-    region: 'Могилёвская область',
-    center: [29.221, 53.138],
+    subtitle: 'Могилевская область',
+    region: 'Могилевская область',
+    center: [29.226, 53.146],
     defaultZoom: 12.5,
     radiusKm: 15,
     bbox: [29.08, 53.05, 29.36, 53.23],
   },
+  {
+    id: '703',
+    placeId: 703,
+    name: 'Бобруйский район',
+    subtitle: 'Могилевская область',
+    region: 'Могилевская область',
+    center: [29.24, 53.036],
+    defaultZoom: 11.4,
+    radiusKm: 28,
+    bbox: [28.9, 52.85, 29.55, 53.3],
+  },
+  {
+    id: '603',
+    placeId: 603,
+    name: 'Борисовский район',
+    subtitle: 'Минская область',
+    region: 'Минская область',
+    center: [28.547, 54.303],
+    defaultZoom: 11.8,
+    radiusKm: 24,
+    bbox: [28.25, 54.05, 28.85, 54.5],
+  },
+  {
+    id: '204',
+    placeId: 204,
+    name: 'Брестский район',
+    subtitle: 'Брестская область',
+    region: 'Брестская область',
+    center: [23.797, 51.983],
+    defaultZoom: 11.4,
+    radiusKm: 28,
+    bbox: [23.45, 51.75, 24.1, 52.25],
+  },
+  {
+    id: '305',
+    placeId: 305,
+    name: 'Витебский район',
+    subtitle: 'Витебская область',
+    region: 'Витебская область',
+    center: [30.446, 55.3],
+    defaultZoom: 11.4,
+    radiusKm: 30,
+    bbox: [29.95, 55.0, 30.85, 55.6],
+  },
+  {
+    id: '405',
+    placeId: 405,
+    name: 'Гомельский район',
+    subtitle: 'Гомельская область',
+    region: 'Гомельская область',
+    center: [30.95, 52.326],
+    defaultZoom: 11.4,
+    radiusKm: 30,
+    bbox: [30.55, 52.05, 31.4, 52.65],
+  },
+  {
+    id: '505',
+    placeId: 505,
+    name: 'Гродненский район',
+    subtitle: 'Гродненская область',
+    region: 'Гродненская область',
+    center: [24.021, 53.688],
+    defaultZoom: 11.4,
+    radiusKm: 30,
+    bbox: [23.6, 53.45, 24.4, 53.95],
+  },
+  {
+    id: '606',
+    placeId: 606,
+    name: 'Дзержинский район',
+    subtitle: 'Минская область',
+    region: 'Минская область',
+    center: [27.129, 53.755],
+    defaultZoom: 11.8,
+    radiusKm: 22,
+    bbox: [26.85, 53.55, 27.45, 53.92],
+  },
+  {
+    id: '661',
+    placeId: 661,
+    name: 'Жодино',
+    subtitle: 'Минская область',
+    region: 'Минская область',
+    center: [28.322, 54.094],
+    defaultZoom: 12.6,
+    radiusKm: 12,
+    bbox: [28.22, 54.04, 28.42, 54.16],
+  },
+  {
+    id: '411',
+    placeId: 411,
+    name: 'Калинковичский район',
+    subtitle: 'Гомельская область',
+    region: 'Гомельская область',
+    center: [29.452, 52.215],
+    defaultZoom: 11.4,
+    radiusKm: 28,
+    bbox: [29.1, 52.0, 29.8, 52.45],
+  },
+  {
+    id: '511',
+    placeId: 511,
+    name: 'Лидский район',
+    subtitle: 'Гродненская область',
+    region: 'Гродненская область',
+    center: [25.279, 53.806],
+    defaultZoom: 12.0,
+    radiusKm: 22,
+    bbox: [25.05, 53.65, 25.55, 54.02],
+  },
+  {
+    id: '716',
+    placeId: 716,
+    name: 'Могилёвский район',
+    subtitle: 'Могилевская область',
+    region: 'Могилевская область',
+    center: [30.293, 53.813],
+    defaultZoom: 11.4,
+    radiusKm: 28,
+    bbox: [29.9, 53.6, 30.7, 54.1],
+  },
+  {
+    id: '415',
+    placeId: 415,
+    name: 'Мозырский район',
+    subtitle: 'Гомельская область',
+    region: 'Гомельская область',
+    center: [29.024, 51.996],
+    defaultZoom: 11.8,
+    radiusKm: 24,
+    bbox: [28.75, 51.8, 29.45, 52.18],
+  },
+  {
+    id: '614',
+    placeId: 614,
+    name: 'Молодечненский район',
+    subtitle: 'Минская область',
+    region: 'Минская область',
+    center: [26.898, 54.243],
+    defaultZoom: 12.0,
+    radiusKm: 22,
+    bbox: [26.62, 54.05, 27.18, 54.45],
+  },
+  {
+    id: '351',
+    placeId: 351,
+    name: 'Новополоцк',
+    subtitle: 'Витебская область',
+    region: 'Витебская область',
+    center: [28.646, 55.535],
+    defaultZoom: 12.4,
+    radiusKm: 14,
+    bbox: [28.5, 55.45, 28.78, 55.6],
+  },
+  {
+    id: '313',
+    placeId: 313,
+    name: 'Оршанский район',
+    subtitle: 'Витебская область',
+    region: 'Витебская область',
+    center: [30.349, 54.546],
+    defaultZoom: 12.0,
+    radiusKm: 22,
+    bbox: [30.05, 54.35, 30.65, 54.72],
+  },
+  {
+    id: '271',
+    placeId: 271,
+    name: 'Пинск',
+    subtitle: 'Брестская область',
+    region: 'Брестская область',
+    center: [26.102, 52.111],
+    defaultZoom: 12.6,
+    radiusKm: 14,
+    bbox: [25.96, 52.05, 26.24, 52.2],
+  },
+  {
+    id: '216',
+    placeId: 216,
+    name: 'Пинский район',
+    subtitle: 'Брестская область',
+    region: 'Брестская область',
+    center: [26.186, 52.202],
+    defaultZoom: 11.2,
+    radiusKm: 32,
+    bbox: [25.75, 51.9, 26.6, 52.45],
+  },
+  {
+    id: '314',
+    placeId: 314,
+    name: 'Полоцкий район',
+    subtitle: 'Витебская область',
+    region: 'Витебская область',
+    center: [28.899, 55.534],
+    defaultZoom: 11.4,
+    radiusKm: 28,
+    bbox: [28.55, 55.3, 29.25, 55.75],
+  },
+  {
+    id: '619',
+    placeId: 619,
+    name: 'Смолевичский район',
+    subtitle: 'Минская область',
+    region: 'Минская область',
+    center: [28.166, 53.994],
+    defaultZoom: 11.6,
+    radiusKm: 24,
+    bbox: [27.85, 53.78, 28.45, 54.2],
+  },
+  {
+    id: '621',
+    placeId: 621,
+    name: 'Солигорский район',
+    subtitle: 'Минская область',
+    region: 'Минская область',
+    center: [27.448, 52.696],
+    defaultZoom: 11.8,
+    radiusKm: 24,
+    bbox: [27.15, 52.48, 27.78, 52.92],
+  },
 ];
 
-export const DEFAULT_SETTLEMENT_IDS = ['minsk', 'minsk-district'];
+export const BELARUS_SETTLEMENTS: Settlement[] = FALLBACK_SETTLEMENTS;
+
+export const DEFAULT_SETTLEMENT_IDS = ['100', '613'];
+
+export function migrateSettlementIds(ids: string[]): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const raw of ids) {
+    const key = String(raw ?? '').trim();
+    if (!key) continue;
+    const mapped = LEGACY_SETTLEMENT_ID_MAP[key];
+    const targets = mapped ?? [key];
+    for (const id of targets) {
+      if (!seen.has(id)) {
+        seen.add(id);
+        out.push(id);
+      }
+    }
+  }
+  return out.length > 0 ? out : [...DEFAULT_SETTLEMENT_IDS];
+}
+
+interface StoredPlacesPayload {
+  updatedAt: number;
+  places: Settlement[];
+}
+
+function apiPlaceToSettlement(p: ApiPlace): Settlement {
+  const id = String(p.placeId);
+  const curated = CURATED_SUBTITLES[id];
+  const stopsPart =
+    typeof p.stopsCount === 'number' && p.stopsCount > 0 ? ` · ${p.stopsCount} ост.` : '';
+  const subtitle = curated ?? `${p.region || 'Беларусь'}${stopsPart}`;
+  return {
+    id,
+    placeId: p.placeId,
+    name: p.name,
+    subtitle,
+    region: p.region || 'Беларусь',
+    center: p.center,
+    defaultZoom: p.defaultZoom,
+    radiusKm: p.radiusKm,
+    bbox: p.bbox,
+    stopsCount: p.stopsCount,
+    routesCount: p.routesCount,
+  };
+}
+
+function readStoredPlaces(): StoredPlacesPayload | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(PLACES_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as StoredPlacesPayload;
+    if (!parsed || !Array.isArray(parsed.places) || parsed.places.length === 0) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+let cachedDynamicSettlements: Settlement[] | null = null;
+let cachedDynamicUpdatedAt = 0;
+
+function ensurePlacesLoaded(): void {
+  if (cachedDynamicSettlements !== null) return;
+  const stored = readStoredPlaces();
+  if (stored) {
+    cachedDynamicSettlements = stored.places;
+    cachedDynamicUpdatedAt = stored.updatedAt || 0;
+  }
+}
+
+export function getAllSettlements(): Settlement[] {
+  ensurePlacesLoaded();
+  return cachedDynamicSettlements && cachedDynamicSettlements.length > 0
+    ? cachedDynamicSettlements
+    : FALLBACK_SETTLEMENTS;
+}
+
+export function hasFreshCachedPlaces(): boolean {
+  ensurePlacesLoaded();
+  return Boolean(
+    cachedDynamicSettlements &&
+      cachedDynamicSettlements.length > 30 &&
+      Date.now() - cachedDynamicUpdatedAt < PLACES_TTL_MS
+  );
+}
+
+export function applySyncedPlaces(places: ApiPlace[]): Settlement[] {
+  const valid = places.filter(
+    (p) =>
+      p &&
+      Number.isFinite(p.placeId) &&
+      p.placeId > 0 &&
+      typeof p.name === 'string' &&
+      p.name.length > 0 &&
+      Array.isArray(p.center) &&
+      p.center.length === 2 &&
+      Array.isArray(p.bbox) &&
+      p.bbox.length === 4
+  );
+  if (valid.length === 0) return getAllSettlements();
+
+  const mapped = valid.map(apiPlaceToSettlement);
+  const now = Date.now();
+  cachedDynamicSettlements = mapped;
+  cachedDynamicUpdatedAt = now;
+  if (typeof window !== 'undefined') {
+    try {
+      window.localStorage.setItem(
+        PLACES_STORAGE_KEY,
+        JSON.stringify({ updatedAt: now, places: mapped } satisfies StoredPlacesPayload)
+      );
+    } catch {
+      // ignore storage quota errors
+    }
+    window.dispatchEvent(new CustomEvent(SETTLEMENTS_UPDATED_EVENT));
+  }
+  return mapped;
+}
 
 export function getSelectedSettlements(ids: string[]): Settlement[] {
-  const picked = BELARUS_SETTLEMENTS.filter((s) => ids.includes(s.id));
-  return picked.length > 0 ? picked : BELARUS_SETTLEMENTS.slice(0, 2);
+  const normalizedIds = migrateSettlementIds(ids);
+  const idSet = new Set(normalizedIds);
+  const all = getAllSettlements();
+  const picked = all.filter((s) => idSet.has(s.id));
+  if (picked.length > 0) return picked;
+  const fallback = FALLBACK_SETTLEMENTS.filter((s) => idSet.has(s.id));
+  return fallback.length > 0 ? fallback : FALLBACK_SETTLEMENTS.slice(0, 2);
 }
 
 /**

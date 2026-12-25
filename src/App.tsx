@@ -37,6 +37,7 @@ import { FavoritesSheet } from './components/FavoritesSheet';
 import { SettingsSheet } from './components/SettingsSheet';
 import { type SheetNavMode } from './components/SheetMotion';
 import { RAIL_STOP_TYPE, type RailDeparture } from './types/rail';
+import { refreshBelarusPlaces } from './api/transportApi';
 
 type ActiveOverlay =
   | { kind: 'none' }
@@ -226,6 +227,11 @@ export default function App() {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [overlay.kind, closeOverlay, goBackOverlay]);
+
+  // Refresh all 126 Belarus settlements from the relay directory in background (24h cache)
+  useEffect(() => {
+    void refreshBelarusPlaces();
+  }, []);
 
   // Follow device dark/light theme automatically when themeMode === 'system'
   useEffect(() => {

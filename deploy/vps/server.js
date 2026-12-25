@@ -1,7 +1,12 @@
 import http from 'node:http';
+import http2 from 'node:http2';
+import zlib from 'node:zlib';
 import { RAIL_METHODS, RailError, handleRailMethod } from './rail.js';
 
 const PORT = Number(process.env.PORT || 3000);
+const GRPC_UPSTREAM_ORIGIN = 'https://transport-by.app:1444';
+const GRPC_RECTANGLE_VEHICLES_PATH = '/v1.AvmMobile/GetRectangleVehicles';
+const GRPC_TIMEOUT_MS = 8_000;
 const ALLOWED_ORIGIN = process.env.ALLOWED_ORIGIN || 'https://track-bus-seven.vercel.app';
 const ALLOWED_ORIGINS = new Set([
   ALLOWED_ORIGIN,
@@ -89,7 +94,347 @@ async function readBody(req) {
   return Buffer.concat(chunks);
 }
 
+let grpcSession = null;
+
+function resetGrpcSession(target) {
+  const toDestroy = target ?? grpcSession;
+  if (!target || grpcSession === target) {
+    grpcSession = null;
+  }
+  if (toDestroy && !toDestroy.destroyed) {
+    try {
+      toDestroy.destroy();
+    } catch {
+      // ignore destroy errors
+    }
+  }
+}
+
+function getGrpcSession() {
+  if (!grpcSession || grpcSession.closed || grpcSession.destroyed) {
+    const session = http2.connect(GRPC_UPSTREAM_ORIGIN);
+    session.on('error', () => resetGrpcSession(session));
+    session.on('goaway', () => resetGrpcSession(session));
+    session.on('close', () => {
+      if (grpcSession === session) grpcSession = null;
+    });
+    session.unref();
+    grpcSession = session;
+  }
+  return grpcSession;
+}
+
+function encodeVarint(n) {
+  const out = [];
+  let v = BigInt(n);
+  while (v >= 0x80n) {
+    out.push(Number((v & 0x7fn) | 0x80n));
+    v >>= 7n;
+  }
+  out.push(Number(v));
+  return Buffer.from(out);
+}
+
+function encodeDoubleField(tag, value) {
+  const b = Buffer.allocUnsafe(9);
+  b[0] = (tag << 3) | 1;
+  b.writeDoubleLE(value, 1);
+  return b;
+}
+
+function encodeLengthField(tag, buf) {
+  return Buffer.concat([encodeVarint((tag << 3) | 2), encodeVarint(buf.length), buf]);
+}
+
+function encodeRectangleInfo(p1, p2) {
+  const b1 = Buffer.concat([encodeDoubleField(1, p1.Latitude), encodeDoubleField(2, p1.Longitude)]);
+  const b2 = Buffer.concat([encodeDoubleField(1, p2.Latitude), encodeDoubleField(2, p2.Longitude)]);
+  return Buffer.concat([encodeLengthField(1, b1), encodeLengthField(2, b2)]);
+}
+
+function decodeVarint(buf, offset) {
+  let result = 0n;
+  let shift = 0n;
+  let pos = offset;
+  while (pos < buf.length && shift < 70n) {
+    const b = buf[pos++];
+    result |= BigInt(b & 0x7f) << shift;
+    if ((b & 0x80) === 0) return [result, pos];
+    shift += 7n;
+  }
+  return null;
+}
+
+function decodeProtoFields(buf) {
+  const fields = new Map();
+  let pos = 0;
+  while (pos < buf.length) {
+    const keyRes = decodeVarint(buf, pos);
+    if (!keyRes) break;
+    const [key, nextPos] = keyRes;
+    pos = nextPos;
+    const tag = Number(key >> 3n);
+    const wireType = Number(key & 7n);
+    if (wireType === 0) {
+      const valRes = decodeVarint(buf, pos);
+      if (!valRes) break;
+      fields.set(tag, valRes[0]);
+      pos = valRes[1];
+    } else if (wireType === 1) {
+      if (pos + 8 > buf.length) break;
+      fields.set(tag, buf.readDoubleLE(pos));
+      pos += 8;
+    } else if (wireType === 2) {
+      const lenRes = decodeVarint(buf, pos);
+      if (!lenRes) break;
+      const len = Number(lenRes[0]);
+      pos = lenRes[1];
+      if (len < 0 || pos + len > buf.length) break;
+      fields.set(tag, buf.subarray(pos, pos + len));
+      pos += len;
+    } else if (wireType === 5) {
+      if (pos + 4 > buf.length) break;
+      fields.set(tag, buf.readFloatLE(pos));
+      pos += 4;
+    } else {
+      break;
+    }
+  }
+  return fields;
+}
+
+function asBigInt(value) {
+  return typeof value === 'bigint' ? value : 0n;
+}
+
+function asNumber(value) {
+  return typeof value === 'number' && Number.isFinite(value) ? value : 0;
+}
+
+function decodeTrackVehicleInfo(buf) {
+  const f = decodeProtoFields(buf);
+  const ptBuf = f.get(2);
+  const pt = Buffer.isBuffer(ptBuf) ? decodeProtoFields(ptBuf) : new Map();
+  const numBuf = f.get(6);
+  return {
+    VehicleId: String(BigInt.asIntN(64, asBigInt(f.get(1)))),
+    Point: {
+      Latitude: asNumber(pt.get(1)),
+      Longitude: asNumber(pt.get(2)),
+    },
+    Bearing: Number(BigInt.asIntN(32, asBigInt(f.get(3)))),
+    Speed: Number(BigInt.asIntN(32, asBigInt(f.get(4)))),
+    Type: Number(BigInt.asIntN(32, asBigInt(f.get(5)))),
+    Number: Buffer.isBuffer(numBuf) ? numBuf.toString('utf8') : '',
+    Equipment: Number(BigInt.asUintN(32, asBigInt(f.get(7)))),
+    RouteId: String(BigInt.asIntN(64, asBigInt(f.get(8)))),
+    PaymentSystems: Number(BigInt.asIntN(32, asBigInt(f.get(9)))),
+    TrafficCategory: Number(BigInt.asIntN(32, asBigInt(f.get(10)))),
+    RouteCategory: Number(BigInt.asIntN(32, asBigInt(f.get(11)))),
+    Direction: Boolean(asBigInt(f.get(12))),
+    TripId: String(BigInt.asIntN(64, asBigInt(f.get(13)))),
+    IsTransfer: Boolean(asBigInt(f.get(14))),
+  };
+}
+
+function parseShortLang(acceptLanguage) {
+  const raw = String(acceptLanguage || '').trim();
+  if (/^be/i.test(raw)) return 'be';
+  if (/^en/i.test(raw)) return 'en';
+  return 'ru';
+}
+
+function callRectangleVehiclesGrpcOnce(p1, p2, lang) {
+  return new Promise((resolve, reject) => {
+    let req;
+    let settled = false;
+    const finishResolve = (val) => {
+      if (settled) return;
+      settled = true;
+      try {
+        req?.setTimeout(0);
+      } catch {
+        // ignore
+      }
+      resolve(val);
+    };
+    const finishReject = (err) => {
+      if (settled) return;
+      settled = true;
+      try {
+        req?.setTimeout(0);
+      } catch {
+        // ignore
+      }
+      reject(err);
+    };
+
+    try {
+      const session = getGrpcSession();
+      const payload = encodeRectangleInfo(p1, p2);
+      const frame = Buffer.allocUnsafe(5 + payload.length);
+      frame[0] = 0;
+      frame.writeUInt32BE(payload.length, 1);
+      payload.copy(frame, 5);
+
+      req = session.request({
+        ':method': 'POST',
+        ':path': GRPC_RECTANGLE_VEHICLES_PATH,
+        'content-type': 'application/grpc',
+        te: 'trailers',
+        'grpc-encoding': 'identity',
+        'grpc-accept-encoding': 'identity',
+        lang,
+        'app-os': 'Android',
+        'app-version': '5.8.1',
+      });
+
+      const chunks = [];
+      let responseHeaders = {};
+      let responseTrailers = {};
+
+      req.setTimeout(GRPC_TIMEOUT_MS, () => {
+        try {
+          req.close(http2.constants.NGHTTP2_CANCEL);
+        } catch {
+          // ignore
+        }
+        finishReject(new Error('gRPC GetRectangleVehicles timed out'));
+      });
+
+      req.on('response', (headers) => {
+        responseHeaders = headers;
+      });
+      req.on('trailers', (trailers) => {
+        responseTrailers = trailers;
+      });
+      req.on('data', (chunk) => {
+        chunks.push(chunk);
+      });
+      req.on('error', (err) => {
+        finishReject(err);
+      });
+      req.on('end', () => {
+        try {
+          const httpStatus = Number(responseHeaders[':status'] || 200);
+          const rawGrpcStatus = responseTrailers['grpc-status'] ?? responseHeaders['grpc-status'];
+          if (rawGrpcStatus !== undefined && String(rawGrpcStatus) !== '0') {
+            const msg = responseTrailers['grpc-message'] || responseHeaders['grpc-message'] || '';
+            finishReject(new Error(`gRPC status ${rawGrpcStatus}${msg ? `: ${msg}` : ''}`));
+            return;
+          }
+          if (rawGrpcStatus === undefined && httpStatus !== 200) {
+            finishReject(new Error(`gRPC HTTP status ${httpStatus}`));
+            return;
+          }
+
+          const raw = Buffer.concat(chunks);
+          const vehicles = [];
+          let pos = 0;
+          while (pos + 5 <= raw.length) {
+            const flag = raw[pos];
+            const len = raw.readUInt32BE(pos + 1);
+            pos += 5;
+            if (pos + len > raw.length) break;
+            let msgBuf = raw.subarray(pos, pos + len);
+            pos += len;
+            if (flag === 1) {
+              msgBuf = zlib.gunzipSync(msgBuf);
+            } else if (flag !== 0) {
+              throw new Error(`Unsupported gRPC compression flag: ${flag}`);
+            }
+            vehicles.push(decodeTrackVehicleInfo(msgBuf));
+          }
+
+          if (rawGrpcStatus === undefined && vehicles.length === 0 && raw.length > 0) {
+            finishReject(new Error('Unexpected non-gRPC response without grpc-status'));
+            return;
+          }
+
+          const ndjson =
+            vehicles.map((v) => JSON.stringify({ result: v })).join('\n') +
+            (vehicles.length > 0 ? '\n' : '');
+          finishResolve(ndjson);
+        } catch (err) {
+          finishReject(err);
+        }
+      });
+
+      req.end(frame);
+    } catch (err) {
+      finishReject(err);
+    }
+  });
+}
+
+function isValidGeoPoint(pt) {
+  return (
+    pt &&
+    typeof pt === 'object' &&
+    typeof pt.Latitude === 'number' &&
+    Number.isFinite(pt.Latitude) &&
+    typeof pt.Longitude === 'number' &&
+    Number.isFinite(pt.Longitude)
+  );
+}
+
+async function loadRectangleVehiclesGrpc(body, language) {
+  let parsed;
+  try {
+    parsed = JSON.parse(body.toString('utf8'));
+  } catch {
+    return {
+      status: 400,
+      contentType: 'application/json; charset=utf-8',
+      body: Buffer.from(JSON.stringify({ error: 'Invalid rectangle points' })),
+      upstream: 'grpc-1444',
+    };
+  }
+  const p1 = parsed?.Point1;
+  const p2 = parsed?.Point2;
+  if (!isValidGeoPoint(p1) || !isValidGeoPoint(p2)) {
+    return {
+      status: 400,
+      contentType: 'application/json; charset=utf-8',
+      body: Buffer.from(JSON.stringify({ error: 'Invalid rectangle points' })),
+      upstream: 'grpc-1444',
+    };
+  }
+
+  const lang = parseShortLang(language);
+  let lastError;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const ndjson = await callRectangleVehiclesGrpcOnce(p1, p2, lang);
+      return {
+        status: 200,
+        contentType: 'application/json; charset=utf-8',
+        body: Buffer.from(ndjson, 'utf8'),
+        upstream: 'grpc-1444',
+      };
+    } catch (err) {
+      lastError = err;
+      if (attempt === 0) {
+        resetGrpcSession();
+      }
+    }
+  }
+  throw lastError;
+}
+
 async function loadUpstream(method, body, language) {
+  if (method === 'GetRectangleVehicles') {
+    try {
+      return await loadRectangleVehiclesGrpc(body, language);
+    } catch (error) {
+      console.warn(
+        `[relay] gRPC GetRectangleVehicles failed, falling back to REST: ${
+          error instanceof Error ? error.message : String(error)
+        }`
+      );
+    }
+  }
+
   let upstream;
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
@@ -121,6 +466,7 @@ async function loadUpstream(method, body, language) {
     status: upstream.status,
     contentType: upstream.headers.get('Content-Type') || 'application/json; charset=utf-8',
     body: Buffer.from(await upstream.arrayBuffer()),
+    upstream: 'rest-443',
   };
 }
 
@@ -130,6 +476,7 @@ function sendUpstream(req, res, result, cacheState) {
     'Content-Type': result.contentType,
     'Cache-Control': 'no-store',
     'X-Relay-Cache': cacheState,
+    'X-Relay-Upstream': result.upstream || 'rest-443',
   });
   res.end(result.body);
 }
@@ -233,5 +580,8 @@ server.listen(PORT, '0.0.0.0', () => {
 });
 
 for (const signal of ['SIGINT', 'SIGTERM']) {
-  process.on(signal, () => server.close(() => process.exit(0)));
+  process.on(signal, () => {
+    resetGrpcSession();
+    server.close(() => process.exit(0));
+  });
 }

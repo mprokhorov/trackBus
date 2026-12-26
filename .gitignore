@@ -40,3 +40,12 @@ ios/trackBus/www
 ios/trackBus.xcodeproj
 *.ipa
 
+# Android generated build outputs
+android/.gradle
+android/build
+android/app/build
+android/app/src/main/assets/www
+android/local.properties
+*.apk
+*.jks
+*.keystore

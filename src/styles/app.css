@@ -5424,3 +5424,19 @@ input[type='range']::-webkit-slider-thumb {
   text-decoration: underline;
 }
 
+/* Native Android shell edge-to-edge WindowInsets (no effect on iOS or PWA) */
+html[data-native-platform='android'] .map-status-stack {
+  top: calc(16px + var(--native-safe-top, 0px));
+}
+
+html[data-native-platform='android'] .floating-dock {
+  bottom: calc(12px + var(--native-safe-bottom, 0px));
+}
+
+html[data-native-platform='android'] .map-controls {
+  bottom: calc(12px + var(--native-safe-bottom, 0px) + 74px);
+}
+
+html[data-native-platform='android'] .sheet {
+  padding-bottom: calc(var(--native-safe-bottom, 0px) + var(--sheet-overscroll-pad));
+}

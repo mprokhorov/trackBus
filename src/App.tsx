@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { IconBookmark, IconSearch, IconSettings } from './components/Icons';
 import { triggerHaptic } from './utils/haptics';
-import { syncNativeTheme } from './utils/nativeBridge';
+import { registerNativeBackHandler, syncNativeTheme } from './utils/nativeBridge';
 import { formatStopAddress } from './types/transport';
 import type {
   ApiStop,
@@ -232,6 +232,19 @@ export default function App() {
   useEffect(() => {
     void refreshBelarusPlaces();
   }, []);
+
+  // Wire Android hardware back button / edge gesture to pop history or close the open sheet
+  useEffect(() => {
+    return registerNativeBackHandler(() => {
+      if (overlayRef.current.kind === 'none') return false;
+      if (historyRef.current.length > 0) {
+        goBackOverlay();
+        return true;
+      }
+      closeOverlay(overlayRef.current.kind === 'route');
+      return true;
+    });
+  }, [closeOverlay, goBackOverlay]);
 
   // Follow device dark/light theme automatically when themeMode === 'system'
   useEffect(() => {

@@ -89,6 +89,11 @@ function getSystemDark(): boolean {
 export default function App() {
   const [settings, setSettings] = useState<AppSettings>(() => loadSettings());
   const [systemDark, setSystemDark] = useState<boolean>(getSystemDark);
+  const systemDarkRef = useRef<boolean>(systemDark);
+  systemDarkRef.current = systemDark;
+  const themeModeRef = useRef(settings.themeMode);
+  themeModeRef.current = settings.themeMode;
+  const skipThemeTransitionRef = useRef(false);
   const [favoriteStops, setFavoriteStops] = useState<FavoriteStop[]>(() =>
     loadFavoriteStops()
   );
@@ -284,13 +289,60 @@ export default function App() {
   }, [overlay.kind]);
 
   // Follow device dark/light theme automatically when themeMode === 'system'
+  // Guarded against iOS UIKit background App Switcher dual-appearance snapshots flipping prefers-color-scheme while hidden
   useEffect(() => {
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
     const mq = window.matchMedia('(prefers-color-scheme: dark)');
-    const onChange = (e: MediaQueryListEvent) => setSystemDark(e.matches);
-    setSystemDark(mq.matches);
+    let pendingTimer: number | null = null;
+    const clearPending = () => {
+      if (pendingTimer !== null) {
+        window.clearTimeout(pendingTimer);
+        pendingTimer = null;
+      }
+    };
+    const scheduleSync = (delayMs: number, isResume: boolean) => {
+      clearPending();
+      pendingTimer = window.setTimeout(() => {
+        pendingTimer = null;
+        if (document.hidden) return;
+        const nextDark = mq.matches;
+        if (nextDark !== systemDarkRef.current) {
+          if (isResume && themeModeRef.current === 'system') {
+            skipThemeTransitionRef.current = true;
+          }
+          setSystemDark(nextDark);
+        }
+      }, delayMs);
+    };
+    const onChange = () => {
+      clearPending();
+      if (document.hidden) return;
+      scheduleSync(150, false);
+    };
+    const onVisibilityChange = () => {
+      if (document.hidden) {
+        clearPending();
+      } else {
+        scheduleSync(80, true);
+      }
+    };
+    const onPageShow = () => {
+      if (!document.hidden) {
+        scheduleSync(80, true);
+      }
+    };
+    if (!document.hidden && mq.matches !== systemDarkRef.current) {
+      setSystemDark(mq.matches);
+    }
     mq.addEventListener('change', onChange);
-    return () => mq.removeEventListener('change', onChange);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    window.addEventListener('pageshow', onPageShow);
+    return () => {
+      clearPending();
+      mq.removeEventListener('change', onChange);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener('pageshow', onPageShow);
+    };
   }, []);
 
   const resolvedTheme: ResolvedTheme =
@@ -302,24 +354,38 @@ export default function App() {
 
   const prevThemeRef = useRef<ResolvedTheme | null>(null);
 
-  // Apply resolved theme to document root & browser chrome meta tag with smooth UI cross-fade
+  // Apply resolved theme to document root & browser chrome meta tags with smooth UI cross-fade
   useEffect(() => {
     const root = document.documentElement;
+    const skipTransition = skipThemeTransitionRef.current;
+    skipThemeTransitionRef.current = false;
     let themeTimer: number | null = null;
-    if (prevThemeRef.current !== null && prevThemeRef.current !== resolvedTheme) {
+    if (
+      prevThemeRef.current !== null &&
+      prevThemeRef.current !== resolvedTheme &&
+      !document.hidden &&
+      !skipTransition
+    ) {
       root.classList.add('is-theme-switching');
       themeTimer = window.setTimeout(() => {
         root.classList.remove('is-theme-switching');
       }, 380);
+    } else {
+      root.classList.remove('is-theme-switching');
     }
     prevThemeRef.current = resolvedTheme;
     root.dataset.theme = resolvedTheme;
-    const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) {
+    root.style.colorScheme = resolvedTheme;
+    root.style.backgroundColor = resolvedTheme === 'dark' ? '#141416' : '#f2efe9';
+    const metas = document.querySelectorAll('meta[name="theme-color"]');
+    metas.forEach((meta) => {
       meta.setAttribute('content', resolvedTheme === 'dark' ? '#141416' : '#F6F7F8');
-    }
+    });
     return () => {
-      if (themeTimer !== null) window.clearTimeout(themeTimer);
+      if (themeTimer !== null) {
+        window.clearTimeout(themeTimer);
+        root.classList.remove('is-theme-switching');
+      }
     };
   }, [resolvedTheme]);
 

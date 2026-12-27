@@ -1,5 +1,5 @@
 :root {
-  color-scheme: light;
+  color-scheme: light dark;
   --font-display: 'Onest', -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', sans-serif;
   --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Onest', 'Segoe UI', Roboto, sans-serif;
   --font-mono: var(--font-sans);
@@ -88,6 +88,66 @@
       1.1497, 1.1287, 1.097, 1.0618, 1.0301, 1.0058, 0.9889, 0.9797,
       0.9768, 0.9783, 0.9825, 0.9876, 0.9928, 0.9972, 1.0004, 1
     );
+  }
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    color-scheme: dark;
+    /* Dark T-Bank iOS × Liquid Glass palette — pure OLED neutral graphite, zero muddy blue tint */
+    --map-bg: #141416;
+    --surface: #000000;
+    --surface-card: rgba(34, 34, 38, 0.84);
+    --surface-solid: rgba(54, 54, 58, 0.95);
+    --surface-muted: rgba(255, 255, 255, 0.075);
+    --surface-hover: rgba(255, 255, 255, 0.125);
+
+    --glass-bg: rgba(28, 28, 30, 0.58);
+    --glass-sheet: rgba(18, 18, 20, 0.76);
+    --glass-border: rgba(255, 255, 255, 0.18);
+    --glass-outline: rgba(255, 255, 255, 0.14);
+    --glass-specular: inset 0 1px 0.5px rgba(255, 255, 255, 0.24),
+      inset 0 -1px 0 rgba(255, 255, 255, 0.04);
+    --glass-blur: blur(22px) saturate(200%);
+
+    --border: rgba(255, 255, 255, 0.07);
+    --border-strong: rgba(255, 255, 255, 0.15);
+
+    --ink: #ffffff;
+    --ink-secondary: #a1a1aa;
+    --ink-muted: #787880;
+    --ink-inverse: #111111;
+
+    --accent: #428bf9;
+    --accent-bg: rgba(66, 139, 249, 0.16);
+    --star: #ffcb3d;
+    --star-bg: rgba(255, 203, 61, 0.16);
+    --star-border: rgba(255, 203, 61, 0.32);
+    --live: #30d158;
+    --live-bg: rgba(48, 209, 88, 0.16);
+    --live-border: rgba(48, 209, 88, 0.26);
+    --danger: #ff453a;
+    --danger-bg: rgba(255, 69, 58, 0.16);
+    --danger-border: rgba(255, 69, 58, 0.30);
+    --badge-red: #ff3b30;
+
+    --rail-accent: #ff8a7e;
+    --rail-ink: #ffb4ac;
+    --rail-bg: rgba(255, 138, 126, 0.18);
+    --metro-chip-border: #9e98ff;
+    --metro-chip-bg: rgba(158, 152, 255, 0.22);
+
+    --switch-off: rgba(120, 120, 128, 0.38);
+    --switch-on: #30d158;
+    --skeleton-mid: rgba(255, 255, 255, 0.13);
+
+    --shadow-glass: 0 14px 38px rgba(0, 0, 0, 0.48), 0 1px 3px rgba(0, 0, 0, 0.28);
+    --shadow-sheet: 0 -14px 48px rgba(0, 0, 0, 0.56);
+    --shadow-card: 0 2px 12px rgba(0, 0, 0, 0.22);
   }
 }
 

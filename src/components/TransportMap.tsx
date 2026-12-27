@@ -280,6 +280,7 @@ export function TransportMap({
   const styleReadyRef = useRef(false);
   const styleGenRef = useRef(0);
   const lastStyleKeyRef = useRef('');
+  const appliedStyleKeyRef = useRef('');
   const userInteractedRef = useRef(false);
   const initialGeoDoneRef = useRef(false);
   const mountedRef = useRef(true);
@@ -2938,6 +2939,7 @@ export function TransportMap({
         settingsRef.current.showHouseNumbers
       );
       lastStyleKeyRef.current = `${settingsRef.current.mapBaseMode}|${settingsRef.current.satelliteProvider}|${resolvedThemeRef.current}`;
+      appliedStyleKeyRef.current = lastStyleKeyRef.current;
 
       try {
         map = new maplibregl.Map({
@@ -3438,6 +3440,8 @@ export function TransportMap({
       userMarkerRef.current?.remove();
       userMarkerRef.current = null;
       initialGeoDoneRef.current = false;
+      lastStyleKeyRef.current = '';
+      appliedStyleKeyRef.current = '';
       map?.remove();
       mapRef.current = null;
     };
@@ -3450,6 +3454,15 @@ export function TransportMap({
     const styleKey = `${settings.mapBaseMode}|${settings.satelliteProvider}|${resolvedTheme}`;
     if (styleKey === lastStyleKeyRef.current) return;
     lastStyleKeyRef.current = styleKey;
+
+    if (styleKey === appliedStyleKeyRef.current) {
+      if (styleSwitchTimerRef.current !== null) {
+        window.clearTimeout(styleSwitchTimerRef.current);
+        styleSwitchTimerRef.current = null;
+      }
+      setStyleSwitching(false);
+      return;
+    }
 
     const nextStyle = getMapStyleForSettings(
       settings.mapBaseMode,
@@ -3498,6 +3511,7 @@ export function TransportMap({
       favStopsVisibleRef.current = false;
       favRoutesVisibleRef.current = false;
 
+      appliedStyleKeyRef.current = styleKey;
       map.setStyle(nextStyle, { diff: false });
       styleSwitchTimerRef.current = window.setTimeout(() => {
         styleSwitchTimerRef.current = null;

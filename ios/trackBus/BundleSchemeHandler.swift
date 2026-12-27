@@ -9,7 +9,7 @@ final class BundleSchemeHandler: NSObject, WKURLSchemeHandler {
 
     private let wwwRoot: URL?
     private let lock = NSLock()
-    private var stoppedTasks = Set<ObjectIdentifier>()
+    private var activeTasks = Set<ObjectIdentifier>()
 
     override init() {
         self.wwwRoot = Bundle.main.resourceURL?.appendingPathComponent("www", isDirectory: true)
@@ -18,6 +18,10 @@ final class BundleSchemeHandler: NSObject, WKURLSchemeHandler {
 
     func webView(_ webView: WKWebView, start urlSchemeTask: WKURLSchemeTask) {
         let taskId = ObjectIdentifier(urlSchemeTask)
+        lock.lock()
+        activeTasks.insert(taskId)
+        lock.unlock()
+
         guard let url = urlSchemeTask.request.url, let root = wwwRoot else {
             finish(urlSchemeTask, taskId: taskId, status: 404, mime: "text/plain", data: Data("Not found".utf8))
             return
@@ -33,7 +37,7 @@ final class BundleSchemeHandler: NSObject, WKURLSchemeHandler {
 
         let resolved = root.appendingPathComponent(relativePath).standardizedFileURL
         let standardizedRoot = root.standardizedFileURL.path
-        guard resolved.path.hasPrefix(standardizedRoot) else {
+        guard resolved.path == standardizedRoot || resolved.path.hasPrefix(standardizedRoot + "/") else {
             finish(urlSchemeTask, taskId: taskId, status: 403, mime: "text/plain", data: Data("Forbidden".utf8))
             return
         }
@@ -42,8 +46,11 @@ final class BundleSchemeHandler: NSObject, WKURLSchemeHandler {
         var isDir: ObjCBool = false
         if FileManager.default.fileExists(atPath: resolved.path, isDirectory: &isDir) && !isDir.boolValue {
             targetFile = resolved
-        } else {
+        } else if resolved.pathExtension.isEmpty {
             targetFile = root.appendingPathComponent("index.html")
+        } else {
+            finish(urlSchemeTask, taskId: taskId, status: 404, mime: "text/plain", data: Data("Not found".utf8))
+            return
         }
 
         do {
@@ -58,7 +65,7 @@ final class BundleSchemeHandler: NSObject, WKURLSchemeHandler {
     func webView(_ webView: WKWebView, stop urlSchemeTask: WKURLSchemeTask) {
         let taskId = ObjectIdentifier(urlSchemeTask)
         lock.lock()
-        stoppedTasks.insert(taskId)
+        activeTasks.remove(taskId)
         lock.unlock()
     }
 
@@ -70,9 +77,9 @@ final class BundleSchemeHandler: NSObject, WKURLSchemeHandler {
         data: Data
     ) {
         lock.lock()
-        let wasStopped = stoppedTasks.remove(taskId) != nil
+        let isActive = activeTasks.remove(taskId) != nil
         lock.unlock()
-        if wasStopped { return }
+        if !isActive { return }
 
         guard let url = task.request.url else { return }
         let headers: [String: String] = [

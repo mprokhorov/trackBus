@@ -11,6 +11,7 @@ import {
   type MinibusPaymentMethod,
 } from '../utils/minibusFares';
 import { triggerHaptic } from '../utils/haptics';
+import { IconChevronDown } from './Icons';
 
 interface MinibusFareCardProps {
   routeNumber: string;
@@ -61,7 +62,7 @@ export function MinibusFareCard({
   }, [stops]);
 
   const resolved = useMemo(() => {
-    if (!dataset) return null;
+    if (!dataset || stops.length === 0) return null;
     return resolveMinibusFare(dataset, routeNumber, stops);
   }, [dataset, routeNumber, stops]);
 
@@ -119,27 +120,12 @@ export function MinibusFareCard({
         </span>
         <span className="route-fare-toggle">
           <span>{expanded ? 'Скрыть' : 'Прейскурант'}</span>
-          <svg
-            width="14"
-            height="14"
-            viewBox="0 0 24 24"
-            fill="none"
-            className="route-fare-chevron"
-            aria-hidden="true"
-          >
-            <path
-              d="M6 9l6 6 6-6"
-              stroke="currentColor"
-              strokeWidth="2.2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
+          <IconChevronDown size={14} className="route-fare-chevron" />
         </span>
       </button>
 
       {expanded && (
-        <div className="route-fare-panel">
+        <div className="route-fare-panel panel-fade">
           {rec?.carrier && (
             <div className="route-fare-meta-row">
               <span className="route-fare-meta-k">Перевозчик</span>

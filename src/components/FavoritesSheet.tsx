@@ -24,10 +24,12 @@ import { formatStopAddress } from '../types/transport';
 import { getCachedStopServedTypes } from '../api/transportApi';
 import { RAIL_STOP_TYPE } from '../types/rail';
 import {
+  getMetroLineCssVars,
   getMetroStationTransfers,
   getRoutePillStyle,
   resolveMinskMetroLine,
 } from '../data/minskMetro';
+import { triggerHaptic } from '../utils/haptics';
 
 interface FavoritesSheetProps {
   favoriteStops: FavoriteStop[];
@@ -115,7 +117,10 @@ export function FavoritesSheet({
             <button
               type="button"
               className="icon-action-btn sheet-back-btn"
-              onClick={onBack}
+              onClick={() => {
+                triggerHaptic('light');
+                onBack();
+              }}
               aria-label="Назад"
               title="Назад"
             >
@@ -131,7 +136,10 @@ export function FavoritesSheet({
           <button
             type="button"
             className="icon-action-btn"
-            onClick={onClose}
+            onClick={() => {
+              triggerHaptic('light');
+              onClose();
+            }}
             aria-label="Закрыть закладки"
           >
             <IconClose size={18} />
@@ -174,7 +182,8 @@ export function FavoritesSheet({
                   <button
                     type="button"
                     className="fav-card-main"
-                    onClick={() =>
+                    onClick={() => {
+                      triggerHaptic('selection');
                       onSelectStop({
                         StopId: st.stopId,
                         StopName: st.stopName,
@@ -182,8 +191,8 @@ export function FavoritesSheet({
                         Bearing: st.bearing,
                         StopType: st.stopType ?? 1,
                         Point: { Latitude: st.lat, Longitude: st.lng },
-                      })
-                    }
+                      });
+                    }}
                   >
                     <span
                       className={`fav-stop-star ${
@@ -220,7 +229,10 @@ export function FavoritesSheet({
                   <button
                     type="button"
                     className="icon-action-btn small danger"
-                    onClick={() => onRemoveStop(st.stopId)}
+                    onClick={() => {
+                      triggerHaptic('light');
+                      onRemoveStop(st.stopId);
+                    }}
                     aria-label="Удалить остановку из закладок"
                   >
                     <IconTrash size={15} />
@@ -266,7 +278,8 @@ export function FavoritesSheet({
                   <button
                     type="button"
                     className={`fav-card-main ${metroLine ? 'is-metro-card' : ''}`}
-                    onClick={() =>
+                    onClick={() => {
+                      triggerHaptic('selection');
                       onSelectRoute({
                         routeId: r.routeId,
                         direction: r.direction,
@@ -274,11 +287,14 @@ export function FavoritesSheet({
                         type: r.type,
                         startStopName: startName,
                         finishStopName: finishName,
-                      })
-                    }
+                      });
+                    }}
                   >
                     {metroLine && (
-                      <div className="metro-line-kicker fav-metro-kicker" style={{ color: metroLine.color }}>
+                      <div
+                        className="metro-line-kicker fav-metro-kicker metro-line-accent"
+                        style={getMetroLineCssVars(metroLine)}
+                      >
                         {metroLine.lineName}
                       </div>
                     )}
@@ -300,7 +316,10 @@ export function FavoritesSheet({
                   <button
                     type="button"
                     className="icon-action-btn small danger"
-                    onClick={() => onRemoveRoute(r.key)}
+                    onClick={() => {
+                      triggerHaptic('light');
+                      onRemoveRoute(r.key);
+                    }}
                     aria-label="Удалить маршрут из закладок"
                   >
                     <IconTrash size={15} />

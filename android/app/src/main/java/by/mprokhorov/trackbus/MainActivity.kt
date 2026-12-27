@@ -8,6 +8,7 @@ import android.content.res.Configuration
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
+import android.view.ViewGroup
 import android.view.WindowManager
 import android.webkit.GeolocationPermissions
 import android.webkit.RenderProcessGoneDetail
@@ -33,21 +34,25 @@ class MainActivity : AppCompatActivity() {
     private lateinit var bridge: NativeAndroidBridge
     private lateinit var tileCache: TileCacheInterceptor
     private lateinit var assetLoader: WebViewAssetLoader
+    private var webViewDestroyed = false
 
-    private var safeTopCssPx: Int = 0
-    private var safeBottomCssPx: Int = 0
+    private val prefs by lazy { getSharedPreferences(PREFS_NAME, MODE_PRIVATE) }
 
-    private var pendingGeoOrigin: String? = null
-    private var pendingGeoCallback: GeolocationPermissions.Callback? = null
+    @Volatile private var safeTopCssPx: Int = 0
+    @Volatile private var safeBottomCssPx: Int = 0
+    @Volatile private var safeLeftCssPx: Int = 0
+    @Volatile private var safeRightCssPx: Int = 0
+
+    private val pendingGeoQueue = ArrayDeque<Pair<String, GeolocationPermissions.Callback>>()
+    private var geoPromptInFlight = false
 
     private val locationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { grants ->
+        geoPromptInFlight = false
         val granted = grants[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
             grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true
-        pendingGeoCallback?.invoke(pendingGeoOrigin, granted, false)
-        pendingGeoOrigin = null
-        pendingGeoCallback = null
+        drainGeoQueue(granted)
     }
 
     private lateinit var backCallback: OnBackPressedCallback
@@ -63,12 +68,19 @@ class MainActivity : AppCompatActivity() {
                     WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
             }
         }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.isNavigationBarContrastEnforced = false
+        }
         requestHighestRefreshRate()
 
-        val initialDark =
-            (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+        val savedTheme = prefs.getString(KEY_THEME, null)
+        val initialDark = when (savedTheme) {
+            "dark" -> true
+            "light" -> false
+            else -> (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
                 Configuration.UI_MODE_NIGHT_YES
-        applyTheme(initialDark)
+        }
+        applyTheme(initialDark, persistMode = null)
 
         tileCache = TileCacheInterceptor(this)
         assetLoader = WebViewAssetLoader.Builder()
@@ -98,9 +110,35 @@ class MainActivity : AppCompatActivity() {
             WebView.setWebContentsDebuggingEnabled(true)
         }
 
-        bridge = NativeAndroidBridge(webView) { theme ->
-            applyTheme(theme == "dark")
+        backCallback = object : OnBackPressedCallback(false) {
+            override fun handleOnBackPressed() {
+                webView.evaluateJavascript(
+                    "(function(){try{return window.__tbHandleBack ? Boolean(window.__tbHandleBack()) : false;}catch(e){return false;}})()"
+                ) { result ->
+                    if (result != "true") {
+                        backCallback.isEnabled = false
+                        onBackPressedDispatcher.onBackPressed()
+                    }
+                }
+            }
         }
+        onBackPressedDispatcher.addCallback(this, backCallback)
+
+        bridge = NativeAndroidBridge(
+            webView = webView,
+            onThemeChange = { theme ->
+                val isSystem = theme.startsWith("system:")
+                val isDark = if (isSystem) theme == "system:dark" else theme == "dark"
+                val persistMode = if (isSystem) "system" else if (isDark) "dark" else "light"
+                applyTheme(isDark, persistMode)
+            },
+            safeAreaInsetsProvider = {
+                "{\"top\":$safeTopCssPx,\"bottom\":$safeBottomCssPx,\"left\":$safeLeftCssPx,\"right\":$safeRightCssPx}"
+            },
+            onBackInterceptChange = { enabled ->
+                backCallback.isEnabled = enabled
+            },
+        )
         webView.addJavascriptInterface(bridge, "TrackBusAndroid")
 
         webView.webViewClient = object : WebViewClient() {
@@ -135,6 +173,11 @@ class MainActivity : AppCompatActivity() {
                 return false
             }
 
+            override fun onPageCommitVisible(view: WebView, url: String) {
+                super.onPageCommitVisible(view, url)
+                injectSafeAreaInsets()
+            }
+
             override fun onPageFinished(view: WebView, url: String) {
                 super.onPageFinished(view, url)
                 injectSafeAreaInsets()
@@ -144,7 +187,15 @@ class MainActivity : AppCompatActivity() {
                 view: WebView,
                 detail: RenderProcessGoneDetail,
             ): Boolean {
-                view.loadUrl(START_URL)
+                if (view === webView && !webViewDestroyed) {
+                    webViewDestroyed = true
+                    bridge.cancelAll()
+                    (view.parent as? ViewGroup)?.removeView(view)
+                    view.destroy()
+                    if (!isFinishing && !isDestroyed) {
+                        recreate()
+                    }
+                }
                 return true
             }
         }
@@ -168,15 +219,21 @@ class MainActivity : AppCompatActivity() {
                     return
                 }
 
-                pendingGeoCallback?.invoke(pendingGeoOrigin, false, false)
-                pendingGeoOrigin = origin
-                pendingGeoCallback = callback
-                locationPermissionLauncher.launch(
-                    arrayOf(
-                        Manifest.permission.ACCESS_FINE_LOCATION,
-                        Manifest.permission.ACCESS_COARSE_LOCATION,
+                pendingGeoQueue.addLast(origin to callback)
+                if (!geoPromptInFlight) {
+                    geoPromptInFlight = true
+                    locationPermissionLauncher.launch(
+                        arrayOf(
+                            Manifest.permission.ACCESS_FINE_LOCATION,
+                            Manifest.permission.ACCESS_COARSE_LOCATION,
+                        )
                     )
-                )
+                }
+            }
+
+            override fun onGeolocationPermissionsHidePrompt() {
+                geoPromptInFlight = false
+                drainGeoQueue(false)
             }
         }
 
@@ -189,29 +246,24 @@ class MainActivity : AppCompatActivity() {
             val density = resources.displayMetrics.density.coerceAtLeast(1f)
             safeTopCssPx = Math.round(bars.top / density)
             safeBottomCssPx = Math.round(bars.bottom / density)
+            safeLeftCssPx = Math.round(bars.left / density)
+            safeRightCssPx = Math.round(bars.right / density)
             injectSafeAreaInsets()
             insets
         }
 
-        backCallback = object : OnBackPressedCallback(true) {
-            override fun handleOnBackPressed() {
-                webView.evaluateJavascript(
-                    "(function(){try{return window.__tbHandleBack ? Boolean(window.__tbHandleBack()) : false;}catch(e){return false;}})()"
-                ) { result ->
-                    if (result != "true") {
-                        backCallback.isEnabled = false
-                        onBackPressedDispatcher.onBackPressed()
-                        backCallback.isEnabled = true
-                    }
-                }
-            }
-        }
-        onBackPressedDispatcher.addCallback(this, backCallback)
-
         webView.loadUrl(START_URL)
     }
 
+    private fun drainGeoQueue(granted: Boolean) {
+        while (pendingGeoQueue.isNotEmpty()) {
+            val (origin, callback) = pendingGeoQueue.removeFirst()
+            callback.invoke(origin, granted, false)
+        }
+    }
+
     private fun injectSafeAreaInsets() {
+        if (webViewDestroyed) return
         val js = """
             (function() {
               var root = document.documentElement;
@@ -219,18 +271,31 @@ class MainActivity : AppCompatActivity() {
               root.dataset.nativePlatform = 'android';
               root.style.setProperty('--native-safe-top', '${safeTopCssPx}px');
               root.style.setProperty('--native-safe-bottom', '${safeBottomCssPx}px');
+              root.style.setProperty('--native-safe-left', '${safeLeftCssPx}px');
+              root.style.setProperty('--native-safe-right', '${safeRightCssPx}px');
             })();
         """.trimIndent()
         webView.post {
-            webView.evaluateJavascript(js, null)
+            if (!webViewDestroyed) {
+                webView.evaluateJavascript(js, null)
+            }
         }
     }
 
-    private fun applyTheme(isDark: Boolean) {
+    private fun applyTheme(isDark: Boolean, persistMode: String? = null) {
+        when (persistMode) {
+            "system" -> prefs.edit().remove(KEY_THEME).apply()
+            "dark", "light" -> prefs.edit().putString(KEY_THEME, persistMode).apply()
+        }
         val bg = if (isDark) Color.rgb(20, 20, 22) else Color.rgb(246, 247, 248)
         window.decorView.setBackgroundColor(bg)
+        @Suppress("DEPRECATION")
         window.statusBarColor = Color.TRANSPARENT
+        @Suppress("DEPRECATION")
         window.navigationBarColor = Color.TRANSPARENT
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.isNavigationBarContrastEnforced = false
+        }
         val controller = WindowInsetsControllerCompat(window, window.decorView)
         controller.isAppearanceLightStatusBars = !isDark
         controller.isAppearanceLightNavigationBars = !isDark
@@ -257,18 +322,39 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    override fun onPause() {
+        if (::webView.isInitialized && !webViewDestroyed) {
+            webView.onPause()
+        }
+        super.onPause()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::webView.isInitialized && !webViewDestroyed) {
+            webView.onResume()
+        }
+    }
+
     override fun onDestroy() {
-        pendingGeoCallback?.invoke(pendingGeoOrigin, false, false)
-        pendingGeoCallback = null
-        pendingGeoOrigin = null
-        bridge.cancelAll()
-        tileCache.shutdown()
-        webView.destroy()
+        drainGeoQueue(false)
+        if (::bridge.isInitialized) {
+            bridge.cancelAll()
+        }
+        if (::tileCache.isInitialized) {
+            tileCache.shutdown()
+        }
+        if (::webView.isInitialized && !webViewDestroyed) {
+            webViewDestroyed = true
+            webView.destroy()
+        }
         super.onDestroy()
     }
 
     companion object {
         private const val APP_DOMAIN = "appassets.androidplatform.net"
         private const val START_URL = "https://$APP_DOMAIN/index.html"
+        private const val PREFS_NAME = "trackbus_prefs"
+        private const val KEY_THEME = "theme"
     }
 }

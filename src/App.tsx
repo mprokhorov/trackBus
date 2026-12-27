@@ -2,7 +2,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { IconBookmark, IconSearch, IconSettings } from './components/Icons';
 import { triggerHaptic } from './utils/haptics';
-import { registerNativeBackHandler, syncNativeTheme } from './utils/nativeBridge';
+import {
+  registerNativeBackHandler,
+  setNativeBackInterceptEnabled,
+  syncNativeTheme,
+} from './utils/nativeBridge';
 import { formatStopAddress } from './types/transport';
 import type {
   ApiStop,
@@ -116,6 +120,8 @@ export default function App() {
   highlightedVehicleIdRef.current = highlightedVehicleId;
 
   const [activeRouteVehiclesCount, setActiveRouteVehiclesCount] = useState(0);
+  const subBackRef = useRef<(() => boolean) | null>(null);
+  const dockRef = useRef<HTMLElement | null>(null);
   const [cameraCommand, setCameraCommand] = useState<MapCameraCommand | null>(null);
   const cameraSeqRef = useRef(0);
   const cameraSnapshotRef = useRef<(() => MapCameraSnapshot | null) | null>(null);
@@ -134,6 +140,7 @@ export default function App() {
       next: Exclude<ActiveOverlay, { kind: 'none' }>,
       opts?: { replace?: boolean; nextHighlight?: string | null }
     ) => {
+      const wasClosing = closeTimerRef.current !== null;
       if (closeTimerRef.current !== null) {
         window.clearTimeout(closeTimerRef.current);
         closeTimerRef.current = null;
@@ -142,11 +149,18 @@ export default function App() {
       setSheetExpandSeq((s) => s + 1);
 
       const cur = overlayRef.current;
-      if (cur.kind === 'none') {
+      if (cur.kind !== 'route' || next.kind !== 'route' || cur.route.routeId !== next.route.routeId) {
+        setActiveRouteVehiclesCount(0);
+      }
+
+      if (cur.kind === 'none' || wasClosing) {
         historyRef.current = [];
         setCanGoBack(false);
         setNavMode('open');
-      } else if (opts?.replace || isSameOverlay(cur, next)) {
+      } else if (isSameOverlay(cur, next)) {
+        // Re-tapping the identical overlay only expands it without pushing a redundant slide transition
+        setNavMode('open');
+      } else if (opts?.replace) {
         setNavMode('push');
       } else {
         const snapshot = cameraSnapshotRef.current?.() ?? null;
@@ -171,6 +185,9 @@ export default function App() {
   );
 
   const closeOverlay = useCallback((clearHighlight = false) => {
+    if (clearHighlight) {
+      setHighlightedVehicleId(null);
+    }
     if (closeTimerRef.current !== null) return;
     setIsClosing(true);
     closeTimerRef.current = window.setTimeout(() => {
@@ -179,6 +196,7 @@ export default function App() {
       setCanGoBack(false);
       searchDraftRef.current = { query: '', typeFilter: 0 };
       stopTabByIdRef.current.clear();
+      setActiveRouteVehiclesCount(0);
       if (clearHighlight) setHighlightedVehicleId(null);
       setOverlay({ kind: 'none' });
       setIsClosing(false);
@@ -200,6 +218,10 @@ export default function App() {
     setCanGoBack(historyRef.current.length > 0);
     setNavMode('pop');
     setSheetExpandSeq((s) => s + 1);
+    const cur = overlayRef.current;
+    if (cur.kind !== 'route' || prev.overlay.kind !== 'route' || cur.route.routeId !== prev.overlay.route.routeId) {
+      setActiveRouteVehiclesCount(0);
+    }
     setHighlightedVehicleId(prev.highlightedVehicleId);
     setOverlay(prev.overlay);
 
@@ -218,10 +240,20 @@ export default function App() {
     if (overlay.kind === 'none') return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        if (subBackRef.current?.()) {
+          e.preventDefault();
+          return;
+        }
         closeOverlay(overlay.kind === 'route');
-      } else if (e.altKey && e.key === 'ArrowLeft' && historyRef.current.length > 0) {
-        e.preventDefault();
-        goBackOverlay();
+      } else if (e.altKey && e.key === 'ArrowLeft') {
+        if (subBackRef.current?.()) {
+          e.preventDefault();
+          return;
+        }
+        if (historyRef.current.length > 0) {
+          e.preventDefault();
+          goBackOverlay();
+        }
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -233,10 +265,11 @@ export default function App() {
     void refreshBelarusPlaces();
   }, []);
 
-  // Wire Android hardware back button / edge gesture to pop history or close the open sheet
+  // Wire Android hardware back button / predictive back gesture
   useEffect(() => {
     return registerNativeBackHandler(() => {
       if (overlayRef.current.kind === 'none') return false;
+      if (subBackRef.current?.()) return true;
       if (historyRef.current.length > 0) {
         goBackOverlay();
         return true;
@@ -245,6 +278,10 @@ export default function App() {
       return true;
     });
   }, [closeOverlay, goBackOverlay]);
+
+  useEffect(() => {
+    setNativeBackInterceptEnabled(overlay.kind !== 'none');
+  }, [overlay.kind]);
 
   // Follow device dark/light theme automatically when themeMode === 'system'
   useEffect(() => {
@@ -277,7 +314,6 @@ export default function App() {
     }
     prevThemeRef.current = resolvedTheme;
     root.dataset.theme = resolvedTheme;
-    syncNativeTheme(resolvedTheme);
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) {
       meta.setAttribute('content', resolvedTheme === 'dark' ? '#141416' : '#F6F7F8');
@@ -286,6 +322,10 @@ export default function App() {
       if (themeTimer !== null) window.clearTimeout(themeTimer);
     };
   }, [resolvedTheme]);
+
+  useEffect(() => {
+    syncNativeTheme(resolvedTheme, settings.themeMode);
+  }, [resolvedTheme, settings.themeMode]);
 
   const focusPoint = useCallback(
     (lng: number, lat: number, opts?: { minZoom?: number; exactZoom?: number }) => {
@@ -430,6 +470,15 @@ export default function App() {
   const totalFavs = favoriteStops.length + favoriteRoutes.length;
   const dockHidden = overlay.kind !== 'none' && !isClosing;
 
+  useEffect(() => {
+    const dock = dockRef.current;
+    if (!dock) return;
+    if (dockHidden && dock.contains(document.activeElement)) {
+      (document.activeElement as HTMLElement | null)?.blur();
+    }
+    (dock as HTMLElement & { inert?: boolean }).inert = dockHidden;
+  }, [dockHidden]);
+
   return (
     <>
       <div
@@ -457,6 +506,7 @@ export default function App() {
 
         {/* Bottom Floating Mobile Dock (smoothly fades out while a sheet is open) */}
         <nav
+          ref={dockRef}
           className={`floating-dock ${dockHidden ? 'is-hidden' : ''}`}
           aria-label="Основная навигация"
           aria-hidden={dockHidden}
@@ -556,6 +606,7 @@ export default function App() {
             mapInteractSignal={sheetMidSeq}
             navMode={navMode}
             canGoBack={canGoBack}
+            subBackRef={subBackRef}
             initialTab={stopTabByIdRef.current.get(overlay.stop.StopId) ?? 'scoreboard'}
             onTabChange={(t) => stopTabByIdRef.current.set(overlay.stop.StopId, t)}
             onBack={goBackOverlay}

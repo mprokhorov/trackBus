@@ -14,6 +14,14 @@ interface DigitTransition {
   dir: 1 | -1;
 }
 
+function prefersReducedMotion(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  );
+}
+
 function RollingDigit({ char, dir }: { char: string; dir: 1 | -1 }) {
   const [state, setState] = useState<DigitTransition>({
     current: char,
@@ -25,6 +33,14 @@ function RollingDigit({ char, dir }: { char: string; dir: 1 | -1 }) {
   useEffect(() => {
     setState((s) => {
       if (s.current === char) return s;
+      if (prefersReducedMotion()) {
+        return {
+          current: char,
+          prev: null,
+          animKey: 0,
+          dir,
+        };
+      }
       return {
         current: char,
         prev: s.current,
@@ -33,6 +49,16 @@ function RollingDigit({ char, dir }: { char: string; dir: 1 | -1 }) {
       };
     });
   }, [char, dir]);
+
+  // Fallback cleanup in case onAnimationEnd never fires (e.g. backgrounded tab / reduced motion)
+  useEffect(() => {
+    if (state.prev === null) return;
+    const key = state.animKey;
+    const timer = window.setTimeout(() => {
+      setState((s) => (s.animKey === key && s.prev !== null ? { ...s, prev: null } : s));
+    }, 450);
+    return () => window.clearTimeout(timer);
+  }, [state.prev, state.animKey]);
 
   if (state.prev === null) {
     return <span className="eta-digit-static">{state.current}</span>;
@@ -107,34 +133,38 @@ export function EtaText({ minutes, isArriving = false, status }: EtaTextProps) {
   const text = formatEtaMinutes(minutes, isArriving, status);
   const rank = etaRankValue(minutes, isArriving, status);
 
-  const prevRankRef = useRef(rank);
-  const dirRef = useRef<1 | -1>(1);
-  if (rank !== prevRankRef.current) {
-    dirRef.current = rank < prevRankRef.current ? 1 : -1;
-    prevRankRef.current = rank;
-  }
-  const dir = dirRef.current;
-
   const isWordStatus = status === 'arriving' || text === 'прибывает';
   const showLt = !isWordStatus && text.startsWith('<');
   const numericBody = showLt ? text.slice(1) : text;
+  const nextMode: 'word' | 'numeric' = isWordStatus ? 'word' : 'numeric';
 
-  const prevModeRef = useRef<'word' | 'numeric'>(isWordStatus ? 'word' : 'numeric');
-  const [modeAnimKey, setModeAnimKey] = useState(0);
+  const prevRankRef = useRef(rank);
+  const [dir, setDir] = useState<1 | -1>(1);
+  const [modeState, setModeState] = useState<{ mode: 'word' | 'numeric'; animKey: number }>({
+    mode: nextMode,
+    animKey: 0,
+  });
 
   useEffect(() => {
-    const nextMode = isWordStatus ? 'word' : 'numeric';
-    if (prevModeRef.current !== nextMode) {
-      prevModeRef.current = nextMode;
-      setModeAnimKey((k) => k + 1);
+    if (rank !== prevRankRef.current) {
+      setDir(rank < prevRankRef.current ? 1 : -1);
+      prevRankRef.current = rank;
     }
-  }, [isWordStatus]);
+  }, [rank]);
+
+  useEffect(() => {
+    setModeState((prev) =>
+      prev.mode === nextMode ? prev : { mode: nextMode, animKey: prev.animKey + 1 }
+    );
+  }, [nextMode]);
+
+  const isSwapping = modeState.animKey > 0 && modeState.mode === nextMode && !prefersReducedMotion();
 
   if (isWordStatus) {
     return (
       <span
-        key={`word-${modeAnimKey}`}
-        className={`eta-arriving-word ${modeAnimKey > 0 ? 'is-swapping' : ''}`}
+        key="eta-word"
+        className={`eta-arriving-word ${isSwapping ? 'is-swapping' : ''}`}
       >
         прибывает
       </span>
@@ -143,8 +173,8 @@ export function EtaText({ minutes, isArriving = false, status }: EtaTextProps) {
 
   return (
     <span
-      key={`num-${modeAnimKey}`}
-      className={`eta-lt-wrap ${modeAnimKey > 0 ? 'is-swapping' : ''}`}
+      key="eta-num"
+      className={`eta-lt-wrap ${isSwapping ? 'is-swapping' : ''}`}
       aria-label={showLt ? `менее ${numericBody}` : numericBody}
     >
       <span className={`eta-lt ${showLt ? 'is-visible' : ''}`} aria-hidden="true">

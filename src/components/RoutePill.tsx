@@ -67,13 +67,21 @@ export function RoutePill({
     fit();
 
     let cancelled = false;
-    if (typeof document !== 'undefined' && document.fonts?.ready) {
-      void document.fonts.ready.then(() => {
-        if (!cancelled) fit();
-      });
+    const onFonts = () => {
+      if (!cancelled) fit();
+    };
+    const fonts = typeof document !== 'undefined' ? document.fonts : undefined;
+    if (fonts?.ready) {
+      void fonts.ready.then(onFonts);
     }
+    fonts?.addEventListener?.('loadingdone', onFonts);
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(onFonts) : null;
+    ro?.observe(pillEl);
+
     return () => {
       cancelled = true;
+      fonts?.removeEventListener?.('loadingdone', onFonts);
+      ro?.disconnect();
     };
   }, [number, size, isMetro, type]);
 
@@ -154,13 +162,21 @@ export function FitChipText({ text }: { text: string }) {
     fit();
 
     let cancelled = false;
-    if (typeof document !== 'undefined' && document.fonts?.ready) {
-      void document.fonts.ready.then(() => {
-        if (!cancelled) fit();
-      });
+    const onFonts = () => {
+      if (!cancelled) fit();
+    };
+    const fonts = typeof document !== 'undefined' ? document.fonts : undefined;
+    if (fonts?.ready) {
+      void fonts.ready.then(onFonts);
     }
+    fonts?.addEventListener?.('loadingdone', onFonts);
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(onFonts) : null;
+    ro?.observe(parent);
+
     return () => {
       cancelled = true;
+      fonts?.removeEventListener?.('loadingdone', onFonts);
+      ro?.disconnect();
     };
   }, [text]);
 

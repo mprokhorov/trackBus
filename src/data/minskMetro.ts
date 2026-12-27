@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react';
 import type { TransportType } from '../types/transport';
 import { TRANSPORT_META, normalizeTransportType } from '../types/transport';
 
@@ -8,6 +9,8 @@ export interface MinskMetroDirectionInfo {
   lineName: string;
   shortName: string;
   color: string;
+  textColorLight: string;
+  textColorDark: string;
   routeId: string;
   oppositeRouteId: string;
   startStopName: string;
@@ -21,12 +24,26 @@ export interface MinskMetroLineGroup {
   lineName: string;
   shortName: string;
   color: string;
+  textColorLight: string;
+  textColorDark: string;
   /** Ordered stations matching directions[0] (start -> finish); directions[1] is the exact reverse */
   stations: string[];
   directions: [
     { routeId: string; number: string; startStopName: string; finishStopName: string },
     { routeId: string; number: string; startStopName: string; finishStopName: string },
   ];
+}
+
+export function getMetroLineCssVars(line: {
+  color: string;
+  textColorLight?: string;
+  textColorDark?: string;
+}): CSSProperties {
+  return {
+    '--metro-color': line.color,
+    '--metro-ink-light': line.textColorLight ?? line.color,
+    '--metro-ink-dark': line.textColorDark ?? line.color,
+  } as CSSProperties;
 }
 
 /**
@@ -44,6 +61,8 @@ export const MINSK_METRO_LINES: MinskMetroLineGroup[] = [
     lineName: 'Московская линия',
     shortName: 'Московская',
     color: '#393186',
+    textColorLight: '#393186',
+    textColorDark: '#9E98FF',
     stations: [
       'Уручье',
       'Борисовский тракт',
@@ -81,6 +100,8 @@ export const MINSK_METRO_LINES: MinskMetroLineGroup[] = [
     lineName: 'Автозаводская линия',
     shortName: 'Автозаводская',
     color: '#E31E25',
+    textColorLight: '#C81920',
+    textColorDark: '#FF7B86',
     stations: [
       'Каменная Горка',
       'Кунцевщина',
@@ -117,6 +138,8 @@ export const MINSK_METRO_LINES: MinskMetroLineGroup[] = [
     lineName: 'Зеленолужская линия',
     shortName: 'Зеленолужская',
     color: '#009746',
+    textColorLight: '#008A40',
+    textColorDark: '#38E086',
     stations: [
       'Юбилейная площадь',
       'Площадь Франтишка Богушевича',
@@ -357,6 +380,8 @@ export function resolveMinskMetroLine(params: {
         lineName: line.lineName,
         shortName: line.shortName,
         color: line.color,
+        textColorLight: line.textColorLight,
+        textColorDark: line.textColorDark,
         routeId: d0.routeId,
         oppositeRouteId: d1.routeId,
         startStopName: params.startStopName || d0.startStopName,
@@ -371,6 +396,8 @@ export function resolveMinskMetroLine(params: {
         lineName: line.lineName,
         shortName: line.shortName,
         color: line.color,
+        textColorLight: line.textColorLight,
+        textColorDark: line.textColorDark,
         routeId: d1.routeId,
         oppositeRouteId: d0.routeId,
         startStopName: params.startStopName || d1.startStopName,
@@ -387,6 +414,8 @@ export function resolveMinskMetroLine(params: {
         lineName: line.lineName,
         shortName: line.shortName,
         color: line.color,
+        textColorLight: line.textColorLight,
+        textColorDark: line.textColorDark,
         routeId: rid || d0.routeId,
         oppositeRouteId: d1.routeId,
         startStopName: params.startStopName || d0.startStopName,
@@ -401,6 +430,8 @@ export function resolveMinskMetroLine(params: {
         lineName: line.lineName,
         shortName: line.shortName,
         color: line.color,
+        textColorLight: line.textColorLight,
+        textColorDark: line.textColorDark,
         routeId: rid || d1.routeId,
         oppositeRouteId: d0.routeId,
         startStopName: params.startStopName || d1.startStopName,
@@ -422,6 +453,8 @@ export function resolveMinskMetroLine(params: {
         lineName: line.lineName,
         shortName: line.shortName,
         color: line.color,
+        textColorLight: line.textColorLight,
+        textColorDark: line.textColorDark,
         routeId: rid || d0.routeId,
         oppositeRouteId: d1.routeId,
         startStopName: params.startStopName || d0.startStopName,
@@ -439,6 +472,8 @@ export function resolveMinskMetroLine(params: {
         lineName: line.lineName,
         shortName: line.shortName,
         color: line.color,
+        textColorLight: line.textColorLight,
+        textColorDark: line.textColorDark,
         routeId: rid || d1.routeId,
         oppositeRouteId: d0.routeId,
         startStopName: params.startStopName || d1.startStopName,

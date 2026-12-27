@@ -156,7 +156,7 @@ export function SettingsSheet({
     }
   };
 
-  const { sheetRef, detent, isCollapsed, isExpanded, sheetStyle, dragBind } =
+  const { sheetRef, detent, isCollapsed, isExpanded, expand, sheetStyle, dragBind } =
     useSheetDragClose(onClose, expandSignal, closing, {
       initialDetent: 'full',
       mapInteractSignal,
@@ -165,6 +165,7 @@ export function SettingsSheet({
   const toggleType = (type: TransportType) => {
     const exists = settings.enabledTypes.includes(type);
     if (exists && settings.enabledTypes.length <= 1) return; // keep at least 1 active
+    triggerHaptic('selection');
     const next = exists
       ? settings.enabledTypes.filter((t) => t !== type)
       : [...settings.enabledTypes, type].sort();
@@ -174,6 +175,7 @@ export function SettingsSheet({
   const toggleSettlement = (id: string) => {
     const exists = settings.selectedSettlementIds.includes(id);
     if (exists && settings.selectedSettlementIds.length <= 1) return; // keep at least 1 active
+    triggerHaptic('selection');
     const next = exists
       ? settings.selectedSettlementIds.filter((x) => x !== id)
       : [...settings.selectedSettlementIds, id];
@@ -233,7 +235,10 @@ export function SettingsSheet({
             <button
               type="button"
               className="icon-action-btn sheet-back-btn"
-              onClick={onBack}
+              onClick={() => {
+                triggerHaptic('light');
+                onBack();
+              }}
               aria-label="Назад"
               title="Назад"
             >
@@ -241,14 +246,17 @@ export function SettingsSheet({
             </button>
           )}
           <div className="sheet-title-block">
-            <h2 className="sheet-title" onClick={handleTitleSecretTap}>
+            <h2 className="sheet-title" data-no-drag onClick={handleTitleSecretTap}>
               Настройки
             </h2>
           </div>
           <button
             type="button"
             className="icon-action-btn"
-            onClick={onClose}
+            onClick={() => {
+              triggerHaptic('light');
+              onClose();
+            }}
             aria-label="Закрыть настройки"
           >
             <IconClose size={18} />
@@ -462,6 +470,7 @@ export function SettingsSheet({
               const m = TRANSPORT_META[t];
               const p = getRoutePillStyle(t, settings.vehicleIconMode);
               const active = settings.enabledTypes.includes(t);
+              const isLastActive = active && settings.enabledTypes.length <= 1;
               const dotBg = p.backgroundColor;
               const borderCol =
                 t === 0
@@ -470,6 +479,8 @@ export function SettingsSheet({
                   ? '#3CA85C'
                   : t === 3
                   ? '#94A3B8'
+                  : t === 4
+                  ? 'var(--metro-chip-border, #393186)'
                   : p.backgroundColor;
               const activeBg =
                 t === 0
@@ -478,13 +489,19 @@ export function SettingsSheet({
                   ? 'rgba(100, 220, 133, 0.24)'
                   : t === 3
                   ? 'rgba(148, 163, 184, 0.2)'
+                  : t === 4
+                  ? 'var(--metro-chip-bg, rgba(57, 49, 134, 0.16))'
                   : `${p.backgroundColor}24`;
 
               return (
                 <button
                   key={t}
                   type="button"
-                  className={`type-pill-toggle ${active ? 'is-active' : ''}`}
+                  aria-pressed={active}
+                  title={isLastActive ? 'Должен остаться хотя бы один вид транспорта' : undefined}
+                  className={`type-pill-toggle ${active ? 'is-active' : ''} ${
+                    isLastActive ? 'is-last-active' : ''
+                  } ${t === 4 ? 'is-metro-chip' : ''}`}
                   style={
                     active
                       ? { borderColor: borderCol, backgroundColor: activeBg }
@@ -517,21 +534,49 @@ export function SettingsSheet({
             регионам, без лишней нагрузки.
           </p>
 
-          <input
-            type="search"
-            className="region-search-input"
-            placeholder="Найти город или район (например, Боровляны, Гродно)..."
-            value={regionQuery}
-            onChange={(e) => setRegionQuery(e.target.value)}
-          />
+          <div className="region-search-wrap">
+            <input
+              type="search"
+              className="region-search-input"
+              aria-label="Поиск населённого пункта"
+              placeholder="Найти город или район (например, Боровляны, Гродно)..."
+              value={regionQuery}
+              onFocus={expand}
+              onChange={(e) => setRegionQuery(e.target.value)}
+            />
+            {regionQuery && (
+              <button
+                type="button"
+                className="search-clear-btn region-clear-btn"
+                onClick={() => {
+                  triggerHaptic('light');
+                  setRegionQuery('');
+                }}
+                aria-label="Очистить поиск региона"
+              >
+                <IconClose size={14} />
+              </button>
+            )}
+          </div>
 
           <InAppScrollY scrollerClassName="settlement-list">
+            {filteredSettlements.length === 0 && (
+              <div className="empty-inline">Населённые пункты не найдены</div>
+            )}
             {filteredSettlements.map((s) => {
               const checked = settings.selectedSettlementIds.includes(s.id);
+              const isLastActive = checked && settings.selectedSettlementIds.length <= 1;
               return (
-                <div key={s.id} className={`settlement-row ${checked ? 'is-checked' : ''}`}>
+                <div
+                  key={s.id}
+                  className={`settlement-row ${checked ? 'is-checked' : ''} ${
+                    isLastActive ? 'is-last-active' : ''
+                  }`}
+                >
                   <button
                     type="button"
+                    aria-pressed={checked}
+                    title={isLastActive ? 'Должен остаться хотя бы один регион' : undefined}
                     className="settlement-toggle"
                     onClick={() => toggleSettlement(s.id)}
                   >
@@ -547,6 +592,7 @@ export function SettingsSheet({
                     type="button"
                     className="jump-btn"
                     onClick={() => {
+                      triggerHaptic('selection');
                       onJumpToSettlement(s.center[0], s.center[1], s.defaultZoom);
                       onClose();
                     }}

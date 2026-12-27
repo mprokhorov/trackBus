@@ -18,6 +18,8 @@ interface NativeAndroidInterface {
   cancelFetch: (reqId: number) => void;
   haptic: (style: string) => void;
   setTheme: (theme: string) => void;
+  setBackInterceptEnabled?: (enabled: boolean) => void;
+  getSafeAreaInsets?: () => string;
 }
 
 interface NativeWindow extends Window {
@@ -29,6 +31,7 @@ interface NativeWindow extends Window {
   webkit?: {
     messageHandlers?: {
       apiFetch?: WebKitMessageHandler;
+      cancelApiFetch?: WebKitMessageHandler;
       haptic?: WebKitMessageHandler;
       theme?: WebKitMessageHandler;
     };
@@ -46,6 +49,7 @@ interface PendingFetch {
   reject: (err: Error) => void;
 }
 
+let iosNextReqId = 1;
 let androidNextReqId = 1;
 const pendingAndroidFetches = new Map<number, PendingFetch>();
 let androidCallbacksInstalled = false;
@@ -118,8 +122,10 @@ export async function nativeApiFetch(
       throw new DOMException('Aborted', 'AbortError');
     }
 
+    const reqId = iosNextReqId++;
     const reqPromise = Promise.resolve(
       iosHandler.postMessage({
+        reqId,
         url,
         method: init.method || 'POST',
         headers: init.headers || {},
@@ -129,11 +135,20 @@ export async function nativeApiFetch(
 
     const signal = init.signal;
     if (!signal) {
-      return reqPromise;
+      return reqPromise.catch((err) => {
+        throw err instanceof Error ? err : new Error(String(err));
+      });
     }
 
     return new Promise<NativeFetchResponse>((resolve, reject) => {
-      const onAbort = () => reject(new DOMException('Aborted', 'AbortError'));
+      const onAbort = () => {
+        try {
+          win.webkit?.messageHandlers?.cancelApiFetch?.postMessage(reqId);
+        } catch {
+          // ignore
+        }
+        reject(new DOMException('Aborted', 'AbortError'));
+      };
       signal.addEventListener('abort', onAbort, { once: true });
       reqPromise.then(
         (res) => {
@@ -233,14 +248,19 @@ export function nativeHaptic(style: 'selection' | 'light' | 'medium'): boolean {
 /**
  * Syncs native iOS/Android system bar & backdrop appearance with the app's resolved theme.
  */
-export function syncNativeTheme(theme: 'light' | 'dark'): void {
+export function syncNativeTheme(
+  theme: 'light' | 'dark',
+  mode: 'system' | 'light' | 'dark' = theme
+): void {
   const win = getNativeWindow();
   if (!win) return;
+
+  const payload = mode === 'system' ? `system:${theme}` : theme;
 
   const iosHandler = win.webkit?.messageHandlers?.theme;
   if (iosHandler) {
     try {
-      iosHandler.postMessage(theme);
+      iosHandler.postMessage(payload);
     } catch {
       // ignore
     }
@@ -249,7 +269,7 @@ export function syncNativeTheme(theme: 'light' | 'dark'): void {
   const android = win.TrackBusAndroid;
   if (android?.setTheme) {
     try {
-      android.setTheme(theme);
+      android.setTheme(payload);
     } catch {
       // ignore
     }
@@ -269,4 +289,18 @@ export function registerNativeBackHandler(handler: () => boolean): () => void {
       delete win.__tbHandleBack;
     }
   };
+}
+
+/**
+ * Syncs Android predictive-back interception state so the OS exit gesture works naturally
+ * when no in-app sheet or overlay is open.
+ */
+export function setNativeBackInterceptEnabled(enabled: boolean): void {
+  const android = getNativeWindow()?.TrackBusAndroid;
+  if (!android?.setBackInterceptEnabled) return;
+  try {
+    android.setBackInterceptEnabled(enabled);
+  } catch {
+    // ignore
+  }
 }

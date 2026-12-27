@@ -44,10 +44,12 @@ import {
 } from '../data/settlements';
 import {
   MINSK_METRO_LINES,
+  getMetroLineCssVars,
   getMetroStationTransfers,
   getRoutePillStyle,
 } from '../data/minskMetro';
 import { loadCachedCatalog, saveCachedCatalog } from '../utils/storage';
+import { triggerHaptic } from '../utils/haptics';
 
 interface SearchSheetProps {
   settings: AppSettings;
@@ -124,15 +126,15 @@ export function SearchSheet({
 
   useEffect(() => {
     if (typeFilter !== RAIL_STOP_TYPE || railStations.length > 0) return;
-    let cancelled = false;
+    const ac = new AbortController();
     setLoadingRail(true);
     setRailError(null);
     getRailStations()
       .then((res) => {
-        if (!cancelled) setRailStations(res.stations);
+        if (!ac.signal.aborted) setRailStations(res.stations);
       })
       .catch((err) => {
-        if (!cancelled) {
+        if (!ac.signal.aborted) {
           const msg = err instanceof Error ? err.message : String(err);
           setRailError(
             msg === 'RAIL_NOT_CONFIGURED'
@@ -142,12 +144,23 @@ export function SearchSheet({
         }
       })
       .finally(() => {
-        if (!cancelled) setLoadingRail(false);
+        if (!ac.signal.aborted) setLoadingRail(false);
       });
-    return () => {
-      cancelled = true;
-    };
+    return () => ac.abort();
   }, [typeFilter, railStations.length]);
+
+  const [placesRev, setPlacesRev] = useState(0);
+
+  useEffect(() => {
+    const onPlaces = () => setPlacesRev((v) => v + 1);
+    window.addEventListener(SETTLEMENTS_UPDATED_EVENT, onPlaces);
+    return () => window.removeEventListener(SETTLEMENTS_UPDATED_EVENT, onPlaces);
+  }, []);
+
+  const settlements = useMemo(() => {
+    void placesRev;
+    return getSelectedSettlements(settings.selectedSettlementIds);
+  }, [settings.selectedSettlementIds, placesRev]);
 
   const filteredRailStations = useMemo(() => {
     if (typeFilter !== RAIL_STOP_TYPE) return [];
@@ -160,11 +173,10 @@ export function SearchSheet({
             st.region.toLowerCase().includes(q)
         )
       : [...railStations].sort((a, b) => {
-          const centers = getSelectedSettlements(settings.selectedSettlementIds);
-          if (centers.length === 0) return a.title.localeCompare(b.title, 'ru');
+          if (settlements.length === 0) return a.title.localeCompare(b.title, 'ru');
           const dist = (st: RailStation) =>
             Math.min(
-              ...centers.map((c) => {
+              ...settlements.map((c) => {
                 const dLat = st.lat - c.center[1];
                 const dLng = (st.lng - c.center[0]) * 0.6;
                 return dLat * dLat + dLng * dLng;
@@ -173,7 +185,7 @@ export function SearchSheet({
           return dist(a) - dist(b);
         });
     return list.slice(0, 60);
-  }, [typeFilter, query, railStations, settings.selectedSettlementIds]);
+  }, [typeFilter, query, railStations, settlements]);
 
   const inputRef = useRef<HTMLInputElement | null>(null);
   const { sheetRef, detent, isCollapsed, isExpanded, expand, sheetStyle, dragBind } =
@@ -189,6 +201,7 @@ export function SearchSheet({
 
   const handleSelectTypeFilter = (next: TransportType) => {
     if (next === typeFilter) return;
+    triggerHaptic('selection');
     setFilterDir(
       enabledTypesOrdered.indexOf(next) > enabledTypesOrdered.indexOf(typeFilter)
         ? 'right'
@@ -197,18 +210,6 @@ export function SearchSheet({
     setTypeFilter(next);
     onDraftChange?.(query, next);
   };
-  const [placesRev, setPlacesRev] = useState(0);
-
-  useEffect(() => {
-    const onPlaces = () => setPlacesRev((v) => v + 1);
-    window.addEventListener(SETTLEMENTS_UPDATED_EVENT, onPlaces);
-    return () => window.removeEventListener(SETTLEMENTS_UPDATED_EVENT, onPlaces);
-  }, []);
-
-  const settlements = useMemo(() => {
-    void placesRev;
-    return getSelectedSettlements(settings.selectedSettlementIds);
-  }, [settings.selectedSettlementIds, placesRev]);
 
   const hasMinskSelected = useMemo(
     () =>
@@ -235,18 +236,21 @@ export function SearchSheet({
     return () => cancelAnimationFrame(raf);
   }, [navMode]);
 
+  const settlementKey = settings.selectedSettlementIds.join(',');
   // Load or fetch route catalog for selected settlements automatically in background
   useEffect(() => {
-    let cancelled = false;
     const cached = loadCachedCatalog(settings.selectedSettlementIds);
     if (cached && cached.length > 0) {
       setCatalog(cached);
+      setLoadingCatalog(false);
       return;
     }
+    const ac = new AbortController();
+    setCatalog([]);
     setLoadingCatalog(true);
-    fetchSettlementsRouteCatalog(settlements)
+    fetchSettlementsRouteCatalog(settlements, ac.signal)
       .then((list) => {
-        if (cancelled) return;
+        if (ac.signal.aborted) return;
         if (list.length > 0) {
           setCatalog(list);
           saveCachedCatalog(settings.selectedSettlementIds, list);
@@ -256,23 +260,23 @@ export function SearchSheet({
         }
       })
       .catch(() => {
-        if (cancelled) return;
+        if (ac.signal.aborted) return;
         const stale = loadCachedCatalog(settings.selectedSettlementIds, true);
         if (stale && stale.length > 0) setCatalog(stale);
       })
       .finally(() => {
-        if (!cancelled) setLoadingCatalog(false);
+        if (!ac.signal.aborted) setLoadingCatalog(false);
       });
     return () => {
-      cancelled = true;
+      ac.abort();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [settings.selectedSettlementIds.join(',')]);
+  }, [settlementKey, placesRev]);
 
-  // Debounced stop & place search (instant local synced stops + remote Pelias/API merge)
+  // Debounced stop & place search (instant local synced stops + remote Pelias/API merge; skipped on Rail tab)
   useEffect(() => {
     const q = query.trim();
-    if (q.length < 2) {
+    if (typeFilter === RAIL_STOP_TYPE || q.length < 2) {
       setStops([]);
       setAddresses([]);
       setSearching(false);
@@ -321,7 +325,7 @@ export function SearchSheet({
       window.clearTimeout(timer);
       ac.abort();
     };
-  }, [query, settlements]);
+  }, [query, settlements, typeFilter]);
 
   // Official Minsk Metro lines (3 named non-circular lines with 2 directions each; never numbered 1..6)
   const matchingMetroLines = useMemo(() => {
@@ -343,7 +347,7 @@ export function SearchSheet({
 
   // Surface transport routes filtered by selected transport category (all routes, no 40-item cap)
   const matchingSurfaceRoutes = useMemo(() => {
-    if (typeFilter === 4) return [];
+    if (typeFilter === 4 || typeFilter === RAIL_STOP_TYPE) return [];
     const q = query.trim().toLowerCase();
 
     return catalog
@@ -404,7 +408,10 @@ export function SearchSheet({
             <button
               type="button"
               className="icon-action-btn sheet-back-btn"
-              onClick={onBack}
+              onClick={() => {
+                triggerHaptic('light');
+                onBack();
+              }}
               aria-label="Назад"
               title="Назад"
             >
@@ -429,7 +436,10 @@ export function SearchSheet({
               <button
                 type="button"
                 className="search-clear-btn"
-                onClick={() => handleQueryChange('')}
+                onClick={() => {
+                  triggerHaptic('light');
+                  handleQueryChange('');
+                }}
                 aria-label="Очистить"
               >
                 <IconClose size={15} />
@@ -439,7 +449,10 @@ export function SearchSheet({
           <button
             type="button"
             className="icon-action-btn"
-            onClick={onClose}
+            onClick={() => {
+              triggerHaptic('light');
+              onClose();
+            }}
             aria-label="Закрыть поиск"
           >
             <IconClose size={18} />
@@ -452,7 +465,10 @@ export function SearchSheet({
         <button
           type="button"
           className="scope-chip"
-          onClick={onOpenSettings}
+          onClick={() => {
+            triggerHaptic('selection');
+            onOpenSettings();
+          }}
         >
           <IconSettings size={13} />
           <span>
@@ -476,7 +492,6 @@ export function SearchSheet({
                 active
                   ? {
                       backgroundColor: chipPill.backgroundColor,
-                      borderColor: chipPill.borderColor ?? chipPill.backgroundColor,
                       color: chipPill.color,
                     }
                   : undefined
@@ -524,8 +539,8 @@ export function SearchSheet({
                     М
                   </span>
                   <span
-                    className="search-metro-title"
-                    style={{ color: line.color }}
+                    className="search-metro-title metro-line-accent"
+                    style={getMetroLineCssVars(line)}
                   >
                     {line.lineName}
                   </span>
@@ -669,7 +684,10 @@ export function SearchSheet({
 
         {/* Belarus Railway stations when Электрички tab is active */}
         {typeFilter === RAIL_STOP_TYPE && (
-          <div className="search-section">
+          <div
+            key="search-cat-rail"
+            className={`search-section tab-pane tab-pane-${filterDir}`}
+          >
             <div className="section-label">
               Станции и о.п. БЖД {loadingRail ? '' : `(${filteredRailStations.length})`}
             </div>
@@ -693,13 +711,17 @@ export function SearchSheet({
             {filteredRailStations.map((st, idx) => {
               const stop = railStationToStop(st);
               const cleanAddr = formatStopAddress(stop.Address);
+              const isFav = favStopIds.has(st.id);
               return (
                 <button
                   key={st.id}
                   type="button"
                   className="search-stop-row list-item-enter"
                   style={{ '--stagger-i': Math.min(idx, 8) } as CSSProperties}
-                  onClick={() => onSelectStop(stop)}
+                  onClick={() => {
+                    triggerHaptic('selection');
+                    onSelectStop(stop);
+                  }}
                 >
                   <span className="stop-dot-badge is-rail">
                     <IconTrain size={16} />
@@ -708,6 +730,7 @@ export function SearchSheet({
                     <div className="search-stop-name">{st.title}</div>
                     {cleanAddr && <div className="search-stop-addr">{cleanAddr}</div>}
                   </div>
+                  {isFav && <IconBookmark size={14} className="star-inline" filled />}
                 </button>
               );
             })}
@@ -748,7 +771,10 @@ export function SearchSheet({
                   type="button"
                   className="search-stop-row list-item-enter"
                   style={{ '--stagger-i': Math.min(idx, 8) } as CSSProperties}
-                  onClick={() => onSelectStop(st)}
+                  onClick={() => {
+                    triggerHaptic('selection');
+                    onSelectStop(st);
+                  }}
                 >
                   <span className={`stop-dot-badge ${isMetro ? 'is-metro' : ''}`}>
                     {isMetro ? (

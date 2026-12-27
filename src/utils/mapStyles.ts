@@ -704,10 +704,10 @@ export function buildSchemeStyle(
       type: 'fill',
       source: 'openmaptiles',
       'source-layer': 'building',
-      minzoom: 13,
+      minzoom: 12.8,
       paint: {
         'fill-color': p.building,
-        'fill-opacity': ['interpolate', ['linear'], ['zoom'], 13, 0.55, 14.5, 0.96],
+        'fill-opacity': ['interpolate', ['linear'], ['zoom'], 12.8, 0, 13.6, 0.55, 14.5, 0.96],
       },
     },
     {

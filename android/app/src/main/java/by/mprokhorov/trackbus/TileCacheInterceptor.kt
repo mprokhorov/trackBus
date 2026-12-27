@@ -29,11 +29,22 @@ class TileCacheInterceptor(context: Context) {
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(15, TimeUnit.SECONDS)
         .addNetworkInterceptor { chain ->
-            val response = chain.proceed(chain.request())
-            val host = chain.request().url.host.lowercase()
+            val request = chain.request()
+            val response = chain.proceed(request)
+            val host = request.url.host.lowercase()
+            val path = request.url.encodedPath
             if (isCachedHost(host) && response.isSuccessful) {
+                val isEsriPlaceholder =
+                    host.endsWith("server.arcgisonline.com") &&
+                        (response.header("ETag") == "\"vvvvvvvvvvvvf\"" ||
+                            response.header("Content-Length") == "2521")
+                val cacheControl = when {
+                    isEsriPlaceholder -> "no-store"
+                    isShortTtlMetadata(host, path) -> "public, max-age=300"
+                    else -> "public, max-age=2592000"
+                }
                 response.newBuilder()
-                    .header("Cache-Control", "public, max-age=2592000")
+                    .header("Cache-Control", cacheControl)
                     .removeHeader("Pragma")
                     .removeHeader("Expires")
                     .build()
@@ -54,7 +65,7 @@ class TileCacheInterceptor(context: Context) {
         val urlStr = uri.toString()
         val reqBuilder = Request.Builder().url(urlStr)
         request.requestHeaders?.forEach { (k, v) ->
-            if (!k.equals("Host", ignoreCase = true) && !k.equals("Accept-Encoding", ignoreCase = true)) {
+            if (!STRIPPED_REQUEST_HEADERS.contains(k.lowercase())) {
                 reqBuilder.header(k, v)
             }
         }
@@ -74,23 +85,28 @@ class TileCacheInterceptor(context: Context) {
         val status = response.code
         if (status == 504 && response.networkResponse == null) {
             response.close()
-            return null
+            return WebResourceResponse(
+                "text/plain",
+                "UTF-8",
+                504,
+                "Gateway Timeout",
+                mapOf(
+                    "Access-Control-Allow-Origin" to "*",
+                    "Access-Control-Expose-Headers" to "ETag, Content-Length",
+                ),
+                ByteArrayInputStream(ByteArray(0))
+            )
         }
 
-        // Reject Esri's 2521-byte gray "Map data not yet available" placeholder
+        val path = uri.encodedPath ?: ""
+        val etag = response.header("ETag")
+        val contentLength = response.header("Content-Length")?.toLongOrNull()
+
+        // Reject Esri's 2521-byte gray "Map data not yet available" placeholder by headers
         if (host.endsWith("server.arcgisonline.com") && response.isSuccessful) {
-            val etag = response.header("ETag")
-            val contentLength = response.header("Content-Length")?.toLongOrNull()
             if (etag == "\"vvvvvvvvvvvvf\"" || contentLength == 2521L) {
                 response.close()
-                return WebResourceResponse(
-                    "text/plain",
-                    "UTF-8",
-                    404,
-                    "No Tile Data",
-                    mapOf("Access-Control-Allow-Origin" to "*"),
-                    ByteArrayInputStream(ByteArray(0))
-                )
+                return noTileResponse()
             }
         }
 
@@ -102,18 +118,30 @@ class TileCacheInterceptor(context: Context) {
             null
         }
 
-        val responseHeaders = mutableMapOf(
-            "Access-Control-Allow-Origin" to "*",
-            "Cache-Control" to "public, max-age=2592000",
-        )
-        response.header("ETag")?.let { responseHeaders["ETag"] = it }
-
         val reason = response.message.ifEmpty { if (status in 200..299) "OK" else "Error" }
         val bodyBytes = try {
             response.use { it.body?.bytes() ?: ByteArray(0) }
         } catch (_: IOException) {
             return null
         }
+
+        // Also reject Esri placeholders if Content-Length was omitted / chunked
+        if (host.endsWith("server.arcgisonline.com") && status in 200..299 && bodyBytes.size == 2521) {
+            return noTileResponse()
+        }
+
+        val cacheHeader = when {
+            status !in 200..299 -> "no-store"
+            isShortTtlMetadata(host, path) -> "public, max-age=300"
+            else -> "public, max-age=2592000"
+        }
+
+        val responseHeaders = mutableMapOf(
+            "Access-Control-Allow-Origin" to "*",
+            "Access-Control-Expose-Headers" to "ETag, Content-Length",
+            "Cache-Control" to cacheHeader,
+        )
+        etag?.let { responseHeaders["ETag"] = it }
 
         return WebResourceResponse(
             mimeType,
@@ -125,9 +153,29 @@ class TileCacheInterceptor(context: Context) {
         )
     }
 
+    private fun noTileResponse(): WebResourceResponse {
+        return WebResourceResponse(
+            "text/plain",
+            "UTF-8",
+            404,
+            "No Tile Data",
+            mapOf(
+                "Access-Control-Allow-Origin" to "*",
+                "Access-Control-Expose-Headers" to "ETag, Content-Length",
+                "Cache-Control" to "no-store",
+            ),
+            ByteArrayInputStream(ByteArray(0))
+        )
+    }
+
     fun shutdown() {
         try {
             cache.flush()
+        } catch (_: IOException) {
+            // ignore
+        }
+        try {
+            cache.close()
         } catch (_: IOException) {
             // ignore
         }
@@ -136,6 +184,16 @@ class TileCacheInterceptor(context: Context) {
     }
 
     companion object {
+        private val STRIPPED_REQUEST_HEADERS = setOf(
+            "host",
+            "accept-encoding",
+            "if-none-match",
+            "if-modified-since",
+            "range",
+            "cache-control",
+            "pragma",
+        )
+
         private val CACHED_HOSTS = listOf(
             "tiles.openfreemap.org",
             "server.arcgisonline.com",
@@ -147,6 +205,11 @@ class TileCacheInterceptor(context: Context) {
 
         private fun isCachedHost(host: String): Boolean {
             return CACHED_HOSTS.any { host == it || host.endsWith(".$it") }
+        }
+
+        private fun isShortTtlMetadata(host: String, path: String): Boolean {
+            return host == "tiles.openfreemap.org" &&
+                (path == "/planet" || path.startsWith("/styles/"))
         }
     }
 }

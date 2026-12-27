@@ -161,18 +161,33 @@ export function AnimatedSheetBody({
 
   useEffect(() => {
     const innerEl = innerRef.current;
-    const onResize = () => {
-      if (fitContentRef.current) {
-        scheduleMeasure();
-      }
-    };
-    const ro = innerEl ? new ResizeObserver(onResize) : null;
-    if (ro && innerEl) ro.observe(innerEl);
+    const shellEl = shellRef.current;
+    const sheetEl = shellEl?.closest('.sheet') as HTMLElement | null;
 
+    const innerRo = innerEl
+      ? new ResizeObserver(() => {
+          if (fitContentRef.current) {
+            scheduleMeasure();
+          }
+        })
+      : null;
+    if (innerRo && innerEl) innerRo.observe(innerEl);
+
+    const siblingRo = sheetEl ? new ResizeObserver(() => scheduleMeasure()) : null;
+    if (siblingRo && sheetEl && shellEl) {
+      for (const child of Array.from(sheetEl.children)) {
+        if (child !== shellEl) siblingRo.observe(child);
+      }
+    }
+
+    const vv = typeof window !== 'undefined' ? window.visualViewport : null;
     window.addEventListener('resize', scheduleMeasure);
+    vv?.addEventListener('resize', scheduleMeasure);
     return () => {
-      ro?.disconnect();
+      innerRo?.disconnect();
+      siblingRo?.disconnect();
       window.removeEventListener('resize', scheduleMeasure);
+      vv?.removeEventListener('resize', scheduleMeasure);
       if (measureRafRef.current !== null) {
         cancelAnimationFrame(measureRafRef.current);
         measureRafRef.current = null;
@@ -582,11 +597,14 @@ export function useSheetDragClose(
     const ro = new ResizeObserver(syncPeek);
     ro.observe(sheetEl);
     ro.observe(zoneEl);
+    const vv = typeof window !== 'undefined' ? window.visualViewport : null;
     window.addEventListener('resize', syncPeek);
+    vv?.addEventListener('resize', syncPeek);
 
     return () => {
       ro.disconnect();
       window.removeEventListener('resize', syncPeek);
+      vv?.removeEventListener('resize', syncPeek);
       stopSpring();
     };
   }, [applyDomPosition, computePeekOffset, stopSpring]);
@@ -716,7 +734,15 @@ export function useSheetDragClose(
       if (Math.abs(dy) < 8) {
         if (cur === 'peek' && !st.startedOnHandle) {
           triggerHaptic('light');
-          commitDetent(initialDetentRef.current);
+          const next = initialDetentRef.current;
+          commitDetent(next);
+          if (physicsRef.current.y > 0) {
+            const targetH = getTargetSheetHeight(
+              next,
+              Boolean(sheetEl?.classList.contains('sheet-tall'))
+            );
+            physicsRef.current.y = Math.min(physicsRef.current.y, Math.max(0, targetH - 72));
+          }
           springTo(0, 0);
         } else {
           springTo(stayOffset, 0);
@@ -786,6 +812,12 @@ export function useSheetDragClose(
       if (target === 'peek') {
         springTo(st.peekMax, velocityPxPerSec);
       } else {
+        if (cur === 'peek') {
+          physicsRef.current.y = Math.min(
+            physicsRef.current.y,
+            Math.max(0, heightOf[target] - headerH)
+          );
+        }
         springTo(0, cur === 'peek' ? velocityPxPerSec * 0.45 : velocityPxPerSec * 0.25);
       }
     },
@@ -805,12 +837,24 @@ export function useSheetDragClose(
       id: number;
       startX: number;
       startY: number;
-      bodyEl: HTMLElement | null;
+      scrollEl: HTMLElement | null;
       canScrollY: boolean;
       active: boolean;
     };
 
     let pending: PendingBodyDrag | null = null;
+
+    const findScrollableY = (el: HTMLElement): HTMLElement | null => {
+      let node: HTMLElement | null = el;
+      while (node && node !== sheetEl) {
+        if (node.scrollHeight > node.clientHeight + 2) {
+          const ov = getComputedStyle(node).overflowY;
+          if (ov === 'auto' || ov === 'scroll') return node;
+        }
+        node = node.parentElement;
+      }
+      return null;
+    };
 
     const canStartEmptyDrag = (target: EventTarget | null): boolean => {
       if (closing || dragStateRef.current) return false;
@@ -818,7 +862,7 @@ export function useSheetDragClose(
       if (target.closest('.sheet-drag-zone')) return false;
       if (
         target.closest(
-          'button, a, input, select, textarea, label, .scoreboard-list.is-mini, .inapp-scroll-x'
+          'button, a, input, select, textarea, label, [data-no-drag], .scoreboard-list.is-mini, .inapp-scroll-x'
         )
       ) {
         return false;
@@ -832,9 +876,8 @@ export function useSheetDragClose(
         return;
       }
       const el = target as HTMLElement;
-      const bodyEl = el.closest('.sheet-body') as HTMLElement | null;
-      const canScrollY = bodyEl ? bodyEl.scrollHeight > bodyEl.clientHeight + 2 : false;
-      pending = { id, startX: x, startY: y, bodyEl, canScrollY, active: false };
+      const scrollEl = findScrollableY(el);
+      pending = { id, startX: x, startY: y, scrollEl, canScrollY: Boolean(scrollEl), active: false };
     };
 
     const handleMove = (x: number, y: number, preventNative?: () => void) => {
@@ -855,9 +898,9 @@ export function useSheetDragClose(
         return;
       }
 
-      // Vertical gesture inside a scrollable body: allow native scroll when dragging up or already scrolled down
-      if (pending.bodyEl && pending.canScrollY) {
-        if (dy < 0 || pending.bodyEl.scrollTop > 1) {
+      // Vertical gesture inside a scrollable container: allow native scroll when dragging up or already scrolled down
+      if (pending.scrollEl && pending.canScrollY) {
+        if (dy < 0 || pending.scrollEl.scrollTop > 1) {
           pending = null;
           return;
         }
@@ -922,6 +965,16 @@ export function useSheetDragClose(
       handleEnd(e.clientY, false);
     };
 
+    const onMouseCancel = (e: PointerEvent) => {
+      if (e.pointerType !== 'mouse' || !pending || pending.id !== EMPTY_DRAG_MOUSE_ID) return;
+      handleEnd(pending.startY, true);
+    };
+
+    const onWindowBlur = () => {
+      if (!pending || pending.id !== EMPTY_DRAG_MOUSE_ID) return;
+      handleEnd(pending.startY, true);
+    };
+
     sheetEl.addEventListener('touchstart', onTouchStart, { passive: true });
     sheetEl.addEventListener('touchmove', onTouchMove, { passive: false });
     sheetEl.addEventListener('touchend', onTouchEnd, { passive: true });
@@ -929,6 +982,8 @@ export function useSheetDragClose(
     sheetEl.addEventListener('pointerdown', onMouseDown, { passive: true });
     window.addEventListener('pointermove', onMouseMove, { passive: true });
     window.addEventListener('pointerup', onMouseUp, { passive: true });
+    window.addEventListener('pointercancel', onMouseCancel, { passive: true });
+    window.addEventListener('blur', onWindowBlur);
 
     return () => {
       sheetEl.removeEventListener('touchstart', onTouchStart);
@@ -938,6 +993,8 @@ export function useSheetDragClose(
       sheetEl.removeEventListener('pointerdown', onMouseDown);
       window.removeEventListener('pointermove', onMouseMove);
       window.removeEventListener('pointerup', onMouseUp);
+      window.removeEventListener('pointercancel', onMouseCancel);
+      window.removeEventListener('blur', onWindowBlur);
     };
   }, [beginDrag, closing, endDrag, moveDrag]);
 
@@ -946,7 +1003,7 @@ export function useSheetDragClose(
       if (closing) return;
       if (e.button !== 0 && e.pointerType === 'mouse') return;
       const target = e.target as HTMLElement | null;
-      if (target?.closest('button, input, a, select, textarea, label')) return;
+      if (target?.closest('button, input, a, select, textarea, label, [data-no-drag]')) return;
 
       if (!beginDrag(e.pointerId, e.clientY, Boolean(target?.closest('.sheet-handle')))) {
         return;

@@ -1110,15 +1110,10 @@ function evaluateLayoverState(
     rec.stationarySinceAt !== null ? (now - rec.stationarySinceAt) / 1000 : 0;
   const gpsAgeSec = (now - rec.lastGpsChangeAt) / 1000;
   const parkedOffRoadAtTerminal = rec.rawSpeedKmh <= 1 && rec.crossTrackM > 26;
-  const initialStoppedAtTerminal =
-    rec.rawSpeedKmh <= 0.5 && rec.gpsUpdatesCount <= 1 && (now - rec.firstSeenAt) < 15_000;
 
   return (
     rec.rawSpeedKmh <= 1 &&
-    (parkedOffRoadAtTerminal ||
-      initialStoppedAtTerminal ||
-      stationarySec >= 12 ||
-      gpsAgeSec >= 18)
+    (parkedOffRoadAtTerminal || stationarySec >= 12 || gpsAgeSec >= 18)
   );
 }
 
@@ -1559,7 +1554,8 @@ class VehicleMotionEngine {
           const targetStopDistM = findStopOnTrack(geom, hint.stopId, hint.stopPoint);
           if (targetStopDistM !== null && targetStopDistM > rec.rawTrackDistM) {
             const remainingAtFixM = targetStopDistM - rec.rawTrackDistM;
-            const sbImpliedSpeedMs = remainingAtFixM / Math.max(hint.etaSec, 10);
+            const remainingHintEtaSec = Math.max(10, hint.etaSec - Math.max(0, (now - hint.receivedAt) / 1000));
+            const sbImpliedSpeedMs = remainingAtFixM / remainingHintEtaSec;
             const sbAdvanceM = smoothCoastDistanceM(
               sbImpliedSpeedMs * 0.85,
               gpsAgeSec,
@@ -1598,9 +1594,10 @@ class VehicleMotionEngine {
       if (
         isLongPause ||
         rec.displayTrackDistM === null ||
+        initialDiffM > 450 ||
         (-initialDiffM > MAX_HOLD_OVERSHOOT_M && rec.backwardStreak >= 3)
       ) {
-        // Long tab background pause or confirmed major relocation (> 120m across >= 3 polls): re-anchor cleanly
+        // Long tab background pause, >450m forward relocation, or confirmed backward jump: re-anchor cleanly
         anchorKinematicsToTrack(rec, geom, targetDistM, true);
       } else {
         // Natural cornering speed awareness: ease off throttle before sharp intersections & curves
@@ -1831,13 +1828,17 @@ export function getScoreboardSortRank(item: ApiScoreboardItem): number {
   const infoM0 = item.InfoM?.[0];
   const departFlag = (item.Depart ?? '').trim().toUpperCase();
   const rawSec1 = item.Info?.[0];
+  const hasRealSec1 =
+    rawSec1 !== undefined &&
+    rawSec1 >= 0 &&
+    !(rawSec1 === 0 && infoM0 !== undefined && infoM0 > 0);
 
   if (infoM0 === -2 || departFlag === 'A') return -120;
   if (infoM0 === -3 || departFlag === 'D') return -110;
   if (infoM0 === -1 || infoM0 === 0) {
-    return -60 + (rawSec1 !== undefined && rawSec1 >= 0 ? Math.min(59, rawSec1 * 0.2) : 0);
+    return -60 + (hasRealSec1 ? Math.min(59, rawSec1 * 0.2) : 0);
   }
-  if (rawSec1 !== undefined && rawSec1 >= 0) return rawSec1;
+  if (hasRealSec1) return rawSec1;
   if (infoM0 !== undefined && infoM0 > 0) return infoM0 * 60;
   return 999_999;
 }
@@ -1864,12 +1865,16 @@ export function reconcileScoreboardItem(params: {
   const isLivePrimary = !item.IsScheduled1;
   const isLiveSecondary = !item.IsScheduled2;
 
-  const rawSec1 =
-    item.Info?.[0] !== undefined && item.Info[0] >= 0 ? item.Info[0] : undefined;
-  const rawSec2 =
-    item.Info?.[1] !== undefined && item.Info[1] > 0 ? item.Info[1] : undefined;
   const infoM0 = item.InfoM?.[0];
   const infoM1 = item.InfoM?.[1];
+  const rawSec1 =
+    item.Info?.[0] !== undefined &&
+    item.Info[0] >= 0 &&
+    !(item.Info[0] === 0 && infoM0 !== undefined && infoM0 > 0)
+      ? item.Info[0]
+      : undefined;
+  const rawSec2 =
+    item.Info?.[1] !== undefined && item.Info[1] > 0 ? item.Info[1] : undefined;
   const rawMin1 = infoM0 !== undefined && infoM0 >= 0 ? infoM0 : undefined;
   const rawMin2 = infoM1 !== undefined && infoM1 >= 0 ? infoM1 : undefined;
   const departFlag = (item.Depart ?? '').trim().toUpperCase();
@@ -1979,13 +1984,15 @@ export function reconcileScoreboardItem(params: {
   // - InfoM[0] === -1 / 0 => '<1 мин' (server-authoritative final segment, even if Info[0] > 60s)
   // - >= 60s remaining => smooth 1:1 wall-clock countdown matching InfoM's exact minute convention
   const secToMinutes = (rawSec: number, remainingSec: number, rawMin?: number): number => {
-    const serverUsesRound =
-      rawMin !== undefined &&
-      rawSec >= 60 &&
-      Math.round(rawSec / 60) === rawMin;
-    return serverUsesRound
-      ? Math.max(1, Math.round(remainingSec / 60))
-      : Math.max(1, Math.floor(remainingSec / 60));
+    if (rawMin !== undefined && rawSec >= 60) {
+      if (Math.round(rawSec / 60) === rawMin) {
+        return Math.max(1, Math.round(remainingSec / 60));
+      }
+      if (Math.ceil(rawSec / 60) === rawMin) {
+        return Math.max(1, Math.ceil(remainingSec / 60));
+      }
+    }
+    return Math.max(1, Math.floor(remainingSec / 60));
   };
 
   let primaryMinutes: number | null = rawMin1 !== undefined ? rawMin1 : null;
@@ -2024,10 +2031,20 @@ export function reconcileScoreboardItem(params: {
   // Never display an empty/sentinel slot or a "next" departure earlier than the primary departure.
   let secondaryMinutes: number | null = null;
   let secondaryStatus: EtaStatus = 'minutes';
-  if (infoM1 === -2 || infoM1 === -3) {
+  const hasSecondaryEvidence =
+    vid2 !== null || (rawSec2 !== undefined && rawSec2 > 0) || item.Type === 4;
+  const secondaryChronoArriving =
+    primaryStatus === 'arriving' ||
+    primaryStatus === 'under_min' ||
+    (primaryMinutes !== null && primaryMinutes <= 0);
+  if ((infoM1 === -2 || infoM1 === -3) && hasSecondaryEvidence && secondaryChronoArriving) {
     secondaryStatus = 'arriving';
     secondaryMinutes = 0;
-  } else if (infoM1 === -1 && (vid2 !== null || (rawSec2 !== undefined && rawSec2 > 0))) {
+  } else if (
+    (infoM1 === -1 || infoM1 === 0) &&
+    hasSecondaryEvidence &&
+    (primaryStatus !== 'minutes' || (primaryMinutes !== null && primaryMinutes <= 0))
+  ) {
     secondaryStatus = 'under_min';
     secondaryMinutes = 0;
   } else if (rawSec2 !== undefined) {

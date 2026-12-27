@@ -8,7 +8,8 @@ import { TRANSPORT_META, normalizeTransportType } from '../types/transport';
  *  - Trolleybus (1): BKM-321 (12.3 m x 2.50 m + poles)  -> body 49 x 20 px (+ 9 px poles)
  *  - Tram (2):       BKM-62103 / T811 (16.0 m x 2.50 m) -> body 64 x 19 px
  *  - Minibus (3):    Mercedes Sprinter (7.0 m x 2.00 m) -> body 28 x 15.6 px
- *  - Metro (4):      Purple M emblem
+ *  - Metro (4):      Red M emblem (#E02424)
+ *  - Rail (5):       Belarus Railway train emblem (#B9382C)
  *
  * All top-down figures point NORTH (0 deg) so rotating by vehicle.Bearing aligns them with travel direction.
  */
@@ -134,7 +135,7 @@ export function getVehicleFigureSvg(
         <rect x="0.4" y="6.8" width="2" height="3" rx="0.8" fill="#1E293B"/>
         <rect x="17.6" y="6.8" width="2" height="3" rx="0.8" fill="#1E293B"/>
         <!-- Compact white-gray van body (28 x 15.6) -->
-        <path d="M2.2 8.5 C2.2 3.8, 5 2, 10 2 C15 2, 17.8 3.8, 17.8 8.5 L17.8 27 C17.8 29, 16.2 30, 14.2 30 L5.8 30 C3.8 30, 2.2 29, 2.2 27 Z" fill="#F8FAFC" stroke="#64748B" stroke-width="1.4"/>
+        <path d="M2.2 8.5 C2.2 3.8, 5 2, 10 2 C15 2, 17.8 3.8, 17.8 8.5 L17.8 27 C17.8 29, 16.2 30, 14.2 30 L5.8 30 C3.8 30, 2.2 29, 2.2 27 Z" fill="#E5E7EB" stroke="#94A3B8" stroke-width="1.4"/>
         <!-- Clean silver-gray side trim -->
         <rect x="3" y="10.5" width="1.7" height="16.5" rx="0.8" fill="#94A3B8"/>
         <rect x="15.3" y="10.5" width="1.7" height="16.5" rx="0.8" fill="#94A3B8"/>
@@ -143,7 +144,7 @@ export function getVehicleFigureSvg(
         <!-- Subtle silver-gray roof unit -->
         <rect x="6.5" y="12.5" width="7" height="3.2" rx="1.2" fill="#CBD5E1" stroke="#64748B" stroke-width="0.7"/>
         <!-- Roof hatch -->
-        <rect x="6.8" y="18.2" width="6.4" height="6" rx="1.2" fill="#E2E8F0" stroke="#94A3B8" stroke-width="0.8"/>
+        <rect x="6.8" y="18.2" width="6.4" height="6" rx="1.2" fill="#F1F5F9" stroke="#94A3B8" stroke-width="0.8"/>
         <!-- Headlights & taillights -->
         <ellipse cx="6" cy="3.6" rx="1.5" ry="0.9" fill="#FEF08A"/>
         <ellipse cx="14" cy="3.6" rx="1.5" ry="0.9" fill="#FEF08A"/>
@@ -152,11 +153,24 @@ export function getVehicleFigureSvg(
       </svg>`;
     }
 
-    default: {
-      // Blue Metro emblem
+    case 5: {
+      // Belarus Railway train badge
       const size = Math.round(28 * scale);
       return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 26 26">
-        <circle cx="13" cy="13" r="11" fill="${metroColor}" stroke="#FFFFFF" stroke-width="2"/>
+        <rect x="2" y="2" width="22" height="22" rx="6" fill="#B9382C"/>
+        <rect x="7" y="5.5" width="12" height="11.5" rx="2.5" fill="none" stroke="#FFFFFF" stroke-width="1.8"/>
+        <rect x="9" y="7.8" width="8" height="4.2" rx="0.8" fill="none" stroke="#FFFFFF" stroke-width="1.5"/>
+        <circle cx="10.2" cy="14.4" r="1" fill="#FFFFFF"/>
+        <circle cx="15.8" cy="14.4" r="1" fill="#FFFFFF"/>
+        <path d="M9.5 17L7.5 19.5M16.5 17L18.5 19.5M7.8 19.5H18.2" stroke="#FFFFFF" stroke-width="1.6" stroke-linecap="round"/>
+      </svg>`;
+    }
+
+    default: {
+      // Red Metro emblem (no white border per trackBus design system)
+      const size = Math.round(28 * scale);
+      return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 26 26">
+        <circle cx="13" cy="13" r="11" fill="${metroColor}"/>
         <path d="M7.5 18.5 V8.5 L13 14.5 L18.5 8.5 V18.5" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
       </svg>`;
     }
@@ -181,7 +195,7 @@ export function getVehicleMiniGlyph(type: TransportType): string {
     case 1:
       // Trolleybus with twin overhead poles
       return `<svg viewBox="0 0 20 20" width="15" height="15" fill="none" aria-hidden="true">
-        <path d="M6.2 2L8.4 5M13.8 2L11.6 5" stroke="currentColor" stroke-width="1.6" stroke-linecap="square"/>
+        <path d="M6.2 2L8.4 5M13.8 2L11.6 5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
         <rect x="4" y="4.8" width="12" height="10.4" rx="2.2" fill="currentColor"/>
         <rect x="5.8" y="6.6" width="8.4" height="4.2" rx="0.9" fill="var(--pill-cutout, #171715)" opacity="0.68"/>
         <circle cx="6.8" cy="13" r="1" fill="var(--pill-cutout, #171715)" opacity="0.68"/>
@@ -192,11 +206,11 @@ export function getVehicleMiniGlyph(type: TransportType): string {
     case 2:
       // Tram with roof pantograph and rails
       return `<svg viewBox="0 0 20 20" width="15" height="15" fill="none" aria-hidden="true">
-        <path d="M6.5 2.4H13.5M10 2.4V5" stroke="currentColor" stroke-width="1.6" stroke-linecap="square"/>
+        <path d="M6.5 2.4H13.5M10 2.4V5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
         <rect x="4.5" y="4.8" width="11" height="10.2" rx="2.2" fill="currentColor"/>
         <rect x="6.2" y="6.6" width="7.6" height="4.2" rx="0.9" fill="var(--pill-cutout, #171715)" opacity="0.68"/>
         <circle cx="10" cy="12.8" r="1.1" fill="var(--pill-cutout, #171715)" opacity="0.68"/>
-        <path d="M6.8 15.5L5.2 17.8M13.2 15.5L14.8 17.8" stroke="currentColor" stroke-width="1.6" stroke-linecap="square"/>
+        <path d="M6.8 15.5L5.2 17.8M13.2 15.5L14.8 17.8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
       </svg>`;
     case 3:
       // Compact minibus side/van silhouette
@@ -207,8 +221,17 @@ export function getVehicleMiniGlyph(type: TransportType): string {
         <circle cx="6.4" cy="14.8" r="1.8" fill="currentColor"/>
         <circle cx="13.6" cy="14.8" r="1.8" fill="currentColor"/>
       </svg>`;
+    case 5:
+      // Belarus Railway electric train front silhouette
+      return `<svg viewBox="0 0 20 20" width="15" height="15" fill="none" aria-hidden="true">
+        <rect x="4.2" y="2.8" width="11.6" height="11.6" rx="2.4" fill="currentColor"/>
+        <rect x="6" y="4.9" width="8" height="4.2" rx="0.8" fill="var(--pill-cutout, #171715)" opacity="0.68"/>
+        <circle cx="7.4" cy="11.8" r="1" fill="var(--pill-cutout, #171715)" opacity="0.68"/>
+        <circle cx="12.6" cy="11.8" r="1" fill="var(--pill-cutout, #171715)" opacity="0.68"/>
+        <path d="M7.2 14.8L5.4 17.2M12.8 14.8L14.6 17.2M5.2 17.2H14.8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+      </svg>`;
     default:
-      return `<svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M4 15.5V4.5L10 11L16 4.5V15.5"/></svg>`;
+      return `<svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 15.5V4.5L10 11L16 4.5V15.5"/></svg>`;
   }
 }
 
@@ -220,7 +243,7 @@ export function getClassicDropSvg(type: TransportType): string {
   const t = normalizeTransportType(type);
   const meta = TRANSPORT_META[t];
   const color = meta.minskColor;
-  const stroke = t === 3 ? '#64748B' : '#FFFFFF';
+  const stroke = t === 3 ? '#94A3B8' : '#FFFFFF';
   return `<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 40 40">
     <!-- North direction pointer -->
     <path d="M20 1.5 L26.5 11.5 L13.5 11.5 Z" fill="${color}" stroke="${stroke}" stroke-width="2.2" stroke-linejoin="round"/>
@@ -254,9 +277,9 @@ export function renderVehicleMarkerHtml(params: {
       : type === 2
       ? '#0E4B52'
       : type === 3
-      ? '#F8FAFC'
+      ? '#E5E7EB'
       : '#0F172A';
-  const badgeBorder = type === 3 ? '#64748B' : '#FFFFFF';
+  const badgeBorder = type === 3 ? '#94A3B8' : '#FFFFFF';
   const starHtml = isFavorite
     ? `<svg class="vm-star" width="9" height="9" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M5 2.5C5 1.95 5.45 1.5 6 1.5H14C14.55 1.5 15 1.95 15 2.5V18L10 14.7L5 18V2.5Z"/></svg>`
     : '';

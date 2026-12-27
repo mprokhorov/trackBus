@@ -7,6 +7,8 @@ import WebKit
 /// Eliminates browser CORS preflights and WebKit custom-scheme POST body drops.
 final class NativeApiFetchHandler: NSObject, WKScriptMessageHandlerWithReply {
     private let session: URLSession
+    private let lock = NSLock()
+    private var activeTasks: [Int: URLSessionDataTask] = [:]
 
     override init() {
         let config = URLSessionConfiguration.default
@@ -17,6 +19,22 @@ final class NativeApiFetchHandler: NSObject, WKScriptMessageHandlerWithReply {
         config.waitsForConnectivity = false
         self.session = URLSession(configuration: config)
         super.init()
+    }
+
+    deinit {
+        lock.lock()
+        let tasks = Array(activeTasks.values)
+        activeTasks.removeAll()
+        lock.unlock()
+        tasks.forEach { $0.cancel() }
+        session.invalidateAndCancel()
+    }
+
+    func cancel(reqId: Int) {
+        lock.lock()
+        let task = activeTasks.removeValue(forKey: reqId)
+        lock.unlock()
+        task?.cancel()
     }
 
     func userContentController(
@@ -34,6 +52,7 @@ final class NativeApiFetchHandler: NSObject, WKScriptMessageHandlerWithReply {
             return
         }
 
+        let reqId = dict["reqId"] as? Int
         var request = URLRequest(url: url)
         request.httpMethod = (dict["method"] as? String) ?? "POST"
         request.cachePolicy = .reloadIgnoringLocalCacheData
@@ -52,7 +71,12 @@ final class NativeApiFetchHandler: NSObject, WKScriptMessageHandlerWithReply {
             request.httpBody = body.data(using: .utf8)
         }
 
-        let task = session.dataTask(with: request) { data, response, error in
+        let task = session.dataTask(with: request) { [weak self] data, response, error in
+            if let reqId = reqId, let self = self {
+                self.lock.lock()
+                self.activeTasks.removeValue(forKey: reqId)
+                self.lock.unlock()
+            }
             if let error = error {
                 DispatchQueue.main.async {
                     replyHandler(nil, error.localizedDescription)
@@ -66,7 +90,30 @@ final class NativeApiFetchHandler: NSObject, WKScriptMessageHandlerWithReply {
                 replyHandler(["ok": ok, "status": status, "text": text], nil)
             }
         }
+        if let reqId = reqId {
+            lock.lock()
+            activeTasks[reqId] = task
+            lock.unlock()
+        }
         task.resume()
+    }
+}
+
+/// Companion handler allowing JS AbortController signals to cancel in-flight URLSession tasks.
+final class NativeApiCancelHandler: NSObject, WKScriptMessageHandler {
+    private weak var apiFetchHandler: NativeApiFetchHandler?
+
+    init(apiFetchHandler: NativeApiFetchHandler) {
+        self.apiFetchHandler = apiFetchHandler
+        super.init()
+    }
+
+    func userContentController(
+        _ userContentController: WKUserContentController,
+        didReceive message: WKScriptMessage
+    ) {
+        guard let reqId = message.body as? Int else { return }
+        apiFetchHandler?.cancel(reqId: reqId)
     }
 }
 
@@ -123,10 +170,21 @@ final class NativeThemeHandler: NSObject, WKScriptMessageHandler {
 /// Native CoreLocation bridge that seamlessly powers `navigator.geolocation` inside WKWebView
 /// with standard one-time iOS permission prompts and persistent accuracy.
 final class NativeGeolocationBridge: NSObject, CLLocationManagerDelegate, WKScriptMessageHandler {
+    private struct OnceRequest {
+        let id: Int
+        let highAccuracy: Bool
+        let maxAgeSec: TimeInterval
+    }
+
+    private struct WatchRequest {
+        let id: Int
+        let highAccuracy: Bool
+    }
+
     private let manager = CLLocationManager()
     private weak var webView: WKWebView?
-    private var pendingOnceIds: [Int] = []
-    private var watchIds = Set<Int>()
+    private var pendingOnce: [Int: OnceRequest] = [:]
+    private var watchReqs: [Int: WatchRequest] = [:]
 
     override init() {
         super.init()
@@ -173,9 +231,13 @@ final class NativeGeolocationBridge: NSObject, CLLocationManagerDelegate, WKScri
             getCurrentPosition: function(ok, err, opts) {
               var id = nextId++;
               var timeout = (opts && typeof opts.timeout === 'number' && opts.timeout > 0) ? opts.timeout : 12000;
+              var maxAgeMs = (opts && typeof opts.maximumAge === 'number' && opts.maximumAge >= 0) ? opts.maximumAge : 0;
               var timer = setTimeout(function() {
                 if (onceCallbacks.has(id)) {
                   onceCallbacks.delete(id);
+                  try {
+                    window.webkit.messageHandlers.geo.postMessage({ cmd: 'cancelOnce', id: id });
+                  } catch (e) {}
                   if (typeof err === 'function') {
                     err({ code: 3, message: 'Location timeout', PERMISSION_DENIED: 1, POSITION_UNAVAILABLE: 2, TIMEOUT: 3 });
                   }
@@ -183,7 +245,12 @@ final class NativeGeolocationBridge: NSObject, CLLocationManagerDelegate, WKScri
               }, timeout);
               onceCallbacks.set(id, { ok: ok, err: err, timer: timer });
               try {
-                window.webkit.messageHandlers.geo.postMessage({ cmd: 'once', id: id, highAccuracy: Boolean(opts && opts.enableHighAccuracy) });
+                window.webkit.messageHandlers.geo.postMessage({
+                  cmd: 'once',
+                  id: id,
+                  highAccuracy: Boolean(opts && opts.enableHighAccuracy),
+                  maxAgeMs: maxAgeMs
+                });
               } catch (e) {
                 clearTimeout(timer);
                 onceCallbacks.delete(id);
@@ -194,7 +261,11 @@ final class NativeGeolocationBridge: NSObject, CLLocationManagerDelegate, WKScri
               var id = nextId++;
               watchCallbacks.set(id, { ok: ok, err: err });
               try {
-                window.webkit.messageHandlers.geo.postMessage({ cmd: 'watch', id: id, highAccuracy: Boolean(opts && opts.enableHighAccuracy) });
+                window.webkit.messageHandlers.geo.postMessage({
+                  cmd: 'watch',
+                  id: id,
+                  highAccuracy: Boolean(opts && opts.enableHighAccuracy)
+                });
               } catch (e) {
                 watchCallbacks.delete(id);
                 if (typeof err === 'function') err({ code: 2, message: String(e) });
@@ -230,38 +301,70 @@ final class NativeGeolocationBridge: NSObject, CLLocationManagerDelegate, WKScri
         else { return }
 
         let highAccuracy = (dict["highAccuracy"] as? Bool) ?? false
-        if highAccuracy {
-            manager.desiredAccuracy = kCLLocationAccuracyBest
-        }
+        let maxAgeMs = (dict["maxAgeMs"] as? Double) ?? 0
+        let maxAgeSec = max(0, maxAgeMs / 1000.0)
 
         switch cmd {
+        case "cancelOnce":
+            pendingOnce.removeValue(forKey: id)
+            updateDesiredAccuracy()
+            if watchReqs.isEmpty && pendingOnce.isEmpty {
+                manager.stopUpdatingLocation()
+            }
         case "clear":
-            watchIds.remove(id)
-            if watchIds.isEmpty && pendingOnceIds.isEmpty {
+            watchReqs.removeValue(forKey: id)
+            updateDesiredAccuracy()
+            if watchReqs.isEmpty && pendingOnce.isEmpty {
                 manager.stopUpdatingLocation()
             }
         case "once":
-            pendingOnceIds.append(id)
-            startOrRequestAuth(allowCached: true)
+            pendingOnce[id] = OnceRequest(id: id, highAccuracy: highAccuracy, maxAgeSec: maxAgeSec)
+            updateDesiredAccuracy()
+            startOrRequestAuth()
         case "watch":
-            watchIds.insert(id)
-            startOrRequestAuth(allowCached: true)
+            watchReqs[id] = WatchRequest(id: id, highAccuracy: highAccuracy)
+            updateDesiredAccuracy()
+            startOrRequestAuth()
         default:
             break
         }
     }
 
-    private func startOrRequestAuth(allowCached: Bool) {
+    private func updateDesiredAccuracy() {
+        let needsBest = pendingOnce.values.contains(where: { $0.highAccuracy }) ||
+            watchReqs.values.contains(where: { $0.highAccuracy })
+        manager.desiredAccuracy = needsBest
+            ? kCLLocationAccuracyBest
+            : kCLLocationAccuracyNearestTenMeters
+    }
+
+    private func isValidLocation(_ loc: CLLocation) -> Bool {
+        return loc.horizontalAccuracy >= 0 &&
+            loc.coordinate.latitude.isFinite &&
+            loc.coordinate.longitude.isFinite
+    }
+
+    private func startOrRequestAuth() {
         switch manager.authorizationStatus {
         case .notDetermined:
             manager.requestWhenInUseAuthorization()
         case .restricted, .denied:
             failAll(code: 1, message: "Доступ к геолокации запрещён в настройках iOS.")
         case .authorizedWhenInUse, .authorizedAlways:
-            if allowCached, let loc = manager.location, abs(loc.timestamp.timeIntervalSinceNow) < 25 {
-                deliver(loc)
+            if let loc = manager.location, isValidLocation(loc) {
+                let age = abs(loc.timestamp.timeIntervalSinceNow)
+                let satisfiedIds = pendingOnce.values
+                    .filter { $0.maxAgeSec > 0 && age <= $0.maxAgeSec }
+                    .map(\.id)
+                if !satisfiedIds.isEmpty {
+                    deliver(loc, onceIds: satisfiedIds, watchIds: [])
+                    for id in satisfiedIds {
+                        pendingOnce.removeValue(forKey: id)
+                    }
+                    updateDesiredAccuracy()
+                }
             }
-            if !pendingOnceIds.isEmpty || !watchIds.isEmpty {
+            if !pendingOnce.isEmpty || !watchReqs.isEmpty {
                 manager.startUpdatingLocation()
             }
         @unknown default:
@@ -270,14 +373,18 @@ final class NativeGeolocationBridge: NSObject, CLLocationManagerDelegate, WKScri
     }
 
     func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
-        guard !pendingOnceIds.isEmpty || !watchIds.isEmpty else { return }
-        startOrRequestAuth(allowCached: true)
+        guard !pendingOnce.isEmpty || !watchReqs.isEmpty else { return }
+        startOrRequestAuth()
     }
 
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
-        guard let latest = locations.last else { return }
-        deliver(latest)
-        if watchIds.isEmpty {
+        guard let latest = locations.reversed().first(where: { isValidLocation($0) }) else { return }
+        let onceIds = Array(pendingOnce.keys)
+        pendingOnce.removeAll()
+        let watches = Array(watchReqs.keys)
+        deliver(latest, onceIds: onceIds, watchIds: watches)
+        updateDesiredAccuracy()
+        if watchReqs.isEmpty && pendingOnce.isEmpty {
             manager.stopUpdatingLocation()
         }
     }
@@ -289,35 +396,38 @@ final class NativeGeolocationBridge: NSObject, CLLocationManagerDelegate, WKScri
         failAll(code: 2, message: error.localizedDescription)
     }
 
-    private func deliver(_ location: CLLocation) {
-        let heading: Any = location.course >= 0 ? location.course : NSNull()
-        let speed: Any = location.speed >= 0 ? location.speed : NSNull()
+    private func deliver(_ location: CLLocation, onceIds: [Int], watchIds: [Int]) {
+        guard isValidLocation(location) else { return }
+        let heading: Any = (location.course >= 0 && location.course.isFinite) ? location.course : NSNull()
+        let speed: Any = (location.speed >= 0 && location.speed.isFinite) ? location.speed : NSNull()
+        let altitude: Any = location.altitude.isFinite ? location.altitude : NSNull()
+        let altitudeAccuracy: Any = (location.verticalAccuracy >= 0 && location.verticalAccuracy.isFinite)
+            ? location.verticalAccuracy
+            : NSNull()
+        let timestampMs = Int64(location.timestamp.timeIntervalSince1970 * 1000)
+
         let payload: [String: Any] = [
             "coords": [
                 "latitude": location.coordinate.latitude,
                 "longitude": location.coordinate.longitude,
                 "accuracy": location.horizontalAccuracy,
-                "altitude": location.altitude,
-                "altitudeAccuracy": location.verticalAccuracy,
+                "altitude": altitude,
+                "altitudeAccuracy": altitudeAccuracy,
                 "heading": heading,
                 "speed": speed,
             ],
-            "timestamp": Int64(location.timestamp.timeIntervalSince1970 * 1000),
+            "timestamp": timestampMs,
         ]
         guard
             let jsonData = try? JSONSerialization.data(withJSONObject: payload),
             let jsonStr = String(data: jsonData, encoding: .utf8)
         else { return }
 
-        let onceList = pendingOnceIds
-        pendingOnceIds.removeAll()
-        let watches = Array(watchIds)
-
         var js = ""
-        for id in onceList {
+        for id in onceIds {
             js += "window.__tbGeoDeliver(\(id),\(jsonStr),false);"
         }
-        for id in watches {
+        for id in watchIds {
             js += "window.__tbGeoDeliver(\(id),\(jsonStr),true);"
         }
         guard !js.isEmpty else { return }
@@ -327,20 +437,25 @@ final class NativeGeolocationBridge: NSObject, CLLocationManagerDelegate, WKScri
     }
 
     private func failAll(code: Int, message: String) {
-        let escaped = message
-            .replacingOccurrences(of: "\\", with: "\\\\")
-            .replacingOccurrences(of: "'", with: "\\'")
-            .replacingOccurrences(of: "\n", with: " ")
-        let onceList = pendingOnceIds
-        pendingOnceIds.removeAll()
-        let watches = Array(watchIds)
+        let jsonMsg: String
+        if let data = try? JSONSerialization.data(withJSONObject: [message]),
+           let arr = String(data: data, encoding: .utf8),
+           arr.count >= 2 {
+            jsonMsg = String(arr.dropFirst().dropLast())
+        } else {
+            jsonMsg = "\"Location error\""
+        }
+        let onceList = Array(pendingOnce.keys)
+        pendingOnce.removeAll()
+        let watches = Array(watchReqs.keys)
+        updateDesiredAccuracy()
 
         var js = ""
         for id in onceList {
-            js += "window.__tbGeoFail(\(id),\(code),'\(escaped)',false);"
+            js += "window.__tbGeoFail(\(id),\(code),\(jsonMsg),false);"
         }
         for id in watches {
-            js += "window.__tbGeoFail(\(id),\(code),'\(escaped)',true);"
+            js += "window.__tbGeoFail(\(id),\(code),\(jsonMsg),true);"
         }
         guard !js.isEmpty else { return }
         DispatchQueue.main.async { [weak self] in

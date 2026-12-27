@@ -65,8 +65,21 @@ export function useHorizontalScrollUX(
       if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
       const maxScroll = el.scrollWidth - el.clientWidth;
       if (maxScroll <= 2) return;
-      const next = el.scrollLeft + e.deltaY;
-      if ((e.deltaY > 0 && el.scrollLeft < maxScroll - 1) || (e.deltaY < 0 && el.scrollLeft > 1)) {
+      const scale = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? el.clientWidth : 1;
+      const dy = e.deltaY * scale;
+
+      if (!e.shiftKey) {
+        const body = el.closest('.sheet-body') as HTMLElement | null;
+        if (body && body.scrollHeight > body.clientHeight + 2) {
+          const canScrollVert =
+            (dy > 0 && body.scrollTop + body.clientHeight < body.scrollHeight - 1) ||
+            (dy < 0 && body.scrollTop > 1);
+          if (canScrollVert) return;
+        }
+      }
+
+      const next = el.scrollLeft + dy;
+      if ((dy > 0 && el.scrollLeft < maxScroll - 1) || (dy < 0 && el.scrollLeft > 1)) {
         e.preventDefault();
         el.scrollLeft = Math.max(0, Math.min(maxScroll, next));
       }

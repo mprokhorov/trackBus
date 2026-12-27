@@ -6,9 +6,12 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
     private var webView: WKWebView!
     private let schemeHandler = BundleSchemeHandler()
     private let apiFetchHandler = NativeApiFetchHandler()
+    private lazy var cancelApiFetchHandler = NativeApiCancelHandler(apiFetchHandler: apiFetchHandler)
     private let hapticsHandler = NativeHapticsHandler()
     private let geoBridge = NativeGeolocationBridge()
     private var themeHandler: NativeThemeHandler?
+
+    private static let themeDefaultsKey = "trackbus_theme"
 
     private var currentStatusBarStyle: UIStatusBarStyle = .default
 
@@ -19,8 +22,14 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
     override func viewDidLoad() {
         super.viewDidLoad()
 
-        let initialDark = traitCollection.userInterfaceStyle == .dark
-        applyBackdrop(isDark: initialDark)
+        let savedTheme = UserDefaults.standard.string(forKey: Self.themeDefaultsKey)
+        if savedTheme == "dark" {
+            applyBackdrop(isDark: true, mode: "dark", persist: false)
+        } else if savedTheme == "light" {
+            applyBackdrop(isDark: false, mode: "light", persist: false)
+        } else {
+            applyBackdrop(isDark: traitCollection.userInterfaceStyle == .dark, mode: "system", persist: false)
+        }
 
         let contentController = WKUserContentController()
         let bootstrap = WKUserScript(
@@ -31,12 +40,16 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         contentController.addUserScript(bootstrap)
 
         contentController.addScriptMessageHandler(apiFetchHandler, contentWorld: .page, name: "apiFetch")
+        contentController.add(cancelApiFetchHandler, name: "cancelApiFetch")
         contentController.add(hapticsHandler, name: "haptic")
         contentController.add(geoBridge, name: "geo")
 
         let tHandler = NativeThemeHandler { [weak self] theme in
             DispatchQueue.main.async {
-                self?.applyBackdrop(isDark: theme == "dark")
+                let isSystem = theme.hasPrefix("system:")
+                let isDark = isSystem ? (theme == "system:dark") : (theme == "dark")
+                let mode = isSystem ? "system" : (isDark ? "dark" : "light")
+                self?.applyBackdrop(isDark: isDark, mode: mode, persist: true)
             }
         }
         themeHandler = tHandler
@@ -83,12 +96,21 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
     deinit {
         let controller = webView?.configuration.userContentController
         controller?.removeScriptMessageHandler(forName: "apiFetch", contentWorld: .page)
+        controller?.removeScriptMessageHandler(forName: "cancelApiFetch")
         controller?.removeScriptMessageHandler(forName: "haptic")
         controller?.removeScriptMessageHandler(forName: "geo")
         controller?.removeScriptMessageHandler(forName: "theme")
     }
 
-    private func applyBackdrop(isDark: Bool) {
+    private func applyBackdrop(isDark: Bool, mode: String, persist: Bool) {
+        if persist {
+            if mode == "system" {
+                UserDefaults.standard.removeObject(forKey: Self.themeDefaultsKey)
+            } else {
+                UserDefaults.standard.set(mode, forKey: Self.themeDefaultsKey)
+            }
+        }
+        overrideUserInterfaceStyle = (mode == "dark") ? .dark : (mode == "light" ? .light : .unspecified)
         view.backgroundColor = isDark
             ? UIColor(red: 20.0 / 255.0, green: 20.0 / 255.0, blue: 22.0 / 255.0, alpha: 1.0)
             : UIColor(red: 246.0 / 255.0, green: 247.0 / 255.0, blue: 248.0 / 255.0, alpha: 1.0)

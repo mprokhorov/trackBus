@@ -22,27 +22,31 @@ class LocalAssetsPathHandler(private val context: Context) : WebViewAssetLoader.
         }
 
         val assetPath = "www/$cleanPath"
-        val resolved = if (assetExists(assetPath)) assetPath else "www/index.html"
-
-        return try {
-            val stream = context.assets.open(resolved)
-            val mime = mimeTypeFor(resolved)
-            val headers = mapOf(
-                "Access-Control-Allow-Origin" to "*",
-                "Cache-Control" to if (mime == "text/html") "no-cache" else "public, max-age=3600",
-            )
-            WebResourceResponse(mime, "UTF-8", 200, "OK", headers, stream)
-        } catch (_: IOException) {
-            errorResponse(404, "Not found")
+        val directStream = openAssetOrNull(assetPath)
+        val resolved: String
+        val stream = if (directStream != null) {
+            resolved = assetPath
+            directStream
+        } else if (!cleanPath.substringAfterLast('/').contains('.')) {
+            resolved = "www/index.html"
+            openAssetOrNull(resolved) ?: return errorResponse(404, "Not found")
+        } else {
+            return errorResponse(404, "Not found")
         }
+
+        val mime = mimeTypeFor(resolved)
+        val encoding = if (isTextMime(mime)) "UTF-8" else null
+        val headers = mapOf(
+            "Access-Control-Allow-Origin" to "*",
+            "Cache-Control" to if (mime == "text/html") "no-cache" else "public, max-age=3600",
+        )
+        return WebResourceResponse(mime, encoding, 200, "OK", headers, stream)
     }
 
-    private fun assetExists(assetPath: String): Boolean {
-        return try {
-            context.assets.open(assetPath).use { true }
-        } catch (_: IOException) {
-            false
-        }
+    private fun openAssetOrNull(assetPath: String) = try {
+        context.assets.open(assetPath)
+    } catch (_: IOException) {
+        null
     }
 
     private fun errorResponse(code: Int, reason: String): WebResourceResponse {
@@ -57,6 +61,14 @@ class LocalAssetsPathHandler(private val context: Context) : WebViewAssetLoader.
     }
 
     companion object {
+        private fun isTextMime(mime: String): Boolean {
+            return mime.startsWith("text/") ||
+                mime == "application/javascript" ||
+                mime == "application/json" ||
+                mime == "application/manifest+json" ||
+                mime == "image/svg+xml"
+        }
+
         private fun mimeTypeFor(path: String): String {
             return when (path.substringAfterLast('.', "").lowercase()) {
                 "html", "htm" -> "text/html"

@@ -6,7 +6,7 @@
       name="viewport"
       content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
     />
-    <meta name="theme-color" content="#EEF1F6" />
+    <meta name="theme-color" content="#F6F7F8" />
     <meta name="color-scheme" content="light dark" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -20,6 +20,17 @@
           document.documentElement.dataset.theme = dark ? 'dark' : 'light';
           var meta = document.querySelector('meta[name="theme-color"]');
           if (meta) meta.setAttribute('content', dark ? '#141416' : '#F6F7F8');
+        } catch (e) {}
+        try {
+          if (window.TrackBusAndroid && typeof window.TrackBusAndroid.getSafeAreaInsets === 'function') {
+            var insets = JSON.parse(window.TrackBusAndroid.getSafeAreaInsets() || '{}');
+            var root = document.documentElement;
+            root.dataset.nativePlatform = 'android';
+            if (typeof insets.top === 'number') root.style.setProperty('--native-safe-top', insets.top + 'px');
+            if (typeof insets.bottom === 'number') root.style.setProperty('--native-safe-bottom', insets.bottom + 'px');
+            if (typeof insets.left === 'number') root.style.setProperty('--native-safe-left', insets.left + 'px');
+            if (typeof insets.right === 'number') root.style.setProperty('--native-safe-right', insets.right + 'px');
+          }
         } catch (e) {}
       })();
     </script>

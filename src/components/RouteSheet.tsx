@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import {
   IconBack,
   IconClose,
@@ -42,6 +42,7 @@ import {
   resolveVehicleDirection,
 } from '../api/transportApi';
 import {
+  getMetroLineCssVars,
   getMetroStationTransfers,
   getRoutePillStyle,
   resolveMinskMetroLine,
@@ -173,6 +174,8 @@ export function RouteSheet({
     return () => window.clearInterval(timer);
   }, [activeVehicle, route.type]);
 
+  const lastWakeRef = useRef(0);
+
   useEffect(() => {
     const cached = getCachedRouteStops(route.routeId);
     if (cached) {
@@ -182,27 +185,27 @@ export function RouteSheet({
       return;
     }
 
-    let cancelled = false;
+    const ac = new AbortController();
     setLoading(true);
     setRouteStops(null);
-    getRouteStops(route.routeId)
+    getRouteStops(route.routeId, ac.signal)
       .then((data) => {
-        if (!cancelled) {
+        if (!ac.signal.aborted) {
           setRouteStops(data);
           setLoadedStopsRouteId(route.routeId);
         }
       })
       .catch(() => {
-        if (!cancelled) {
+        if (!ac.signal.aborted) {
           setRouteStops(null);
           setLoadedStopsRouteId(route.routeId);
         }
       })
       .finally(() => {
-        if (!cancelled) setLoading(false);
+        if (!ac.signal.aborted) setLoading(false);
       });
     return () => {
-      cancelled = true;
+      ac.abort();
     };
   }, [route.routeId]);
 
@@ -210,9 +213,9 @@ export function RouteSheet({
 
   // Fetch route track and poll live vehicles + exact server ETAs (GetScoreboardByRoute / GetVehicleTripInfo)
   useEffect(() => {
+    setRouteVehicles([]);
     if (route.type === 4) {
       setRouteTrack(null);
-      setRouteVehicles([]);
       setRouteScoreboard(null);
       setVehicleTripInfo(null);
       return;
@@ -307,6 +310,9 @@ export function RouteSheet({
     void pollRouteLive();
     const onWake = () => {
       if (!document.hidden && !disposed) {
+        const nowMs = Date.now();
+        if (nowMs - lastWakeRef.current < 3000) return;
+        lastWakeRef.current = nowMs;
         if (nextTimer !== null) {
           window.clearTimeout(nextTimer);
           nextTimer = null;
@@ -344,27 +350,29 @@ export function RouteSheet({
   });
   const accentColor = pill.lineColor;
 
+  const activeRouteStops = loadedStopsRouteId === route.routeId ? routeStops : null;
+
   const effectiveDir: RouteDirection =
-    routeStops && routeStops.StopsB.length === 0 && routeStops.StopsA.length > 0
+    activeRouteStops && activeRouteStops.StopsB.length === 0 && activeRouteStops.StopsA.length > 0
       ? 'A'
       : route.direction;
 
   const stopsList = useMemo(
     () =>
-      routeStops === null
+      activeRouteStops === null
         ? []
         : effectiveDir === 'A'
-        ? routeStops.StopsA
-        : routeStops.StopsB,
-    [routeStops, effectiveDir]
+        ? activeRouteStops.StopsA
+        : activeRouteStops.StopsB,
+    [activeRouteStops, effectiveDir]
   );
 
   const otherStopsList =
-    routeStops === null
+    activeRouteStops === null
       ? []
       : effectiveDir === 'A'
-      ? routeStops.StopsB
-      : routeStops.StopsA;
+      ? activeRouteStops.StopsB
+      : activeRouteStops.StopsA;
 
   const startStopName =
     stopsList[0]?.StopName ||
@@ -599,7 +607,10 @@ export function RouteSheet({
             <button
               type="button"
               className="icon-action-btn sheet-back-btn"
-              onClick={onBack}
+              onClick={() => {
+                triggerHaptic('light');
+                onBack();
+              }}
               aria-label="Назад"
               title="Назад"
             >
@@ -622,7 +633,10 @@ export function RouteSheet({
             className="sheet-title-block panel-fade"
           >
             {metroLine && (
-              <div className="metro-line-kicker" style={{ color: accentColor }}>
+              <div
+                className="metro-line-kicker metro-line-accent"
+                style={getMetroLineCssVars(metroLine)}
+              >
                 {metroLine.lineName}
               </div>
             )}
@@ -639,7 +653,10 @@ export function RouteSheet({
             <button
               type="button"
               className="icon-action-btn"
-              onClick={onClose}
+              onClick={() => {
+                triggerHaptic('light');
+                onClose();
+              }}
               aria-label="Закрыть маршрут"
             >
               <IconClose size={18} />
@@ -673,7 +690,12 @@ export function RouteSheet({
           type="button"
           className="flip-dir-btn"
           onClick={handleFlip}
-          title="Поменять направление на обратное"
+          disabled={!metroLine && !isStopsLoading && otherStopsList.length === 0}
+          title={
+            !metroLine && !isStopsLoading && otherStopsList.length === 0
+              ? 'Односторонний маршрут'
+              : 'Поменять направление на обратное'
+          }
         >
           <IconSwap
             size={16}
@@ -689,7 +711,7 @@ export function RouteSheet({
       {!metroLine && (
         <div className="route-live-strip">
           <span className="live-count-pill">
-            <span className="live-pulse" />
+            <span className={`live-pulse ${liveVehiclesCount > 0 ? '' : 'is-idle'}`} />
             <span>
               На линии: <strong className="mono-num">{liveVehiclesCount}</strong>
             </span>
@@ -720,6 +742,7 @@ export function RouteSheet({
 
       {route.type === 3 && (
         <MinibusFareCard
+          key={route.routeId}
           routeNumber={route.number}
           directionLabel={
             startStopName && finishStopName

@@ -6,6 +6,7 @@ import {
   useCallback,
   useMemo,
   type CSSProperties,
+  type MutableRefObject,
   type PointerEvent,
 } from 'react';
 import {
@@ -38,6 +39,7 @@ import {
 } from '../types/transport';
 import {
   buildOfflineScoreboardFromCache,
+  getCachedRouteStops,
   getCachedRouteTrack,
   getCachedSchedule,
   getCachedStopRoutes,
@@ -59,6 +61,7 @@ import {
   reconcileScoreboardItem,
 } from '../utils/motionEngine';
 import {
+  getMetroLineCssVars,
   getMetroStationTransfers,
   getRemainingMetroStations,
   getRoutePillStyle,
@@ -98,33 +101,50 @@ function MetroDiagonalStrip({
   useLayoutEffect(() => {
     if (isTerminusOnly || !stripRef.current) return;
     const stripEl = stripRef.current;
-    const nodes = stripEl.querySelectorAll<HTMLElement>('.metro-diag-node');
-    if (nodes.length === 0) return;
 
-    const firstSlot = nodes[0].querySelector<HTMLElement>('.metro-diag-track-slot');
-    const lastNode = nodes[nodes.length - 1];
-    if (!firstSlot || !lastNode) return;
+    const measure = () => {
+      const nodes = stripEl.querySelectorAll<HTMLElement>('.metro-diag-node');
+      if (nodes.length === 0) return;
 
-    const slotTop = firstSlot.getBoundingClientRect().top;
-    const lastNodeRight = lastNode.getBoundingClientRect().right;
-    let maxAboveSlot = 0;
-    let maxPastRight = 0;
+      const firstSlot = nodes[0].querySelector<HTMLElement>('.metro-diag-track-slot');
+      const lastNode = nodes[nodes.length - 1];
+      if (!firstSlot || !lastNode) return;
 
-    stripEl.querySelectorAll<HTMLElement>('.metro-diag-label').forEach((lbl) => {
-      const r = lbl.getBoundingClientRect();
-      const above = slotTop - r.top;
-      if (above > maxAboveSlot) maxAboveSlot = above;
-      const past = r.right - lastNodeRight;
-      if (past > maxPastRight) maxPastRight = past;
-    });
+      const slotTop = firstSlot.getBoundingClientRect().top;
+      const lastNodeRight = lastNode.getBoundingClientRect().right;
+      let maxAboveSlot = 0;
+      let maxPastRight = 0;
 
-    const nextTop = Math.max(36, Math.ceil(maxAboveSlot + 8));
-    const nextRight = Math.max(10, Math.ceil(maxPastRight + 10));
-    setMeasuredPad((prev) =>
-      Math.abs(prev.top - nextTop) <= 1 && Math.abs(prev.right - nextRight) <= 1
-        ? prev
-        : { top: nextTop, right: nextRight }
-    );
+      stripEl.querySelectorAll<HTMLElement>('.metro-diag-label').forEach((lbl) => {
+        const r = lbl.getBoundingClientRect();
+        const above = slotTop - r.top;
+        if (above > maxAboveSlot) maxAboveSlot = above;
+        const past = r.right - lastNodeRight;
+        if (past > maxPastRight) maxPastRight = past;
+      });
+
+      const nextTop = Math.max(36, Math.ceil(maxAboveSlot + 8));
+      const nextRight = Math.max(10, Math.ceil(maxPastRight + 10));
+      setMeasuredPad((prev) =>
+        Math.abs(prev.top - nextTop) <= 1 && Math.abs(prev.right - nextRight) <= 1
+          ? prev
+          : { top: nextTop, right: nextRight }
+      );
+    };
+
+    measure();
+
+    const ro =
+      typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => measure()) : null;
+    ro?.observe(stripEl);
+
+    const fonts = typeof document !== 'undefined' ? document.fonts : undefined;
+    fonts?.addEventListener?.('loadingdone', measure);
+
+    return () => {
+      ro?.disconnect();
+      fonts?.removeEventListener?.('loadingdone', measure);
+    };
   }, [isTerminusOnly, stationKey]);
 
   const handleScrollPointerDown = (e: PointerEvent<HTMLDivElement>) => {
@@ -242,6 +262,7 @@ interface StopSheetProps {
   onToggleFavoriteRoute: (route: FavoriteRoute) => void;
   onOpenRoute: (route: SelectedRouteState, focusVehicleId?: string) => void;
   onSelectStop?: (stop: ApiStop) => void;
+  subBackRef?: MutableRefObject<(() => boolean) | null>;
   onClose: () => void;
 }
 
@@ -340,8 +361,21 @@ export function StopSheet({
   onToggleFavoriteRoute,
   onOpenRoute,
   onSelectStop,
+  subBackRef,
   onClose,
 }: StopSheetProps) {
+  const mountedRef = useRef(true);
+  const openRouteReqRef = useRef(0);
+  const starRouteReqRef = useRef(0);
+  const lastWakeAtRef = useRef(0);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
   const initialBoardSnap = useMemo(
     () => getRecentScoreboard(stop.StopId, enabledTypes),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -380,13 +414,7 @@ export function StopSheet({
   } | null>(null);
   const pendingMorphRef = useRef<MorphSnapshot | null>(null);
   const morphTimerRef = useRef<number | null>(null);
-  const miniSwipeRef = useRef<{
-    pointerId: number;
-    startX: number;
-    startY: number;
-    triggered: boolean;
-  } | null>(null);
-  const suppressMiniClickRef = useRef(false);
+  const suppressMiniClickUntilRef = useRef(0);
   const [exitingRows, setExitingRows] = useState<ExitingScoreboardRow[]>([]);
   const exitingTimersRef = useRef<number[]>([]);
   scoreboardRef.current = scoreboard;
@@ -531,41 +559,88 @@ export function StopSheet({
     active: isMiniScoreboard,
   });
 
-  const handleMiniPointerDown = useCallback((e: PointerEvent<HTMLDivElement>) => {
-    if (!isMiniScoreboardRef.current) return;
-    if (e.button !== 0 && e.pointerType === 'mouse') return;
-    suppressMiniClickRef.current = false;
-    miniSwipeRef.current = {
-      pointerId: e.pointerId,
-      startX: e.clientX,
-      startY: e.clientY,
-      triggered: false,
-    };
-  }, []);
+  useEffect(() => {
+    if (!isMiniScoreboard) return;
+    const el = scoreboardListRef.current;
+    if (!el) return;
 
-  const handleMiniPointerMove = useCallback(
-    (e: PointerEvent<HTMLDivElement>) => {
-      const st = miniSwipeRef.current;
-      if (!st || st.pointerId !== e.pointerId || st.triggered) return;
-      const dx = e.clientX - st.startX;
-      const dy = e.clientY - st.startY;
+    let active = false;
+    let startX = 0;
+    let startY = 0;
+    let triggered = false;
+    let isTouch = false;
+
+    const start = (x: number, y: number, touch: boolean) => {
+      active = true;
+      startX = x;
+      startY = y;
+      triggered = false;
+      isTouch = touch;
+    };
+
+    const move = (x: number, y: number) => {
+      if (!active || triggered) return;
+      const dx = x - startX;
+      const dy = y - startY;
       // Vertical swipe on mini-scoreboard: UP -> full detailed list, DOWN -> peek header
-      if (Math.abs(dy) > 24 && Math.abs(dy) > Math.abs(dx) * 1.35) {
-        st.triggered = true;
-        suppressMiniClickRef.current = true;
+      if (Math.abs(dy) > 22 && Math.abs(dy) > Math.abs(dx) * 1.35) {
+        triggered = true;
+        suppressMiniClickUntilRef.current = performance.now() + 260;
         triggerHaptic('light');
         setDetent(dy < 0 ? 'full' : 'peek');
       }
-    },
-    [setDetent]
-  );
+    };
 
-  const handleMiniPointerEnd = useCallback((e: PointerEvent<HTMLDivElement>) => {
-    const st = miniSwipeRef.current;
-    if (st && st.pointerId === e.pointerId) {
-      miniSwipeRef.current = null;
-    }
-  }, []);
+    const end = () => {
+      active = false;
+      isTouch = false;
+    };
+
+    const onTouchStart = (e: TouchEvent) => {
+      if (e.touches.length !== 1) {
+        end();
+        return;
+      }
+      start(e.touches[0].clientX, e.touches[0].clientY, true);
+    };
+
+    const onTouchMove = (e: TouchEvent) => {
+      if (!isTouch || e.touches.length !== 1) return;
+      move(e.touches[0].clientX, e.touches[0].clientY);
+    };
+
+    const onMouseDown = (e: MouseEvent) => {
+      if (e.button !== 0) return;
+      start(e.clientX, e.clientY, false);
+    };
+
+    const onMouseMove = (e: MouseEvent) => {
+      if (!active || isTouch) return;
+      move(e.clientX, e.clientY);
+    };
+
+    const onMouseUp = () => {
+      if (!isTouch) end();
+    };
+
+    el.addEventListener('touchstart', onTouchStart, { passive: true });
+    el.addEventListener('touchmove', onTouchMove, { passive: true });
+    el.addEventListener('touchend', end, { passive: true });
+    el.addEventListener('touchcancel', end, { passive: true });
+    el.addEventListener('mousedown', onMouseDown);
+    window.addEventListener('mousemove', onMouseMove);
+    window.addEventListener('mouseup', onMouseUp);
+
+    return () => {
+      el.removeEventListener('touchstart', onTouchStart);
+      el.removeEventListener('touchmove', onTouchMove);
+      el.removeEventListener('touchend', end);
+      el.removeEventListener('touchcancel', end);
+      el.removeEventListener('mousedown', onMouseDown);
+      window.removeEventListener('mousemove', onMouseMove);
+      window.removeEventListener('mouseup', onMouseUp);
+    };
+  }, [isMiniScoreboard, setDetent]);
 
   const clearSelectedTrip = useCallback(() => {
     tripAbortRef.current?.abort();
@@ -574,6 +649,21 @@ export function StopSheet({
     setTripStops([]);
     setLoadingTrip(false);
   }, []);
+
+  useEffect(() => {
+    if (!subBackRef) return;
+    if (selectedTrip) {
+      subBackRef.current = () => {
+        clearSelectedTrip();
+        return true;
+      };
+    } else {
+      subBackRef.current = null;
+    }
+    return () => {
+      subBackRef.current = null;
+    };
+  }, [subBackRef, selectedTrip, clearSelectedTrip]);
 
   const switchTab = (next: StopTab) => {
     if (next === tab) return;
@@ -1283,52 +1373,59 @@ export function StopSheet({
     }, duration + 100);
   }, [detent, tab, isMetroStop]);
 
-  const loadRoutes = useCallback(async () => {
-    const cached = getCachedStopRoutes(stop.StopId, [0, 1, 2, 3, 4]);
-    if (cached) {
-      const unique = normalizeStopRoutes(cached);
-      setRoutes(unique);
-      if (unique.length > 0) {
-        setSelectedScheduleRouteId((prev) => prev ?? unique[0].RouteId);
+  const loadRoutes = useCallback(
+    async (signal?: AbortSignal) => {
+      const cached = getCachedStopRoutes(stop.StopId, [0, 1, 2, 3, 4]);
+      if (cached) {
+        if (signal?.aborted) return;
+        const unique = normalizeStopRoutes(cached);
+        setRoutes(unique);
+        if (unique.length > 0) {
+          setSelectedScheduleRouteId((prev) => prev ?? unique[0].RouteId);
+        }
+        setLoadingRoutes(false);
+        return;
       }
-      setLoadingRoutes(false);
-      return;
-    }
 
-    setLoadingRoutes(true);
-    try {
-      const list = await getStopRoutes(stop.StopId, [0, 1, 2, 3, 4]);
-      const unique = normalizeStopRoutes(list);
-      setRoutes(unique);
-      if (unique.length > 0) {
-        setSelectedScheduleRouteId((prev) => prev ?? unique[0].RouteId);
-        // Gently warm IndexedDB schedule cache for this stop (max 8 routes, 2 concurrent) for offline fallback
-        const toWarm = unique
-          .filter((r) => !getCachedSchedule(stop.StopId, r.RouteId))
-          .slice(0, 8);
-        if (toWarm.length > 0) {
-          let cursor = 0;
-          const warmWorker = async () => {
-            while (cursor < toWarm.length) {
-              const r = toWarm[cursor++];
-              try {
-                await getSchedule(stop.StopId, r.RouteId);
-              } catch {
-                // best-effort background warm
+      setLoadingRoutes(true);
+      try {
+        const list = await getStopRoutes(stop.StopId, [0, 1, 2, 3, 4], signal);
+        if (signal?.aborted) return;
+        const unique = normalizeStopRoutes(list);
+        setRoutes(unique);
+        if (unique.length > 0) {
+          setSelectedScheduleRouteId((prev) => prev ?? unique[0].RouteId);
+          // Gently warm IndexedDB schedule cache for this stop (max 8 routes, 2 concurrent) for offline fallback
+          const toWarm = unique
+            .filter((r) => !getCachedSchedule(stop.StopId, r.RouteId))
+            .slice(0, 8);
+          if (toWarm.length > 0) {
+            let cursor = 0;
+            const warmWorker = async () => {
+              while (cursor < toWarm.length && !signal?.aborted) {
+                const r = toWarm[cursor++];
+                try {
+                  await getSchedule(stop.StopId, r.RouteId, signal);
+                } catch {
+                  // best-effort background warm
+                }
               }
-            }
-          };
-          void Promise.all(
-            Array.from({ length: Math.min(2, toWarm.length) }, warmWorker)
-          );
+            };
+            void Promise.all(
+              Array.from({ length: Math.min(2, toWarm.length) }, warmWorker)
+            );
+          }
+        }
+      } catch {
+        // handled gracefully
+      } finally {
+        if (!signal?.aborted) {
+          setLoadingRoutes(false);
         }
       }
-    } catch {
-      // handled gracefully
-    } finally {
-      setLoadingRoutes(false);
-    }
-  }, [stop.StopId]);
+    },
+    [stop.StopId]
+  );
 
   useEffect(() => {
     const ac = new AbortController();
@@ -1350,14 +1447,15 @@ export function StopSheet({
     };
 
     void loadScoreboard(ac.signal, hasRecent).finally(scheduleNextBoard);
-    void loadRoutes();
-
-    const tickTimer = window.setInterval(() => setNowTs(Date.now()), 1000);
+    void loadRoutes(ac.signal);
 
     // Immediately re-sync wall clock & fetch fresh scoreboard when unlocking phone / returning to PWA
     const onWake = () => {
       if (document.hidden || disposed) return;
       setNowTs(Date.now());
+      const now = Date.now();
+      if (now - lastWakeAtRef.current < 3000) return;
+      lastWakeAtRef.current = now;
       if (pollTimer !== null) {
         window.clearTimeout(pollTimer);
         pollTimer = null;
@@ -1372,12 +1470,52 @@ export function StopSheet({
       disposed = true;
       ac.abort();
       if (pollTimer !== null) window.clearTimeout(pollTimer);
-      window.clearInterval(tickTimer);
       document.removeEventListener('visibilitychange', onWake);
       window.removeEventListener('focus', onWake);
       window.removeEventListener('pageshow', onWake);
     };
   }, [loadScoreboard, loadRoutes, stop.StopId, enabledTypes]);
+
+  // Run 1s live countdown tick only while scoreboard is visible and expanded past peek;
+  // run a lightweight 30s tick on the schedule tab so current/next highlights stay accurate.
+  useEffect(() => {
+    const isLiveScoreboardTick = tab === 'scoreboard' && detent !== 'peek';
+    const isScheduleTick = tab === 'schedule' && detent !== 'peek';
+    if (!isLiveScoreboardTick && !isScheduleTick) return;
+
+    const intervalMs = isLiveScoreboardTick ? 1000 : 30_000;
+    let timer: number | null = null;
+
+    const start = () => {
+      if (timer !== null || document.hidden) return;
+      timer = window.setInterval(() => setNowTs(Date.now()), intervalMs);
+    };
+    const stopTimer = () => {
+      if (timer !== null) {
+        window.clearInterval(timer);
+        timer = null;
+      }
+    };
+    const onVis = () => {
+      if (document.hidden) {
+        stopTimer();
+      } else {
+        setNowTs(Date.now());
+        start();
+      }
+    };
+
+    if (!document.hidden) {
+      setNowTs(Date.now());
+      start();
+    }
+    document.addEventListener('visibilitychange', onVis);
+
+    return () => {
+      stopTimer();
+      document.removeEventListener('visibilitychange', onVis);
+    };
+  }, [tab, detent]);
 
   // Load schedule when schedule tab & route selected (instant when cached, height-locked while loading)
   useEffect(() => {
@@ -1391,26 +1529,26 @@ export function StopSheet({
       return;
     }
 
-    let cancelled = false;
+    const ac = new AbortController();
     setLoadingSchedule(true);
-    getSchedule(stop.StopId, selectedScheduleRouteId)
+    getSchedule(stop.StopId, selectedScheduleRouteId, ac.signal)
       .then((res) => {
-        if (!cancelled) {
+        if (!ac.signal.aborted) {
           setScheduleItems(Array.isArray(res?.Items) ? res.Items : []);
           setLoadedScheduleKey(reqKey);
         }
       })
       .catch(() => {
-        if (!cancelled) {
+        if (!ac.signal.aborted) {
           setScheduleItems([]);
           setLoadedScheduleKey(reqKey);
         }
       })
       .finally(() => {
-        if (!cancelled) setLoadingSchedule(false);
+        if (!ac.signal.aborted) setLoadingSchedule(false);
       });
     return () => {
-      cancelled = true;
+      ac.abort();
     };
   }, [tab, selectedScheduleRouteId, stop.StopId]);
 
@@ -1421,11 +1559,13 @@ export function StopSheet({
     hint: { finishStopName?: string; upstreamDirection?: boolean },
     focusVehicleId?: string
   ) => {
+    const reqToken = ++openRouteReqRef.current;
     let dir: RouteDirection = hint.upstreamDirection ? 'B' : 'A';
     let startName = '';
     let finishName = hint.finishStopName || '';
     try {
       const rs = await getRouteStops(routeId);
+      if (!mountedRef.current || openRouteReqRef.current !== reqToken) return;
       dir = resolveDirectionFromRouteStops(rs, {
         stopId: stop.StopId,
         finishStopName: hint.finishStopName,
@@ -1437,8 +1577,9 @@ export function StopSheet({
         finishName = list[list.length - 1].StopName;
       }
     } catch {
-      // fallback
+      if (!mountedRef.current || openRouteReqRef.current !== reqToken) return;
     }
+    if (!mountedRef.current || openRouteReqRef.current !== reqToken) return;
     onOpenRoute(
       {
         routeId,
@@ -1453,11 +1594,13 @@ export function StopSheet({
   };
 
   const handleStarRouteFromStop = async (r: ApiRouteSummary) => {
+    const reqToken = ++starRouteReqRef.current;
     let dir: RouteDirection = r.Direction ? 'B' : 'A';
     let startName = r.StartStopName || '';
     let finishName = r.FinishStopName || '';
     try {
       const rs = await getRouteStops(r.RouteId);
+      if (!mountedRef.current || starRouteReqRef.current !== reqToken) return;
       dir = resolveDirectionFromRouteStops(rs, {
         stopId: stop.StopId,
         finishStopName: r.FinishStopName,
@@ -1469,8 +1612,9 @@ export function StopSheet({
         finishName = list[list.length - 1].StopName;
       }
     } catch {
-      // fallback
+      if (!mountedRef.current || starRouteReqRef.current !== reqToken) return;
     }
+    if (!mountedRef.current || starRouteReqRef.current !== reqToken) return;
 
     onToggleFavoriteRoute({
       key: makeFavoriteRouteKey(r.RouteId, dir),
@@ -1579,7 +1723,10 @@ export function StopSheet({
             <button
               type="button"
               className="icon-action-btn sheet-back-btn"
-              onClick={onBack}
+              onClick={() => {
+                triggerHaptic('light');
+                onBack();
+              }}
               aria-label="Назад"
               title="Назад"
             >
@@ -1630,7 +1777,10 @@ export function StopSheet({
             <button
               type="button"
               className="icon-action-btn"
-              onClick={onClose}
+              onClick={() => {
+                triggerHaptic('light');
+                onClose();
+              }}
               aria-label="Закрыть"
             >
               <IconClose size={18} />
@@ -1703,10 +1853,6 @@ export function StopSheet({
                   ? `is-metro-columns ${scoreboard.length === 1 ? 'is-single-col' : ''}`
                   : ''
               }`}
-              onPointerDown={handleMiniPointerDown}
-              onPointerMove={handleMiniPointerMove}
-              onPointerUp={handleMiniPointerEnd}
-              onPointerCancel={handleMiniPointerEnd}
             >
               {error && <div className="empty-box">{error}</div>}
 
@@ -1829,7 +1975,7 @@ export function StopSheet({
                           }`}
                           style={
                             {
-                              '--metro-color': metroLine.color,
+                              ...getMetroLineCssVars(metroLine),
                               ...(useInitialEnter ? { '--stagger-i': Math.min(idx, 8) } : {}),
                               ...exitingPosStyle,
                             } as CSSProperties
@@ -1838,8 +1984,7 @@ export function StopSheet({
                             isExiting
                               ? undefined
                               : () => {
-                                  if (suppressMiniClickRef.current) {
-                                    suppressMiniClickRef.current = false;
+                                  if (performance.now() < suppressMiniClickUntilRef.current) {
                                     return;
                                   }
                                   handleOpenRouteWithResolvedDir(
@@ -1888,7 +2033,7 @@ export function StopSheet({
                         }`}
                         style={
                           {
-                            '--metro-color': metroLine.color,
+                            ...getMetroLineCssVars(metroLine),
                             ...(useInitialEnter ? { '--stagger-i': Math.min(idx, 8) } : {}),
                             ...exitingPosStyle,
                           } as CSSProperties
@@ -1992,8 +2137,7 @@ export function StopSheet({
                         isExiting
                           ? undefined
                           : () => {
-                              if (suppressMiniClickRef.current) {
-                                suppressMiniClickRef.current = false;
+                              if (performance.now() < suppressMiniClickUntilRef.current) {
                                 return;
                               }
                               handleOpenRouteWithResolvedDir(
@@ -2093,19 +2237,27 @@ export function StopSheet({
                 startStopName: r.StartStopName,
                 finishStopName: r.FinishStopName,
               });
-              const keyA = makeFavoriteRouteKey(r.RouteId, 'A');
-              const keyB = makeFavoriteRouteKey(r.RouteId, 'B');
-              const isAnyDirFav = favRouteKeys.has(keyA) || favRouteKeys.has(keyB);
+              const cachedRs = getCachedRouteStops(String(r.RouteId));
+              const resolvedDir: RouteDirection = cachedRs
+                ? resolveDirectionFromRouteStops(cachedRs, {
+                    stopId: stop.StopId,
+                    finishStopName: r.FinishStopName,
+                    upstreamDirection: r.Direction,
+                  })
+                : r.Direction
+                ? 'B'
+                : 'A';
+              const isDirFav = favRouteKeys.has(makeFavoriteRouteKey(r.RouteId, resolvedDir));
 
               if (metroLine) {
                 const remainingStations = getRemainingMetroStations(metroLine, stop.StopName);
                 return (
                   <div
-                    key={`${r.RouteId}-${r.FinishStopName}`}
+                    key={`${r.RouteId}-${r.FinishStopName}-${idx}`}
                     className="metro-direction-card list-item-enter"
                     style={
                       {
-                        '--metro-color': metroLine.color,
+                        ...getMetroLineCssVars(metroLine),
                         '--stagger-i': Math.min(idx, 8),
                       } as CSSProperties
                     }
@@ -2138,15 +2290,23 @@ export function StopSheet({
                       </button>
                       <button
                         type="button"
-                        className={`icon-action-btn small ${isAnyDirFav ? 'is-starred' : ''}`}
+                        className={`icon-action-btn small ${isDirFav ? 'is-starred' : ''}`}
                         onClick={(e) => {
                           e.stopPropagation();
                           handleStarRouteFromStop(r);
                         }}
-                        title="Добавить это направление маршрута в закладки"
-                        aria-label="Добавить направление в закладки"
+                        title={
+                          isDirFav
+                            ? 'Убрать это направление маршрута из закладок'
+                            : 'Добавить это направление маршрута в закладки'
+                        }
+                        aria-label={
+                          isDirFav
+                            ? 'Убрать направление из закладок'
+                            : 'Добавить направление в закладки'
+                        }
                       >
-                        <IconBookmark size={16} filled={isAnyDirFav} />
+                        <IconBookmark size={16} filled={isDirFav} />
                       </button>
                     </div>
                   </div>
@@ -2155,7 +2315,7 @@ export function StopSheet({
 
               return (
                 <div
-                  key={`${r.RouteId}-${r.FinishStopName}`}
+                  key={`${r.RouteId}-${r.FinishStopName}-${idx}`}
                   className="route-row-card list-item-enter"
                   style={{ '--stagger-i': Math.min(idx, 8) } as CSSProperties}
                 >
@@ -2181,12 +2341,20 @@ export function StopSheet({
                   </button>
                   <button
                     type="button"
-                    className={`icon-action-btn small ${isAnyDirFav ? 'is-starred' : ''}`}
+                    className={`icon-action-btn small ${isDirFav ? 'is-starred' : ''}`}
                     onClick={() => handleStarRouteFromStop(r)}
-                    title="Добавить это направление маршрута в закладки"
-                    aria-label="Добавить направление в закладки"
+                    title={
+                      isDirFav
+                        ? 'Убрать это направление маршрута из закладок'
+                        : 'Добавить это направление маршрута в закладки'
+                    }
+                    aria-label={
+                      isDirFav
+                        ? 'Убрать направление из закладок'
+                        : 'Добавить направление в закладки'
+                    }
                   >
-                    <IconBookmark size={16} filled={isAnyDirFav} />
+                    <IconBookmark size={16} filled={isDirFav} />
                   </button>
                 </div>
               );
@@ -2201,7 +2369,7 @@ export function StopSheet({
                 className="route-chip-scroll-wrap"
                 scrollerClassName="route-chip-scroller"
               >
-                {visibleRoutes.map((r) => {
+                {visibleRoutes.map((r, idx) => {
                   const metroLine =
                     r.Type === 4
                       ? resolveMinskMetroLine({
@@ -2220,7 +2388,7 @@ export function StopSheet({
                   const active = selectedScheduleRouteId === r.RouteId;
                   return (
                     <button
-                      key={`${r.RouteId}-${r.FinishStopName}`}
+                      key={`${r.RouteId}-${r.Direction ? 'B' : 'A'}-${idx}`}
                       type="button"
                       className={`schedule-route-chip ${metroLine ? 'is-metro-chip' : 'mono-num'} ${active ? 'is-active' : ''}`}
                       style={{
@@ -2236,11 +2404,16 @@ export function StopSheet({
                             className="metro-chip-dot"
                             style={{ backgroundColor: '#fff' }}
                           />
-                          <span>
-                            {r.StartStopName
-                              ? `от ${r.StartStopName} к ${r.FinishStopName}`
-                              : r.FinishStopName || metroLine.shortName}
-                          </span>
+                          {r.StartStopName ? (
+                            <span>
+                              <span className="re-prep">от{'\u00A0'}</span>
+                              {r.StartStopName}{' '}
+                              <span className="re-prep">к{'\u00A0'}</span>
+                              {r.FinishStopName}
+                            </span>
+                          ) : (
+                            <span>{r.FinishStopName || metroLine.shortName}</span>
+                          )}
                         </span>
                       ) : (
                         <FitChipText text={r.Number} />

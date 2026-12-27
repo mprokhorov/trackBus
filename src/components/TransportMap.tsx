@@ -3239,7 +3239,8 @@ export function TransportMap({
           const center = map.getCenter();
           const curZ = Math.round(map.getZoom());
           const latRad = (center.lat * Math.PI) / 180;
-          const targetZooms = [curZ - 1, curZ - 2].filter((z) => z >= 10 && z <= 18);
+          // With HiDPI tileSize: 128, active tiles are curZ + 2 (clamped to 19), so prewarm curZ + 1 / curZ
+          const targetZooms = [curZ + 1, curZ].filter((z) => z >= 10 && z <= 18);
           const urls: string[] = [];
 
           for (const z of targetZooms) {

@@ -751,11 +751,75 @@ const ESRI_PLACEHOLDER_ETAG = '"vvvvvvvvvvvvf"';
 
 let summerProtocolRegistered = false;
 
+function isEsriPlaceholderResponse(resp: Response): boolean {
+  return (
+    resp.status === 404 ||
+    resp.headers.get('etag') === ESRI_PLACEHOLDER_ETAG ||
+    resp.headers.get('content-length') === String(ESRI_PLACEHOLDER_BYTES)
+  );
+}
+
+async function fetchRealEsriTile(
+  z: number,
+  y: number,
+  x: number,
+  signal?: AbortSignal
+): Promise<ArrayBuffer | null> {
+  const url = `${ESRI_WORLD_IMAGERY_BASE}${z}/${y}/${x}`;
+  const resp = await fetch(url, signal ? { signal } : undefined);
+  if (isEsriPlaceholderResponse(resp)) return null;
+  if (!resp.ok) {
+    throw new Error(`Esri tile HTTP ${resp.status}`);
+  }
+  const buf = await resp.arrayBuffer();
+  if (buf.byteLength === ESRI_PLACEHOLDER_BYTES) return null;
+  return buf;
+}
+
+async function cropQuadrantTile(
+  parentBuf: ArrayBuffer,
+  qx: number,
+  qy: number
+): Promise<ArrayBuffer | null> {
+  if (typeof createImageBitmap !== 'function') return null;
+  const bmp = await createImageBitmap(new Blob([parentBuf], { type: 'image/jpeg' }));
+  try {
+    if (typeof OffscreenCanvas !== 'undefined') {
+      const canvas = new OffscreenCanvas(256, 256);
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return null;
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(bmp, qx, qy, 128, 128, 0, 0, 256, 256);
+      const blob = await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.92 });
+      return await blob.arrayBuffer();
+    }
+    if (typeof document !== 'undefined') {
+      const canvas = document.createElement('canvas');
+      canvas.width = 256;
+      canvas.height = 256;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return null;
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(bmp, qx, qy, 128, 128, 0, 0, 256, 256);
+      const blob = await new Promise<Blob | null>((resolve) =>
+        canvas.toBlob(resolve, 'image/jpeg', 0.92)
+      );
+      if (!blob) return null;
+      return await blob.arrayBuffer();
+    }
+    return null;
+  } finally {
+    bmp.close();
+  }
+}
+
 /**
  * Registers the `esri-summer://` MapLibre protocol that fetches crisp summer Esri World Imagery
- * up to z19 (via normal CORS fetch so the PWA Service Worker caches every real tile) and rejects
- * Esri's 2521-byte gray "Map data not yet available" placeholder tiles so MapLibre seamlessly
- * overzooms z18 in areas where z19 isn't published.
+ * up to z19 (via normal CORS fetch so the PWA Service Worker caches every real tile) and seamlessly
+ * crops the matching z18 parent quadrant whenever Esri returns its 2521-byte gray placeholder tile,
+ * preventing blank holes in regions where z19 isn't published (especially in HiDPI tileSize: 128 mode).
  */
 export function registerSummerSatelliteProtocol(maplibregl: {
   addProtocol: (
@@ -769,29 +833,55 @@ export function registerSummerSatelliteProtocol(maplibregl: {
   if (summerProtocolRegistered) return;
   summerProtocolRegistered = true;
 
+  const inFlightParents = new Map<string, Promise<ArrayBuffer | null>>();
+
+  const getParentTile = (z: number, y: number, x: number): Promise<ArrayBuffer | null> => {
+    const key = `${z}/${y}/${x}`;
+    const existing = inFlightParents.get(key);
+    if (existing) return existing;
+    const p = fetchRealEsriTile(z, y, x).finally(() => {
+      inFlightParents.delete(key);
+    });
+    inFlightParents.set(key, p);
+    return p;
+  };
+
   maplibregl.addProtocol('esri-summer', async (params, abortController) => {
     const tilePath = params.url.replace(/^esri-summer:\/\/tile\//, '');
-    const url = `${ESRI_WORLD_IMAGERY_BASE}${tilePath}`;
-    const resp = await fetch(url, { signal: abortController.signal });
-    if (!resp.ok) {
-      throw new Error(`Esri tile HTTP ${resp.status}`);
+    const parts = tilePath.split('/').map(Number);
+    const [z, y, x] = parts;
+
+    if (parts.length !== 3 || parts.some((n) => !Number.isFinite(n))) {
+      throw Object.assign(new Error(`Invalid Esri tile path: ${tilePath}`), { status: 404 });
     }
-    const etag = resp.headers.get('etag');
-    const cl = resp.headers.get('content-length');
-    if (etag === ESRI_PLACEHOLDER_ETAG || cl === String(ESRI_PLACEHOLDER_BYTES)) {
-      throw new Error('Esri placeholder tile');
+
+    const buf = await fetchRealEsriTile(z, y, x, abortController.signal);
+    if (buf) {
+      return { data: buf };
     }
-    const buf = await resp.arrayBuffer();
-    if (buf.byteLength === ESRI_PLACEHOLDER_BYTES) {
-      throw new Error('Esri placeholder tile');
+
+    if (z >= 19) {
+      const parentBuf = await getParentTile(z - 1, Math.floor(y / 2), Math.floor(x / 2));
+      if (abortController.signal.aborted) {
+        throw new DOMException('Aborted', 'AbortError');
+      }
+      if (parentBuf) {
+        const qx = (x % 2) * 128;
+        const qy = (y % 2) * 128;
+        const cropped = await cropQuadrantTile(parentBuf, qx, qy);
+        if (cropped) {
+          return { data: cropped };
+        }
+      }
     }
-    return { data: buf };
+
+    throw Object.assign(new Error('Esri placeholder tile'), { status: 404 });
   });
 }
 
 /**
  * Pure summer high-resolution satellite imagery (Esri World Imagery unlocked to z19 in Minsk/Brest
- * with seamless z18 fallback elsewhere) paired with:
+ * with seamless z18 quadrant fallback elsewhere) paired with:
  *  - Earth-toned vector backdrop underneath (prevents square-tile popping!)
  *  - Clean OpenFreeMap vector overlay on top (ONLY street names + optional house numbers + districts;
  *    ZERO third-party bus stops, ZERO POI clutter, ZERO watermarks).
@@ -804,7 +894,8 @@ export function buildSatelliteStyle(
 ): StyleSpecification {
   const satTiles = ['esri-summer://tile/{z}/{y}/{x}'];
 
-  // Unlocked to z19 for ultra-sharp summer Minsk imagery; esri-summer protocol rejects Esri's gray placeholder in rural/other regions so MapLibre smoothly overzooms z18
+  // HiDPI Retina (tileSize: 128) fetches 256px tiles one zoom deeper (z19 active from ~16.5);
+  // esri-summer:// seamlessly crops z18 parent quadrants where Esri hasn't published z19.
   const satMaxZoom = 19;
   const p = theme === 'dark' ? YANDEX_DARK : YANDEX_LIGHT;
 
@@ -839,7 +930,7 @@ export function buildSatelliteStyle(
       'sat-tiles': {
         type: 'raster',
         tiles: satTiles,
-        tileSize: 256,
+        tileSize: 128,
         maxzoom: satMaxZoom,
       },
     },

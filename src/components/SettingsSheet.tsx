@@ -13,6 +13,7 @@ import { AnimatedSheetBody, useSheetDragClose, type SheetNavMode } from './Sheet
 import { InAppScrollY } from './InAppScroll';
 import type {
   AppSettings,
+  BrainStatusResponse,
   ThemeMode,
   TransportType,
 } from '../types/transport';
@@ -29,7 +30,7 @@ import {
 } from '../utils/vehicleSvg';
 import { triggerHaptic } from '../utils/haptics';
 import { getLastScheduleSyncAt } from '../utils/storage';
-import { runUpstreamHealthProbe } from '../api/transportApi';
+import { getBrainStatus, runUpstreamHealthProbe } from '../api/transportApi';
 import {
   SYS_ALERTS_EVENT,
   clearSystemAlerts,
@@ -102,6 +103,8 @@ export function SettingsSheet({
     getEndpointHealthList()
   );
   const [probing, setProbing] = useState(false);
+  const [brainStatus, setBrainStatus] = useState<BrainStatusResponse | null>(null);
+  const [brainLoading, setBrainLoading] = useState(false);
   const secretTapRef = useRef<{ count: number; lastAt: number }>({ count: 0, lastAt: 0 });
   const sysAlertsCardRef = useRef<HTMLDivElement | null>(null);
 
@@ -119,6 +122,24 @@ export function SettingsSheet({
     window.addEventListener(SYS_ALERTS_EVENT, syncAlerts);
     return () => window.removeEventListener(SYS_ALERTS_EVENT, syncAlerts);
   }, []);
+
+  useEffect(() => {
+    if (!showSysAlerts) return;
+    const ctrl = new AbortController();
+    setBrainLoading(true);
+    void getBrainStatus(ctrl.signal)
+      .then((res) => {
+        if (!ctrl.signal.aborted) {
+          setBrainStatus(res);
+        }
+      })
+      .finally(() => {
+        if (!ctrl.signal.aborted) {
+          setBrainLoading(false);
+        }
+      });
+    return () => ctrl.abort();
+  }, [showSysAlerts]);
 
   const handleTitleSecretTap = () => {
     const now = Date.now();
@@ -147,11 +168,17 @@ export function SettingsSheet({
     if (probing) return;
     triggerHaptic('selection');
     setProbing(true);
+    setBrainLoading(true);
     try {
-      await runUpstreamHealthProbe();
+      const [, nextBrain] = await Promise.all([
+        runUpstreamHealthProbe(),
+        getBrainStatus(),
+      ]);
+      setBrainStatus(nextBrain);
     } finally {
       setSysAlerts([...getSystemAlerts()]);
       setEndpointHealth(getEndpointHealthList());
+      setBrainLoading(false);
       setProbing(false);
     }
   };
@@ -727,6 +754,151 @@ export function SettingsSheet({
                 </button>
               </>
             )}
+
+            <div className="brain-debug-section">
+              <div className="sys-alerts-head">
+                <span className="settings-card-title" style={{ marginBottom: 0 }}>
+                  Предиктор Минска (Brain)
+                </span>
+                {brainLoading && (
+                  <span className="sys-alert-time">обновление…</span>
+                )}
+              </div>
+
+              {brainStatus ? (
+                <div className="sys-health-grid">
+                  {(() => {
+                    const statusText = brainStatus.collector.paused
+                      ? 'пауза'
+                      : brainStatus.collector.mode === 'active'
+                        ? 'активен'
+                        : brainStatus.collector.mode;
+                    const statusClass =
+                      brainStatus.collector.consecutiveErrors > 3
+                        ? 'is-down'
+                        : brainStatus.collector.paused || brainStatus.collector.mode !== 'active'
+                          ? 'is-fallback'
+                          : 'is-ok';
+                    const rssMb = Math.round(brainStatus.memory.rssBytes / (1024 * 1024));
+                    return (
+                      <>
+                        <div className={`sys-health-chip ${statusClass}`}>
+                          <span className="sys-health-dot" aria-hidden="true" />
+                          <span className="sys-health-name">Статус</span>
+                          <span className="sys-health-state">{statusText}</span>
+                        </div>
+                        <div className="sys-health-chip is-ok">
+                          <span className="sys-health-name">Опросов</span>
+                          <span className="sys-health-state mono-num">
+                            {brainStatus.collector.pollsOk}
+                            {brainStatus.collector.pollsFailed > 0
+                              ? `/${brainStatus.collector.pollsFailed}`
+                              : ''}
+                          </span>
+                        </div>
+                        <div className="sys-health-chip is-ok">
+                          <span className="sys-health-name">Машин</span>
+                          <span className="sys-health-state mono-num">
+                            {brainStatus.collector.lastVehicleCount}
+                          </span>
+                        </div>
+                        <div className="sys-health-chip is-ok">
+                          <span className="sys-health-name">Ячеек 25м</span>
+                          <span className="sys-health-state mono-num">
+                            {brainStatus.world.worldCells}
+                          </span>
+                        </div>
+                        <div className="sys-health-chip is-ok">
+                          <span className="sys-health-name">Остановок</span>
+                          <span className="sys-health-state mono-num">
+                            {brainStatus.world.worldStops}
+                          </span>
+                        </div>
+                        <div className="sys-health-chip is-ok">
+                          <span className="sys-health-name">Паспортов</span>
+                          <span className="sys-health-state mono-num">
+                            {brainStatus.world.vehiclePassports}
+                          </span>
+                        </div>
+                        <div className="sys-health-chip is-ok">
+                          <span className="sys-health-name">Живых зон</span>
+                          <span className="sys-health-state mono-num">
+                            {brainStatus.world.liveCorridorCells}
+                          </span>
+                        </div>
+                        <div className="sys-health-chip is-ok">
+                          <span className="sys-health-name">RAM</span>
+                          <span className="sys-health-state mono-num">{rssMb} МБ</span>
+                        </div>
+                      </>
+                    );
+                  })()}
+                </div>
+              ) : (
+                <p className="settings-card-hint" style={{ marginTop: 8, marginBottom: 0 }}>
+                  {brainLoading
+                    ? 'Загрузка статуса Brain…'
+                    : 'Сервис Brain недоступен или ещё запускается.'}
+                </p>
+              )}
+
+              <div className="brain-debug-toggles">
+                <label className="switch-row">
+                  <div>
+                    <div>Серверный предиктор Brain</div>
+                    <div className="mode-card-desc">
+                      Использует живой трафик и историю остановок Минска с VPS
+                    </div>
+                  </div>
+                  <NativeSwitch
+                    checked={settings.brainPrediction}
+                    ariaLabel="Серверный предиктор Brain"
+                    onChange={(checked) =>
+                      onChangeSettings({
+                        ...settings,
+                        brainPrediction: checked,
+                      })
+                    }
+                  />
+                </label>
+
+                <label className="switch-row">
+                  <div>
+                    <div>Отладочный слой на карте</div>
+                    <div className="mode-card-desc">
+                      Показывает сырой GPS, векторы прогноза, заторы и светофоры
+                    </div>
+                  </div>
+                  <NativeSwitch
+                    checked={settings.debugBrainOverlay}
+                    ariaLabel="Отладочный слой на карте"
+                    onChange={(checked) =>
+                      onChangeSettings({
+                        ...settings,
+                        debugBrainOverlay: checked,
+                      })
+                    }
+                  />
+                </label>
+              </div>
+
+              {settings.debugBrainOverlay && (
+                <div className="brain-debug-legend" aria-label="Легенда отладочного слоя">
+                  <span className="brain-legend-item">
+                    <span className="brain-legend-dot is-vector" aria-hidden="true" />
+                    Сырой GPS → прогноз
+                  </span>
+                  <span className="brain-legend-item">
+                    <span className="brain-legend-dot is-slow" aria-hidden="true" />
+                    Живой затор (&lt; 15 км/ч)
+                  </span>
+                  <span className="brain-legend-item">
+                    <span className="brain-legend-dot is-light" aria-hidden="true" />
+                    Светофор
+                  </span>
+                </div>
+              )}
+            </div>
           </div>
         )}
       </AnimatedSheetBody>

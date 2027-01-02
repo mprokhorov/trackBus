@@ -28,6 +28,7 @@ import type {
 import { TRANSPORT_META, makeFavoriteRouteKey } from '../types/transport';
 import {
   fetchSettlementTramStopIds,
+  getBrainHeatmap,
   getCachedRouteTrack,
   getCachedStopServedTypes,
   getRectangleVehicles,
@@ -69,7 +70,7 @@ import {
   saveLastGeo,
 } from '../utils/storage';
 import { renderVehicleMarkerHtml } from '../utils/vehicleSvg';
-import { motionEngine } from '../utils/motionEngine';
+import { distanceMeters, motionEngine } from '../utils/motionEngine';
 import { getRailStations } from '../api/railApi';
 import { RAIL_STOP_TYPE, type RailStation } from '../types/rail';
 
@@ -358,6 +359,8 @@ export function TransportMap({
   const favTracksRef = useRef<Map<string, ApiRouteTrack>>(new Map());
   const selectedTrackRef = useRef<ApiRouteTrack | null>(null);
   const selectedRouteStopsRef = useRef<ApiRouteStops | null>(null);
+  const brainHeatmapDataRef = useRef<GeoFeatureCollection>(EMPTY_FC);
+  const lastDebugSyncAtRef = useRef(0);
 
   // Managed animated vehicle markers
   const markersRef = useRef<Map<string, ManagedMarker>>(new Map());
@@ -842,6 +845,9 @@ export function TransportMap({
         addSourceIfMissing('regular-stops-src');
         addSourceIfMissing('rail-stations-src');
         addSourceIfMissing('fav-stops-src');
+        addSourceIfMissing('brain-debug-heatmap-src');
+        addSourceIfMissing('brain-debug-vectors-src');
+        addSourceIfMissing('brain-debug-raw-src');
 
         // 1. Favorite routes track lines (below street/house labels, crisp binary threshold with 480ms GPU fade)
         if (!map.getLayer('fav-routes-casing')) {
@@ -1214,6 +1220,99 @@ export function TransportMap({
               'text-halo-blur': 0.4,
               'text-opacity': 0,
               'text-opacity-transition': { duration: THRESHOLD_FADE_MS },
+            },
+          });
+        }
+
+        // 6. Hidden developer Brain debug overlay (populated only when debugBrainOverlay is enabled)
+        if (!map.getLayer('brain-debug-heatmap-circles')) {
+          map.addLayer({
+            id: 'brain-debug-heatmap-circles',
+            type: 'circle',
+            source: 'brain-debug-heatmap-src',
+            paint: {
+              'circle-radius': [
+                'interpolate',
+                ['linear'],
+                ['zoom'],
+                10,
+                ['case', ['==', ['get', 'kind'], 'slow'], 5, 4],
+                14,
+                ['case', ['==', ['get', 'kind'], 'slow'], 11, 8],
+                17,
+                ['case', ['==', ['get', 'kind'], 'slow'], 18, 12],
+              ],
+              'circle-color': [
+                'case',
+                ['==', ['get', 'kind'], 'slow'],
+                '#FF453A',
+                '#FF9F0A',
+              ],
+              'circle-opacity': [
+                'case',
+                ['==', ['get', 'kind'], 'slow'],
+                0.38,
+                0.32,
+              ],
+              'circle-stroke-width': 1.2,
+              'circle-stroke-color': [
+                'case',
+                ['==', ['get', 'kind'], 'slow'],
+                '#FF453A',
+                '#FF9F0A',
+              ],
+              'circle-stroke-opacity': 0.72,
+            },
+          });
+        }
+        if (!map.getLayer('brain-debug-heatmap-labels')) {
+          map.addLayer({
+            id: 'brain-debug-heatmap-labels',
+            type: 'symbol',
+            source: 'brain-debug-heatmap-src',
+            minzoom: 13,
+            filter: ['==', ['get', 'kind'], 'slow'],
+            layout: {
+              'text-field': ['get', 'label'],
+              'text-font': ['Open Sans Semibold'],
+              'text-size': 10.5,
+              'text-offset': [0, 1.1],
+              'text-anchor': 'top',
+              'text-allow-overlap': false,
+              'text-optional': true,
+            },
+            paint: {
+              'text-color': isDarkSurface ? '#FFB4AC' : '#991B1B',
+              'text-halo-color': haloColor,
+              'text-halo-width': 1.1,
+            },
+          });
+        }
+        if (!map.getLayer('brain-debug-vectors-line')) {
+          map.addLayer({
+            id: 'brain-debug-vectors-line',
+            type: 'line',
+            source: 'brain-debug-vectors-src',
+            layout: { 'line-cap': 'round', 'line-join': 'round' },
+            paint: {
+              'line-color': '#38BDF8',
+              'line-width': 1.8,
+              'line-opacity': 0.72,
+              'line-dasharray': [2, 2],
+            },
+          });
+        }
+        if (!map.getLayer('brain-debug-raw-dots')) {
+          map.addLayer({
+            id: 'brain-debug-raw-dots',
+            type: 'circle',
+            source: 'brain-debug-raw-src',
+            paint: {
+              'circle-radius': 3.5,
+              'circle-color': '#38BDF8',
+              'circle-opacity': 0.85,
+              'circle-stroke-width': 1.2,
+              'circle-stroke-color': '#0F172A',
             },
           });
         }
@@ -1887,6 +1986,15 @@ export function TransportMap({
       map.setPaintProperty('rail-stations-circle', 'icon-opacity', regIconOp);
       map.setPaintProperty('rail-stations-circle', 'text-opacity', regTextOp);
     }
+
+    const debugHeatmapSrc = map.getSource('brain-debug-heatmap-src') as maplibregl.GeoJSONSource | undefined;
+    if (s.debugBrainOverlay) {
+      debugHeatmapSrc?.setData(brainHeatmapDataRef.current);
+    } else {
+      debugHeatmapSrc?.setData(EMPTY_FC);
+      (map.getSource('brain-debug-vectors-src') as maplibregl.GeoJSONSource | undefined)?.setData(EMPTY_FC);
+      (map.getSource('brain-debug-raw-src') as maplibregl.GeoJSONSource | undefined)?.setData(EMPTY_FC);
+    }
   }, [ensureCustomLayers, syncFavStopsSource, syncRegularStopsSource, syncRailStationsSource]);
 
   const railwayEnabled = settings.enabledTypes.includes(RAIL_STOP_TYPE);
@@ -1982,7 +2090,8 @@ export function TransportMap({
     const pose = motionEngine.evaluatePosition(
       id,
       performance.now(),
-      settingsRef.current.motionPrediction
+      settingsRef.current.motionPrediction,
+      settingsRef.current.brainPrediction
     );
     if (pose) {
       entry.lastLng = pose.lng;
@@ -2286,19 +2395,25 @@ export function TransportMap({
   const startAnimationLoop = useCallback(() => {
     if (rafRef.current !== null) return;
     const tick = (now: number) => {
+      const map = mapRef.current;
       if (document.hidden || markersRef.current.size === 0) {
+        if (markersRef.current.size === 0 && map && lastDebugSyncAtRef.current > 0) {
+          (map.getSource('brain-debug-vectors-src') as maplibregl.GeoJSONSource | undefined)?.setData(EMPTY_FC);
+          (map.getSource('brain-debug-raw-src') as maplibregl.GeoJSONSource | undefined)?.setData(EMPTY_FC);
+          lastDebugSyncAtRef.current = 0;
+        }
         rafRef.current = null;
         return;
       }
 
       const predEnabled = settingsRef.current.motionPrediction;
-      const map = mapRef.current;
+      const useBrain = settingsRef.current.brainPrediction;
       const mapBrg = map ? map.getBearing() : mapBearingRef.current;
       mapBearingRef.current = mapBrg;
 
       for (const [id, m] of markersRef.current.entries()) {
         if (m.awaitingTrack) continue;
-        const pose = motionEngine.evaluatePosition(id, now, predEnabled);
+        const pose = motionEngine.evaluatePosition(id, now, predEnabled, useBrain);
         if (!pose) continue;
         if (
           Math.abs(pose.lng - m.lastLng) > 1e-9 ||
@@ -2325,6 +2440,52 @@ export function TransportMap({
 
       if (map) {
         declutterVehicleMarkers(map, now);
+        if (settingsRef.current.debugBrainOverlay && now - lastDebugSyncAtRef.current >= 200) {
+          lastDebugSyncAtRef.current = now;
+          const rawFeatures: GeoFeature[] = [];
+          const vecFeatures: GeoFeature[] = [];
+          for (const [id, m] of markersRef.current.entries()) {
+            if (m.awaitingTrack) continue;
+            const dp = motionEngine.getDebugPose(id);
+            if (!dp) continue;
+            rawFeatures.push({
+              type: 'Feature',
+              geometry: { type: 'Point', coordinates: [dp.rawLng, dp.rawLat] },
+              properties: {
+                isBrainActive: dp.isBrainActive,
+                regime: dp.regime ?? '',
+              },
+            });
+            if (
+              distanceMeters(
+                { Latitude: dp.rawLat, Longitude: dp.rawLng },
+                { Latitude: dp.displayLat, Longitude: dp.displayLng }
+              ) > 2
+            ) {
+              vecFeatures.push({
+                type: 'Feature',
+                geometry: {
+                  type: 'LineString',
+                  coordinates: [
+                    [dp.rawLng, dp.rawLat],
+                    [dp.displayLng, dp.displayLat],
+                  ],
+                },
+                properties: {
+                  regime: dp.regime ?? '',
+                },
+              });
+            }
+          }
+          (map.getSource('brain-debug-raw-src') as maplibregl.GeoJSONSource | undefined)?.setData({
+            type: 'FeatureCollection',
+            features: rawFeatures,
+          });
+          (map.getSource('brain-debug-vectors-src') as maplibregl.GeoJSONSource | undefined)?.setData({
+            type: 'FeatureCollection',
+            features: vecFeatures,
+          });
+        }
       }
 
       rafRef.current = requestAnimationFrame(tick);
@@ -2350,6 +2511,7 @@ export function TransportMap({
 
       const mode = settingsRef.current.vehicleIconMode;
       const predEnabled = settingsRef.current.motionPrediction;
+      const useBrain = settingsRef.current.brainPrediction;
       const selVehicleId = highlightedVehicleIdRef.current;
       const selRoute = selectedRouteRef.current;
       const mapBrg = map.getBearing();
@@ -2372,7 +2534,7 @@ export function TransportMap({
         motionEngine.ingestVehicle(vehicle, resolvedDir, track, now, {
           snapImmediately: existing?.awaitingTrack,
         });
-        const pose = motionEngine.evaluatePosition(id, now, predEnabled);
+        const pose = motionEngine.evaluatePosition(id, now, predEnabled, useBrain);
         const initLng = pose ? pose.lng : vehicle.Point.Longitude;
         const initLat = pose ? pose.lat : vehicle.Point.Latitude;
         const initGeoBearing = pose ? pose.bearing : vehicle.Bearing;
@@ -3609,6 +3771,7 @@ export function TransportMap({
     favoriteStops,
     settings.vehicleIconMode,
     settings.motionPrediction,
+    settings.brainPrediction,
     settings.enabledTypes,
     settings.selectedSettlementIds,
     settings.lod,
@@ -3619,6 +3782,68 @@ export function TransportMap({
     resolveVisibleStopTypes,
     syncGeoJsonSources,
   ]);
+
+  // Poll Brain heatmap (live slow corridors & traffic-light candidates) only while hidden debug overlay is ON
+  useEffect(() => {
+    if (!settings.debugBrainOverlay) {
+      brainHeatmapDataRef.current = EMPTY_FC;
+      lastDebugSyncAtRef.current = 0;
+      const m = mapRef.current;
+      if (m) {
+        (m.getSource('brain-debug-heatmap-src') as maplibregl.GeoJSONSource | undefined)?.setData(EMPTY_FC);
+        (m.getSource('brain-debug-vectors-src') as maplibregl.GeoJSONSource | undefined)?.setData(EMPTY_FC);
+        (m.getSource('brain-debug-raw-src') as maplibregl.GeoJSONSource | undefined)?.setData(EMPTY_FC);
+      }
+      return;
+    }
+    if (!mapReady) return;
+
+    let disposed = false;
+    const ctrl = new AbortController();
+
+    const fetchHeatmap = async () => {
+      const res = await getBrainHeatmap(180, ctrl.signal);
+      if (disposed || ctrl.signal.aborted || !res) return;
+      const features: GeoFeature[] = [];
+      for (const c of res.liveSlowCells) {
+        features.push({
+          type: 'Feature',
+          geometry: { type: 'Point', coordinates: [c.lng, c.lat] },
+          properties: {
+            kind: 'slow',
+            label: `${Math.round(c.speedKmh)} км/ч`,
+          },
+        });
+      }
+      for (const c of res.trafficLightCells) {
+        features.push({
+          type: 'Feature',
+          geometry: { type: 'Point', coordinates: [c.lng, c.lat] },
+          properties: {
+            kind: 'light',
+            label: '',
+          },
+        });
+      }
+      const fc: GeoFeatureCollection = { type: 'FeatureCollection', features };
+      brainHeatmapDataRef.current = fc;
+      const m = mapRef.current;
+      if (m) {
+        (m.getSource('brain-debug-heatmap-src') as maplibregl.GeoJSONSource | undefined)?.setData(fc);
+      }
+    };
+
+    void fetchHeatmap();
+    const timer = window.setInterval(() => {
+      void fetchHeatmap();
+    }, 20_000);
+
+    return () => {
+      disposed = true;
+      ctrl.abort();
+      window.clearInterval(timer);
+    };
+  }, [settings.debugBrainOverlay, mapReady]);
 
   // Execute external camera commands (focus without unzooming, or explicit fitRoute)
   useEffect(() => {

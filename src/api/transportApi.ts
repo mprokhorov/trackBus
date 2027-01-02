@@ -12,6 +12,8 @@ import type {
   ApiTripInfo,
   ApiVehicle,
   ApiVehicleTripInfo,
+  BrainHeatmapResponse,
+  BrainStatusResponse,
   CatalogRouteEntry,
   GeoPoint,
   RouteDirection,
@@ -1928,4 +1930,45 @@ export async function getTripStopSchedule(params: {
       };
     }),
   };
+}
+
+/**
+ * Fetches live telemetry-brain status from the VPS proxy without raising user-facing alerts.
+ */
+export async function getBrainStatus(signal?: AbortSignal): Promise<BrainStatusResponse | null> {
+  try {
+    const res = await fetch(`${PROXY_API_BASE}/BrainStatus`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{}',
+      signal,
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as BrainStatusResponse;
+    return data && data.ok ? data : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Fetches learned live slow corridors and traffic-light candidates for the hidden debug map overlay.
+ */
+export async function getBrainHeatmap(
+  limit = 180,
+  signal?: AbortSignal
+): Promise<BrainHeatmapResponse | null> {
+  try {
+    const res = await fetch(`${PROXY_API_BASE}/BrainHeatmap`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ limit }),
+      signal,
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as BrainHeatmapResponse;
+    return data && data.ok ? data : null;
+  } catch {
+    return null;
+  }
 }

@@ -9,6 +9,8 @@ import {
   getTrackGeometry,
   projectPointOntoTrack,
 } from '../../src/utils/motionEngine.ts';
+import { predictVehicle } from '../../deploy/vps/brain/predictor.mjs';
+import { createWorldModel } from '../../deploy/vps/brain/worldModel.mjs';
 
 const MAX_BENCH_CROSS_TRACK_M = 35;
 const SUB_STEP_MS = 200;
@@ -17,12 +19,17 @@ const MAX_SUB_STEP_GAP_MS = 60_000;
 function parseArgs(argv) {
   let tracePath = '';
   let jsonOut = '';
+  let withBrain = false;
   for (let i = 0; i < argv.length; i++) {
     const token = argv[i];
     if (token === '--json' && argv[i + 1]) {
       jsonOut = argv[++i];
+    } else if (token === '--with-brain') {
+      withBrain = true;
     } else if (token === '--help' || token === '-h') {
-      console.log('Usage: node scripts/brain-stage0/benchmark.mjs <trace.ndjson> [--json <out.json>]');
+      console.log(
+        'Usage: node scripts/brain-stage0/benchmark.mjs <trace.ndjson> [--with-brain] [--json <out.json>]'
+      );
       process.exit(0);
     } else if (!tracePath && !token.startsWith('-')) {
       tracePath = token;
@@ -33,7 +40,7 @@ function parseArgs(argv) {
   if (!tracePath) {
     throw new Error('Missing <trace.ndjson> argument');
   }
-  return { tracePath, jsonOut };
+  return { tracePath, jsonOut, withBrain };
 }
 
 function quantile(values, q) {
@@ -175,26 +182,28 @@ async function loadTrace(tracePath) {
   return { meta, tracks, snaps };
 }
 
-function advanceEngines(engNoPred, engCurrent, activeVids, prevT, curT) {
+function advanceEngines(engNoPred, engCurrent, engBrain, activeVids, prevT, curT) {
   if (prevT === null || curT <= prevT) return;
   const gapMs = curT - prevT;
   if (gapMs > MAX_SUB_STEP_GAP_MS) {
     for (const vid of activeVids) {
-      engNoPred.evaluatePosition(vid, curT, false);
-      engCurrent.evaluatePosition(vid, curT, true);
+      engNoPred.evaluatePosition(vid, curT, false, false);
+      engCurrent.evaluatePosition(vid, curT, true, false);
+      if (engBrain) engBrain.evaluatePosition(vid, curT, true, true);
     }
     return;
   }
   for (let t = prevT + SUB_STEP_MS; t < curT; t += SUB_STEP_MS) {
     for (const vid of activeVids) {
-      engNoPred.evaluatePosition(vid, t, false);
-      engCurrent.evaluatePosition(vid, t, true);
+      engNoPred.evaluatePosition(vid, t, false, false);
+      engCurrent.evaluatePosition(vid, t, true, false);
+      if (engBrain) engBrain.evaluatePosition(vid, t, true, true);
     }
   }
 }
 
 async function main() {
-  const { tracePath, jsonOut } = parseArgs(process.argv.slice(2));
+  const { tracePath, jsonOut, withBrain } = parseArgs(process.argv.slice(2));
   const { meta, tracks, snaps } = await loadTrace(tracePath);
 
   if (snaps.length < 2) {
@@ -207,6 +216,8 @@ async function main() {
 
   const engNoPred = new VehicleMotionEngine();
   const engCurrent = new VehicleMotionEngine();
+  const engBrain = withBrain ? new VehicleMotionEngine() : null;
+  const worldModel = withBrain ? createWorldModel({ initialTracks: tracks }) : null;
   const truthState = new Map();
   const activeVids = new Set();
 
@@ -224,14 +235,15 @@ async function main() {
   for (const snap of snaps) {
     const curT = snap.tsMs - t0Ms;
 
-    // 1. Step both causal engines forward in <=200ms physics increments up to curT
+    // 1. Step causal engines forward in <=200ms physics increments up to curT
     if (prevT !== null) {
-      advanceEngines(engNoPred, engCurrent, activeVids, prevT, curT);
+      advanceEngines(engNoPred, engCurrent, engBrain, activeVids, prevT, curT);
     }
 
     // 2. Capture causal predictions at curT BEFORE ingesting the new snapshot
     const predsNoPred = new Map();
     const predsCurrent = new Map();
+    const predsBrain = new Map();
     const prevRecMeta = new Map();
     if (prevT !== null) {
       for (const vid of activeVids) {
@@ -244,9 +256,17 @@ async function main() {
           isLayover: recCur?.isLayover ?? false,
           distToNextStopM,
         });
-        predsNoPred.set(vid, engNoPred.evaluatePosition(vid, curT, false));
-        predsCurrent.set(vid, engCurrent.evaluatePosition(vid, curT, true));
+        predsNoPred.set(vid, engNoPred.evaluatePosition(vid, curT, false, false));
+        predsCurrent.set(vid, engCurrent.evaluatePosition(vid, curT, true, false));
+        if (engBrain) {
+          predsBrain.set(vid, engBrain.evaluatePosition(vid, curT, true, true));
+        }
       }
+    }
+
+    // Update worldModel strictly AFTER capturing causal predictions for snap_i (no leakage)
+    if (worldModel) {
+      worldModel.ingestSnapshot(snap.tsMs, snap.vehicles);
     }
 
     // 3. Evaluate genuine new fixes strictly against causal predictions, then ingest
@@ -361,7 +381,8 @@ async function main() {
                     ? 'cruising'
                     : 'slow_or_start';
 
-              evalSamples.push({
+              const pBr = engBrain ? predsBrain.get(vid) : null;
+              const sample = {
                 dtSec,
                 regime,
                 rawHold: {
@@ -376,7 +397,16 @@ async function main() {
                   errM: pCur.trackDistM - proj.distM,
                   dist2dM: distanceMeters({ Latitude: pCur.lat, Longitude: pCur.lng }, actualPt),
                 },
-              });
+              };
+              if (engBrain && pBr?.isSnapped && pBr.trackDistM !== null) {
+                sample.brain = {
+                  errM: pBr.trackDistM - proj.distM,
+                  dist2dM: distanceMeters({ Latitude: pBr.lat, Longitude: pBr.lng }, actualPt),
+                };
+              }
+              if (!engBrain || sample.brain) {
+                evalSamples.push(sample);
+              }
             }
           }
 
@@ -398,9 +428,13 @@ async function main() {
         }
       }
 
-      // 4. Ingest observation into both engines for future causal steps
+      // 4. Ingest observation into engines for future causal steps
       engNoPred.ingestVehicle(v, dir, track, curT);
       engCurrent.ingestVehicle(v, dir, track, curT);
+      if (engBrain && worldModel) {
+        const brainHint = predictVehicle(v, snap.tsMs, worldModel);
+        engBrain.ingestVehicle(brainHint ? { ...v, Brain: brainHint } : v, dir, track, curT);
+      }
       activeVids.add(vid);
     }
 
@@ -409,7 +443,7 @@ async function main() {
 
   // ===== Output Report =====
 
-  console.log('=== trackBus Stage 0 Telemetry & Baseline Benchmark ===');
+  console.log('=== trackBus Stage 0/2 Telemetry & Causal Prediction Benchmark ===');
   console.log(`Trace: ${tracePath}`);
   if (meta?.minskTime) {
     console.log(`Captured (Europe/Minsk): ${meta.minskTime} | interval=${meta.intervalSec}s`);
@@ -440,9 +474,13 @@ async function main() {
   const mRaw = summarizeErrors(evalSamples, 'rawHold');
   const mNo = summarizeErrors(evalSamples, 'noPred');
   const mCur = summarizeErrors(evalSamples, 'current');
+  const mBrain = withBrain ? summarizeErrors(evalSamples, 'brain') : null;
   printMetricsRow('Raw Hold (frozen)', mRaw);
   printMetricsRow('motionEngine (no-pred)', mNo);
   printMetricsRow('motionEngine (current)', mCur);
+  if (mBrain) {
+    printMetricsRow('motionEngine+Brain (S2)', mBrain);
+  }
 
   const gapBuckets = [
     { label: 'Gap [3-8s)', pred: (s) => s.dtSec >= 3 && s.dtSec < 8 },
@@ -450,13 +488,15 @@ async function main() {
     { label: 'Gap [14-22s)', pred: (s) => s.dtSec >= 14 && s.dtSec < 22 },
     { label: 'Gap [22-45s]', pred: (s) => s.dtSec >= 22 && s.dtSec <= 45 },
   ];
-  console.log('\n--- 3. motionEngine (current) by Gap Age Δt ---');
+  const focusKey = withBrain ? 'brain' : 'current';
+  const focusLabel = withBrain ? 'motionEngine+Brain (Stage 2)' : 'motionEngine (current)';
+  console.log(`\n--- 3. ${focusLabel} by Gap Age Δt ---`);
   console.log(header);
   console.log('-'.repeat(header.length));
   const byGap = {};
   for (const b of gapBuckets) {
     const sub = evalSamples.filter(b.pred);
-    const ms = summarizeErrors(sub, 'current');
+    const ms = summarizeErrors(sub, focusKey);
     byGap[b.label] = ms;
     printMetricsRow(b.label, ms);
   }
@@ -466,13 +506,13 @@ async function main() {
     { label: 'approaching_stop <=100m', key: 'approaching_stop' },
     { label: 'slow_or_start (<15km/h)', key: 'slow_or_start' },
   ];
-  console.log('\n--- 4. motionEngine (current) by Regime ---');
+  console.log(`\n--- 4. ${focusLabel} by Regime ---`);
   console.log(header);
   console.log('-'.repeat(header.length));
   const byRegime = {};
   for (const r of regimeBuckets) {
     const sub = evalSamples.filter((s) => s.regime === r.key);
-    const ms = summarizeErrors(sub, 'current');
+    const ms = summarizeErrors(sub, focusKey);
     byRegime[r.key] = ms;
     printMetricsRow(r.label, ms);
   }
@@ -488,6 +528,7 @@ async function main() {
     const report = {
       tracePath,
       meta,
+      withBrain,
       snapshots: snaps.length,
       durationSec,
       tracksCount: tracks.size,
@@ -510,6 +551,7 @@ async function main() {
         rawHold: mRaw,
         noPred: mNo,
         current: mCur,
+        ...(mBrain ? { brain: mBrain } : {}),
       },
       byGap,
       byRegime,

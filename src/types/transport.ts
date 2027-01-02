@@ -8,6 +8,23 @@ export interface GeoPoint {
   Longitude: number;
 }
 
+export interface ApiVehicleBrainHint {
+  ts: number;
+  age: number;
+  cad: number;
+  s: number;
+  v: number;
+  capM: number;
+  winS: number;
+  sig: number;
+  r: 'c' | 'a' | 'd' | 'w' | 'l';
+  lat: number;
+  lng: number;
+  cv?: number;
+  dw?: number;
+  sp?: number;
+}
+
 export interface ApiVehicle {
   VehicleId: string;
   Point: GeoPoint;
@@ -23,6 +40,7 @@ export interface ApiVehicle {
   Direction: boolean;
   TripId?: string;
   IsTransfer?: boolean;
+  Brain?: ApiVehicleBrainHint;
 }
 
 export interface ApiStop {
@@ -228,8 +246,91 @@ export interface AppSettings {
   showLowFloorBadge: boolean;
   showPaymentBadge: boolean;
   showGpsAgeBadge: boolean;
+  brainPrediction: boolean;
+  debugBrainOverlay: boolean;
   selectedSettlementIds: string[];
   lod: LodThresholds;
+}
+
+export interface BrainStatusResponse {
+  ok: boolean;
+  mode: string;
+  uptimeSec: number;
+  collector: {
+    mode: string;
+    window: string;
+    paused: boolean;
+    pollsOk: number;
+    pollsFailed: number;
+    consecutiveErrors: number;
+    lastPollMs: number | null;
+    lastVehicleCount: number;
+    tracksFetched: number;
+    snapshotAgeMs: number | null;
+    lastError: string | null;
+  };
+  world: {
+    worldCells: number;
+    worldStops: number;
+    vehiclePassports: number;
+    activeVehicles: number;
+    liveCorridorCells: number;
+    trackedRoutes: number;
+    totalFixesProcessed: number;
+    totalDwellsProcessed: number;
+    cadenceClasses: { fast: number; medium: number; slow: number };
+  };
+  disk: {
+    dbBytes: number;
+    walBytes: number;
+    archiveFiles: number;
+    archiveBytes: number;
+    fixRows: number;
+    dwellRows: number;
+  };
+  memory: {
+    rssBytes: number;
+    heapUsedBytes: number;
+    heapTotalBytes: number;
+  };
+}
+
+export interface BrainHeatmapSlowCell {
+  cellKey: string;
+  lat: number;
+  lng: number;
+  modeGroup: string;
+  hBin: number;
+  speedKmh: number;
+  vehicleCount: number;
+  sampleCount: number;
+  ageSec: number;
+}
+
+export interface BrainHeatmapLightCell {
+  cellKey: string;
+  lat: number;
+  lng: number;
+  modeGroup: string;
+  hBin: number;
+  slowRatio: number;
+  avgSpeedKmh: number;
+  fastSpeedKmh: number;
+  samples: number;
+}
+
+export interface BrainHeatmapResponse {
+  ok: boolean;
+  generatedAtMs: number;
+  liveSlowCells: BrainHeatmapSlowCell[];
+  trafficLightCells: BrainHeatmapLightCell[];
+  longDwellStops: Array<{
+    stopId: string;
+    avgDwellSec: number;
+    stopProb: number;
+    samples: number;
+    routes: number;
+  }>;
 }
 
 export interface Settlement {

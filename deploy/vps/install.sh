@@ -48,7 +48,7 @@ install -d -m 0755 "$INSTALL_DIR" "$INSTALL_DIR/brain"
 for file in server.js rail.js docker-compose.yml Caddyfile; do
   curl -fsSL "$RAW_BASE/$file" -o "$INSTALL_DIR/$file"
 done
-for file in index.mjs grpc.mjs geo.mjs storage.mjs worldModel.mjs; do
+for file in index.mjs grpc.mjs geo.mjs storage.mjs worldModel.mjs predictor.mjs; do
   curl -fsSL "$RAW_BASE/brain/$file" -o "$INSTALL_DIR/brain/$file"
 done
 

@@ -20,6 +20,7 @@ import {
 } from './geo.mjs';
 import { createBrainStorage } from './storage.mjs';
 import { createWorldModel } from './worldModel.mjs';
+import { enrichVehiclesWithHints, predictVehicle } from './predictor.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '..', '..', '..');
@@ -500,4 +501,171 @@ test('brain/index.mjs smoke test (passive mode HTTP API + SIGTERM persistence)',
     }
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('predictor.mjs: corridor slowdown, light softening, dwell hold, express pass-through, and enrichVehiclesWithHints', () => {
+  const lat0 = 53.9;
+  const lng0 = 27.55;
+  const dLatPerM = 1 / 111132;
+  const track = {
+    PointsA: makeStraightTrackPoints(lat0, lng0, 1200, 50, [
+      { distM: 0, stopId: '100' },
+      { distM: 400, stopId: '200' },
+      { distM: 800, stopId: '300' },
+      { distM: 1200, stopId: '400' },
+    ]),
+    PointsB: [],
+  };
+
+  const wm = createWorldModel();
+  wm.setRouteTrack('7', track);
+  const t0 = Date.UTC(2027, 0, 2, 9, 0, 0);
+
+  const mkVeh = (vid, distM, speedKmh) => ({
+    VehicleId: vid,
+    RouteId: '7',
+    TripId: `trip-${vid}`,
+    Type: 0,
+    Bearing: 0,
+    Speed: speedKmh,
+    Direction: false,
+    Point: { Latitude: lat0 + distM * dLatPerM, Longitude: lng0 },
+  });
+
+  // 1. Seed a free-flowing vehicle and verify getVehicleState + getTrackGeom
+  wm.ingestSnapshot(t0, [mkVeh('vFree', 150, 40)]);
+  const vState = wm.getVehicleState('vFree');
+  assert.ok(vState && vState.dir === 'A' && Math.abs(vState.sM - 150) < 5);
+  const geomA = wm.getTrackGeom('7', 'A');
+  assert.ok(geomA && geomA.stops.length === 4);
+
+  const freeHint = predictVehicle(mkVeh('vFree', 150, 40), t0 + 6_000, wm);
+  assert.ok(freeHint && freeHint.r === 'c');
+  assert.ok(freeHint.s > 170 && freeHint.s < 260, `Expected forward rollout, got s=${freeHint.s}`);
+  assert.ok(freeHint.v > 0 && freeHint.capM > 0 && freeHint.winS > 0);
+
+  // 2. Seed slow Live Corridor Field ahead of vSlow (2 vehicles crawling at 10 km/h) on isolated wm
+  const wmSlow = createWorldModel({ initialTracks: new Map([['7', track]]) });
+  wmSlow.ingestSnapshot(t0, [
+    mkVeh('lead1', 165, 10),
+    mkVeh('lead2', 190, 10),
+  ]);
+  wmSlow.ingestSnapshot(t0 + 4_000, [
+    mkVeh('lead1', 176, 10),
+    mkVeh('lead2', 201, 10),
+    mkVeh('vSlow', 150, 40),
+  ]);
+  const slowHint = predictVehicle(mkVeh('vSlow', 150, 40), t0 + 10_000, wmSlow);
+  assert.ok(slowHint && slowHint.cv !== undefined && slowHint.cv < 4.5, `Expected slow cv, got ${slowHint?.cv}`);
+  assert.ok(
+    slowHint.s < freeHint.s - 5,
+    `Expected Live Corridor slowdown: slow=${slowHint.s} vs free=${freeHint.s}`
+  );
+
+  // 3. Seed historical traffic-light cell ahead and verify softening vs free-flow
+  const lightKey = toRoadCellKey(lat0 + 210 * dLatPerM, lng0, 0, 0);
+  const wmLight = createWorldModel({
+    initialTracks: new Map([['7', track]]),
+    initialState: {
+      cells: new Map([
+        [
+          `${lightKey}|1|3`,
+          {
+            cellKey: lightKey,
+            dayType: 1,
+            timeSlot: 3,
+            ewmaSpeedMs: 5.5,
+            ewmaVarMs2: 9.0,
+            ewmaStopProb: 0.72,
+            fastSpeedMs: 11.5,
+            slowCount: 15,
+            totalCount: 25,
+            nearStop: 0,
+            updatedAt: t0,
+          },
+        ],
+      ]),
+    },
+  });
+  wmLight.ingestSnapshot(t0, [mkVeh('vLight', 150, 40)]);
+  const lightHint = predictVehicle(mkVeh('vLight', 150, 40), t0 + 6_000, wmLight);
+  assert.ok(lightHint && lightHint.s < freeHint.s, `Expected light softening: ${lightHint.s} vs ${freeHint.s}`);
+  assert.ok(lightHint.sig > freeHint.sig, `Expected higher sigma near light: ${lightHint.sig} vs ${freeHint.sig}`);
+
+  // 4. Stop dwell holding returns regime 'd' with zero velocity & cap
+  wm.ingestSnapshot(t0 + 4_000, [mkVeh('vDwell', 340, 30)]);
+  wm.ingestSnapshot(t0 + 10_000, [mkVeh('vDwell', 398, 0)]);
+  const dwellHint = predictVehicle(mkVeh('vDwell', 398, 0), t0 + 16_000, wm);
+  assert.ok(dwellHint && dwellHint.r === 'd' && dwellHint.v === 0 && dwellHint.capM === 0, `Expected dwell hold, got ${JSON.stringify(dwellHint)}`);
+
+  // 5. Express pass-through stop (ewmaStopProb < 0.45) does NOT clamp rollout at stop 200 (400m)
+  const wmExpress = createWorldModel({
+    initialTracks: new Map([['7', track]]),
+    initialState: {
+      stops: new Map([
+        [
+          '200|7|1|3',
+          {
+            stopId: '200',
+            routeId: '7',
+            dayType: 1,
+            timeSlot: 3,
+            ewmaDwellSec: 8,
+            ewmaDwellVar: 2,
+            ewmaStopProb: 0.15,
+            sampleCount: 12,
+            updatedAt: t0,
+          },
+        ],
+      ]),
+    },
+  });
+  wmExpress.ingestSnapshot(t0, [mkVeh('vExp', 360, 45)]);
+  const expHint = predictVehicle(mkVeh('vExp', 360, 45), t0 + 8_000, wmExpress);
+  assert.ok(expHint && expHint.s > 395, `Express should pass stop barrier, got s=${expHint.s}`);
+  assert.ok(expHint.sp !== undefined && expHint.sp < 0.45);
+  assert.equal(expHint.r, 'c');
+
+  // 6. enrichVehiclesWithHints attaches Brain hints without mutating input array
+  const rawList = [mkVeh('vFree', 150, 40), { VehicleId: 'unknown', RouteId: '999', Point: { Latitude: 53.9, Longitude: 27.5 } }];
+  const enriched = enrichVehiclesWithHints(rawList, t0 + 6_000, wm);
+  assert.equal(enriched.length, 2);
+  assert.ok(enriched[0].Brain && enriched[0].Brain.r === 'c');
+  assert.equal(enriched[1].Brain, undefined);
+  assert.equal(rawList[0].Brain, undefined);
+
+  // 7. Slow-vehicle anti-launch guard & 3 km/h stationary cutoff
+  const creepKey = toRoadCellKey(lat0 + 165 * dLatPerM, lng0, 0, 0);
+  const wmFastHist = createWorldModel({
+    initialTracks: new Map([['7', track]]),
+    initialState: {
+      cells: new Map([
+        [
+          `${creepKey}|1|3`,
+          {
+            cellKey: creepKey,
+            dayType: 1,
+            timeSlot: 3,
+            ewmaSpeedMs: 12,
+            ewmaVarMs2: 2.0,
+            ewmaStopProb: 0.05,
+            fastSpeedMs: 13.5,
+            slowCount: 1,
+            totalCount: 30,
+            nearStop: 0,
+            updatedAt: t0,
+          },
+        ],
+      ]),
+    },
+  });
+  wmFastHist.ingestSnapshot(t0, [mkVeh('vCreep', 150, 6)]);
+  const creepHint = predictVehicle(mkVeh('vCreep', 150, 6), t0 + 12_000, wmFastHist);
+  assert.ok(creepHint && creepHint.v <= 2.0, `Expected creep v <= 2.0, got ${creepHint?.v}`);
+  assert.ok(creepHint.capM <= 15, `Expected creep capM <= 15, got ${creepHint.capM}`);
+  assert.ok(creepHint.s - 150 <= 15, `Expected creep advance <= 15m, got ${creepHint.s - 150}`);
+
+  wmFastHist.ingestSnapshot(t0, [mkVeh('vWait', 150, 3)]);
+  const waitHint = predictVehicle(mkVeh('vWait', 150, 3), t0 + 8_000, wmFastHist);
+  assert.ok(waitHint && waitHint.r === 'w' && waitHint.v === 0 && waitHint.capM === 0);
 });

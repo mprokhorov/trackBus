@@ -37,6 +37,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   showLowFloorBadge: false,
   showPaymentBadge: false,
   showGpsAgeBadge: false,
+  brainPrediction: true,
+  debugBrainOverlay: false,
   selectedSettlementIds: [...DEFAULT_SETTLEMENT_IDS],
   lod: { ...DEFAULT_LOD },
 };
@@ -122,6 +124,14 @@ function normalizeSettings(raw: LegacySettings | undefined): AppSettings {
       typeof src.showGpsAgeBadge === 'boolean'
         ? src.showGpsAgeBadge
         : DEFAULT_SETTINGS.showGpsAgeBadge,
+    brainPrediction:
+      typeof src.brainPrediction === 'boolean'
+        ? src.brainPrediction
+        : DEFAULT_SETTINGS.brainPrediction,
+    debugBrainOverlay:
+      typeof src.debugBrainOverlay === 'boolean'
+        ? src.debugBrainOverlay
+        : DEFAULT_SETTINGS.debugBrainOverlay,
     // Always use curated LOD defaults (no user-facing LOD sliders)
     lod: { ...DEFAULT_LOD },
     enabledTypes:

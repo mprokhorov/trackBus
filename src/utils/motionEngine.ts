@@ -4,6 +4,7 @@ import type {
   ApiStop,
   ApiTrackPoint,
   ApiVehicle,
+  ApiVehicleBrainHint,
   EtaStatus,
   GeoPoint,
   RouteDirection,
@@ -356,6 +357,30 @@ function projectPointOntoTrackWindow(
   return best;
 }
 
+function resolveBrainHintTrackDistM(
+  hint: ApiVehicleBrainHint,
+  geom: TrackGeometry,
+  rawDistM: number,
+  fallbackBearing: number,
+  useBearing: boolean
+): number | null {
+  const hintPt: GeoPoint = { Latitude: hint.lat, Longitude: hint.lng };
+  const win = projectPointOntoTrackWindow(hintPt, geom, rawDistM - 60, rawDistM + 450);
+  if (win && win.crossTrackM <= MAX_SNAP_CROSS_TRACK_M) {
+    return Math.max(rawDistM, win.distM);
+  }
+  const full = projectPointOntoTrack(hintPt, fallbackBearing, useBearing, geom, rawDistM);
+  if (
+    full &&
+    full.crossTrackM <= MAX_SNAP_CROSS_TRACK_M &&
+    full.distM >= rawDistM - 30 &&
+    full.distM <= rawDistM + 450
+  ) {
+    return Math.max(rawDistM, full.distM);
+  }
+  return null;
+}
+
 /**
  * Computes exact two-bogie rail pose for a tram of bogie wheelbase `wheelbaseM`:
  * front and rear bogies both ride on the track rails while the body spans their chord.
@@ -510,6 +535,9 @@ interface VehicleMotionRecord {
   rawBearing: number;
   rawSpeedKmh: number;
   rawVehicle: ApiVehicle;
+  brainHint: ApiVehicleBrainHint | null;
+  brainHintReceivedAt: number;
+  brainHintTrackDistM: number | null;
 
   // Timing & observed real displacement analysis
   firstSeenAt: number;
@@ -657,6 +685,7 @@ const MAX_HOLD_OVERSHOOT_M = 120;     // Hold steady on track instead of reversi
 const MAX_OFFTRACK_HOLD_M = 95;       // Hold steady off-track instead of reversing
 const RECORD_STALE_PRUNE_MS = 120_000;
 const HINT_TTL_MS = 45_000;
+const BRAIN_HINT_TTL_MS = 22_000;
 const TERMINAL_LAYOVER_RADIUS_M = 230;
 const TERMINAL_LAYOVER_EXIT_RADIUS_M = 260;
 const TERMINAL_TRACK_MARGIN_M = 165;
@@ -768,7 +797,8 @@ function stepIceLongitudinal(
   targetVelMs: number,
   maxSpeedMs: number,
   cornerSpeedMs: number,
-  dtSec: number
+  dtSec: number,
+  crispTracking = false
 ): number {
   const v = rec.displaySpeedMs;
   let a = rec.displayAccelMs2;
@@ -786,8 +816,17 @@ function stepIceLongitudinal(
     // Ease brake pressure in the final 1.8m for a soft, passenger-friendly bus stop
     const vFinal =
       targetVelMs < 0.25 && diffM < 1.8 ? Math.min(vApproach, diffM * 1.45) : vApproach;
-    const effectiveCorner = diffM > 32 ? cornerSpeedMs * 1.35 : cornerSpeedMs;
-    const effectiveMax = diffM > 32 ? Math.max(maxSpeedMs, 19) : maxSpeedMs;
+    const effectiveCorner =
+      crispTracking && diffM > 16
+        ? cornerSpeedMs * 1.6
+        : diffM > 32
+          ? cornerSpeedMs * 1.35
+          : cornerSpeedMs;
+    const effectiveMax = crispTracking
+      ? Math.max(maxSpeedMs, targetVelMs * 1.65, 19.5)
+      : diffM > 32
+        ? Math.max(maxSpeedMs, 19)
+        : maxSpeedMs;
     vDesired = Math.min(vFinal, effectiveMax, effectiveCorner);
   }
 
@@ -796,8 +835,10 @@ function stepIceLongitudinal(
   if (dv >= 0) {
     // Realistic ICE low-end torque with gentle high-speed taper
     const torqueFactor = clamp(1.08 - 0.022 * v, 0.58, 1.08);
-    const maxA = profile.maxAccelMs2 * torqueFactor * (diffM > 35 ? 1.3 : 1.0);
-    desiredAccel = clamp(dv / 0.62, 0, maxA);
+    const maxA = crispTracking
+      ? profile.maxAccelMs2 * torqueFactor * (diffM > 18 ? 2.1 : diffM > 8 ? 1.65 : 1.3)
+      : profile.maxAccelMs2 * torqueFactor * (diffM > 35 ? 1.3 : 1.0);
+    desiredAccel = clamp(dv / (crispTracking ? 0.28 : 0.62), 0, maxA);
   } else if (diffM <= 0) {
     desiredAccel = clamp(dv / 0.34, -profile.firmBrakeMs2, 0);
   } else if (vDesired <= 0.15 && v > 0.2) {
@@ -816,7 +857,8 @@ function stepIceLongitudinal(
     Math.sign(desiredAccel) === Math.sign(a)
       ? Math.abs(desiredAccel) > Math.abs(a)
       : Math.abs(desiredAccel) > 0.05;
-  const jerkLimit = increasingEffort ? profile.accelJerkMs3 : profile.releaseJerkMs3;
+  const baseJerk = increasingEffort ? profile.accelJerkMs3 : profile.releaseJerkMs3;
+  const jerkLimit = crispTracking && dv > 0 ? baseJerk * 1.6 : baseJerk;
   const maxDa = jerkLimit * dtSec;
   a += clamp(desiredAccel - a, -maxDa, maxDa);
 
@@ -1185,6 +1227,18 @@ export class VehicleMotionEngine {
         rawBearing,
         rawSpeedKmh,
         rawVehicle: vehicle,
+        brainHint: vehicle.Brain ?? null,
+        brainHintReceivedAt: vehicle.Brain ? now : 0,
+        brainHintTrackDistM:
+          snapped && proj && geom && vehicle.Brain
+            ? resolveBrainHintTrackDistM(
+                vehicle.Brain,
+                geom,
+                proj.distM,
+                initialBearing,
+                roadBearing !== null || rawBearingReliable
+              )
+            : null,
 
         firstSeenAt: now,
         lastPollAt: now,
@@ -1343,6 +1397,14 @@ export class VehicleMotionEngine {
     }
     existing.rawSpeedKmh = rawSpeedKmh;
     existing.rawVehicle = vehicle;
+    if (vehicle.Brain) {
+      existing.brainHint = vehicle.Brain;
+      existing.brainHintReceivedAt = now;
+    } else if (routeChanged || now - existing.brainHintReceivedAt > 8_000) {
+      existing.brainHint = null;
+      existing.brainHintReceivedAt = 0;
+      existing.brainHintTrackDistM = null;
+    }
     existing.lastPollAt = now;
     if (terminalPoints.length > 0) {
       existing.terminalPoints = terminalPoints;
@@ -1360,6 +1422,9 @@ export class VehicleMotionEngine {
       existing.crossTrackM = proj.crossTrackM;
       existing.nextStopDistM = findNextStopDist(geom, proj.distM);
       existing.trackGeom = geom;
+      existing.brainHintTrackDistM = existing.brainHint
+        ? resolveBrainHintTrackDistM(existing.brainHint, geom, proj.distM, roadHeading, true)
+        : null;
 
       if (routeChanged || snapImmediately) {
         anchorKinematicsToTrack(existing, geom, proj.distM, routeChanged || !hadTrack);
@@ -1394,6 +1459,7 @@ export class VehicleMotionEngine {
       existing.nextStopDistM = null;
       existing.trackGeom = null;
       existing.displayTrackDistM = null;
+      existing.brainHintTrackDistM = null;
       if (routeChanged) {
         existing.displayLng = vehicle.Point.Longitude;
         existing.displayLat = vehicle.Point.Latitude;
@@ -1466,6 +1532,35 @@ export class VehicleMotionEngine {
     return this.records.get(String(vehicleId));
   }
 
+  getDebugPose(vehicleId: string): {
+    rawLat: number;
+    rawLng: number;
+    displayLat: number;
+    displayLng: number;
+    isBrainActive: boolean;
+    regime: string | null;
+    sigmaM: number | null;
+    corridorKmh: number | null;
+    cadenceSec: number;
+  } | null {
+    const rec = this.records.get(String(vehicleId));
+    if (!rec) return null;
+    const h = rec.brainHint;
+    const now = performance.now();
+    const isBrainActive = Boolean(h && now - rec.brainHintReceivedAt <= BRAIN_HINT_TTL_MS);
+    return {
+      rawLat: rec.rawLat,
+      rawLng: rec.rawLng,
+      displayLat: rec.displayLat,
+      displayLng: rec.displayLng,
+      isBrainActive,
+      regime: isBrainActive && h ? h.r : null,
+      sigmaM: isBrainActive && h ? h.sig : null,
+      corridorKmh: isBrainActive && h?.cv !== undefined ? Math.round(h.cv * 3.6) : null,
+      cadenceSec: Math.round(rec.typicalCadenceSec),
+    };
+  }
+
   /**
    * Evaluates the conservative expected current pose of a vehicle at timestamp `now` (ms).
    * Combines ICE longitudinal dynamics (acceleration, torque taper, inertia, smooth braking)
@@ -1474,7 +1569,8 @@ export class VehicleMotionEngine {
   evaluatePosition(
     vehicleId: string,
     now = performance.now(),
-    predictionEnabled = true
+    predictionEnabled = true,
+    useBrain = true
   ): EvaluatedVehiclePose | null {
     const rec = this.records.get(String(vehicleId));
     if (!rec) return null;
@@ -1485,10 +1581,18 @@ export class VehicleMotionEngine {
     rec.lastEvalAt = now;
 
     const gpsAgeSec = Math.max(0, (now - rec.lastGpsChangeAt) / 1000);
+    const activeBrain =
+      predictionEnabled &&
+      useBrain &&
+      rec.brainHint !== null &&
+      now - rec.brainHintReceivedAt <= BRAIN_HINT_TTL_MS
+        ? rec.brainHint
+        : null;
+
     const isStopped =
       rec.rawSpeedKmh <= 1 ||
       rec.stationarySinceAt !== null ||
-      gpsAgeSec > 24;
+      gpsAgeSec > (activeBrain ? 32 : 24);
 
     rec.isLayover = evaluateLayoverState(rec, now);
     const isLayover = rec.isLayover;
@@ -1523,7 +1627,84 @@ export class VehicleMotionEngine {
       let targetDistM = rec.rawTrackDistM;
       let targetVelMs = 0;
 
-      if (conservativeSpeedMs > 0) {
+      if (activeBrain) {
+        const hintDistM =
+          rec.brainHintTrackDistM !== null
+            ? Math.max(rec.rawTrackDistM, rec.brainHintTrackDistM)
+            : rec.rawTrackDistM;
+
+        if (
+          activeBrain.r === 'd' ||
+          activeBrain.r === 'w' ||
+          activeBrain.r === 'l' ||
+          activeBrain.v <= 0.05
+        ) {
+          targetDistM = clamp(hintDistM, 0, geom.totalLengthM);
+          targetVelMs = 0;
+        } else {
+          const dtHintSec = Math.max(0, (now - rec.brainHintReceivedAt) / 1000);
+          const winS = Math.max(activeBrain.winS, 0);
+          const advanceM =
+            winS > 0 && activeBrain.capM > 0
+              ? smoothCoastDistanceM(activeBrain.v, dtHintSec, Math.max(winS, 1), activeBrain.capM)
+              : 0;
+          targetDistM = hintDistM + advanceM;
+          targetVelMs =
+            winS > 0 && activeBrain.capM > 0
+              ? smoothCoastSpeedMs(activeBrain.v, dtHintSec, Math.max(winS, 1), activeBrain.capM)
+              : 0;
+
+          // RULE 1 (Stop barrier): respect learned stop probability before clamping
+          const stopBuffer =
+            activeBrain.sp === undefined || activeBrain.sp >= 0.45 ? 10 : -1;
+          if (stopBuffer >= 0 && rec.nextStopDistM !== null) {
+            const stopCeiling = Math.max(rec.rawTrackDistM, rec.nextStopDistM - stopBuffer);
+            if (targetDistM >= stopCeiling) {
+              targetDistM = stopCeiling;
+              targetVelMs = 0;
+            }
+          }
+
+          // RULE 2 (Scoreboard ETA ceiling): Never advance faster than 85% of scoreboard pace
+          const hint = this.scoreboardHints.get(rec.vehicleId);
+          if (hint && now - hint.receivedAt <= HINT_TTL_MS && hint.routeId === rec.routeId && hint.etaSec > 0) {
+            const targetStopDistM = findStopOnTrack(geom, hint.stopId, hint.stopPoint);
+            if (targetStopDistM !== null && targetStopDistM > rec.rawTrackDistM) {
+              const remainingAtFixM = targetStopDistM - rec.rawTrackDistM;
+              const remainingHintEtaSec = Math.max(10, hint.etaSec - Math.max(0, (now - hint.receivedAt) / 1000));
+              const sbImpliedSpeedMs = remainingAtFixM / remainingHintEtaSec;
+              const sbAdvanceM = smoothCoastDistanceM(
+                sbImpliedSpeedMs * 0.85,
+                gpsAgeSec,
+                Math.max(winS, trackCoastWindowSec),
+                Math.max(activeBrain.capM, 60)
+              );
+              const sbCeiling = rec.rawTrackDistM + sbAdvanceM;
+              if (sbCeiling < targetDistM) {
+                targetDistM = sbCeiling;
+                targetVelMs = smoothCoastSpeedMs(
+                  sbImpliedSpeedMs * 0.85,
+                  gpsAgeSec,
+                  Math.max(winS, trackCoastWindowSec),
+                  Math.max(activeBrain.capM, 60)
+                );
+              }
+            }
+          }
+        }
+
+        if (targetDistM >= geom.totalLengthM) {
+          targetDistM = geom.totalLengthM;
+          targetVelMs = 0;
+        } else if (targetDistM < 0) {
+          targetDistM = 0;
+          targetVelMs = 0;
+        }
+
+        if (targetDistM > rec.rawTrackDistM + 1.5) {
+          isPredicted = true;
+        }
+      } else if (conservativeSpeedMs > 0) {
         const maxHorizonM = rec.rawSpeedKmh > 60 ? 60 : 42;
         const advanceM = smoothCoastDistanceM(
           conservativeSpeedMs,
@@ -1606,10 +1787,10 @@ export class VehicleMotionEngine {
           upcomingKappa > 1e-4
             ? Math.max(3.2, Math.sqrt(profile.lateralAccelComfortMs2 / upcomingKappa))
             : Infinity;
-        const maxVisualSpeedMs = Math.max(
-          conservativeSpeedMs * 1.65,
-          rec.rawSpeedKmh > 60 ? 19.5 : 14.5
-        );
+        const maxVisualSpeedMs = activeBrain
+          ? Math.max(activeBrain.v * 1.65, 19.5)
+          : Math.max(conservativeSpeedMs * 1.65, rec.rawSpeedKmh > 60 ? 19.5 : 14.5);
+        const crispTracking = Boolean(activeBrain && (targetVelMs > 0.6 || initialDiffM > 12));
 
         // Sub-step physics at <= 20ms for rock-solid Ackermann arc integration at any frame rate
         const subSteps = clamp(Math.ceil(frameDtSec / 0.02), 1, 14);
@@ -1630,7 +1811,8 @@ export class VehicleMotionEngine {
             effTargetVel,
             maxVisualSpeedMs,
             cornerSpeedMs,
-            subDt
+            subDt,
+            crispTracking
           );
 
           if (ds > 1e-4) {
@@ -1691,7 +1873,28 @@ export class VehicleMotionEngine {
     let targetLng = rec.rawLng;
     let offTrackTargetVelMs = 0;
 
-    if (predictionEnabled && !isStopped && !isLayover && rec.rawSpeedKmh >= 5) {
+    if (activeBrain && activeBrain.v > 0.05 && activeBrain.r !== 'd' && activeBrain.r !== 'w' && activeBrain.r !== 'l') {
+      const dtHintSec = Math.max(0, (now - rec.brainHintReceivedAt) / 1000);
+      const linearAdvanceM = smoothCoastDistanceM(
+        activeBrain.v,
+        dtHintSec,
+        Math.max(activeBrain.winS, 1),
+        Math.min(activeBrain.capM, 60)
+      );
+      offTrackTargetVelMs = smoothCoastSpeedMs(
+        activeBrain.v,
+        dtHintSec,
+        Math.max(activeBrain.winS, 1),
+        Math.min(activeBrain.capM, 60)
+      );
+      const rad = trustedOffTrackBearing * DEG_TO_RAD;
+      targetLat = activeBrain.lat + (Math.cos(rad) * linearAdvanceM) / METERS_PER_DEG_LAT;
+      targetLng = activeBrain.lng + (Math.sin(rad) * linearAdvanceM) / metersPerDegLng(activeBrain.lat);
+      isPredicted = distanceMeters(
+        { Latitude: rec.rawLat, Longitude: rec.rawLng },
+        { Latitude: targetLat, Longitude: targetLng }
+      ) > 1.5;
+    } else if (predictionEnabled && !isStopped && !isLayover && rec.rawSpeedKmh >= 5) {
       // Smoothly coasts up to 28m over 5.5s and stays flat — NO 14s cliff snap-back!
       const linearAdvanceM = smoothCoastDistanceM(conservativeSpeedMs * 0.85, gpsAgeSec, 5.5, 28);
       offTrackTargetVelMs = smoothCoastSpeedMs(conservativeSpeedMs * 0.85, gpsAgeSec, 5.5, 28);
@@ -1730,10 +1933,10 @@ export class VehicleMotionEngine {
       rec.displaySpeedMs = initialCruiseSpeedForRecord(rec.rawSpeedKmh, isLayover);
       rec.displayAccelMs2 = 0;
     } else {
-      const maxVisualSpeedMs = Math.max(
-        conservativeSpeedMs * 1.5,
-        rec.rawSpeedKmh > 60 ? 18 : 13.5
-      );
+      const maxVisualSpeedMs = activeBrain
+        ? Math.max(activeBrain.v * 1.65, 19.5)
+        : Math.max(conservativeSpeedMs * 1.5, rec.rawSpeedKmh > 60 ? 18 : 13.5);
+      const crispOffTrack = Boolean(activeBrain && offTrackTargetVelMs > 1.0);
       const subSteps = clamp(Math.ceil(frameDtSec / 0.02), 1, 14);
       const subDt = frameDtSec / subSteps;
 
@@ -1752,7 +1955,8 @@ export class VehicleMotionEngine {
           effTargetVel,
           maxVisualSpeedMs,
           Infinity,
-          subDt
+          subDt,
+          crispOffTrack
         );
 
         if (ds > 1e-4) {

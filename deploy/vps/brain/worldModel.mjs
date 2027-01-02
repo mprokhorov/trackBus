@@ -51,6 +51,8 @@ export function createWorldModel(options = {}) {
 
   const worldCells = new Map();
   const worldStops = new Map();
+  const cellsByCellKey = new Map(); // cellKey -> Array<row>
+  const stopsByStopId = new Map(); // stopId -> Array<row>
   const vehiclePassports = new Map();
   const cadenceRings = new Map(); // vid -> number[]
 
@@ -98,15 +100,38 @@ export function createWorldModel(options = {}) {
     }
   }
 
+  function indexWorldCell(row) {
+    let list = cellsByCellKey.get(row.cellKey);
+    if (!list) {
+      list = [];
+      cellsByCellKey.set(row.cellKey, list);
+    }
+    list.push(row);
+  }
+
+  function indexWorldStop(row) {
+    const sid = String(row.stopId);
+    let list = stopsByStopId.get(sid);
+    if (!list) {
+      list = [];
+      stopsByStopId.set(sid, list);
+    }
+    list.push(row);
+  }
+
   if (options.initialState) {
     if (options.initialState.cells) {
       for (const [k, v] of options.initialState.cells.entries()) {
-        worldCells.set(k, { ...v });
+        const row = { ...v };
+        worldCells.set(k, row);
+        indexWorldCell(row);
       }
     }
     if (options.initialState.stops) {
       for (const [k, v] of options.initialState.stops.entries()) {
-        worldStops.set(k, { ...v });
+        const row = { ...v };
+        worldStops.set(k, row);
+        indexWorldStop(row);
       }
     }
     if (options.initialState.passports) {
@@ -136,7 +161,7 @@ export function createWorldModel(options = {}) {
     const prev = worldCells.get(k);
 
     if (!prev) {
-      worldCells.set(k, {
+      const row = {
         cellKey,
         dayType,
         timeSlot,
@@ -148,7 +173,9 @@ export function createWorldModel(options = {}) {
         totalCount: 1,
         nearStop,
         updatedAt: tsMs,
-      });
+      };
+      worldCells.set(k, row);
+      indexWorldCell(row);
     } else {
       const nextCount = prev.totalCount + 1;
       const alpha = Math.max(0.02, 1 / nextCount);
@@ -176,7 +203,7 @@ export function createWorldModel(options = {}) {
     const prev = worldStops.get(k);
 
     if (!prev) {
-      worldStops.set(k, {
+      const row = {
         stopId,
         routeId,
         dayType,
@@ -186,7 +213,9 @@ export function createWorldModel(options = {}) {
         ewmaStopProb: stopped,
         sampleCount: 1,
         updatedAt: tsMs,
-      });
+      };
+      worldStops.set(k, row);
+      indexWorldStop(row);
     } else {
       const nextCount = prev.sampleCount + 1;
       const alpha = Math.max(0.05, 1 / nextCount);
@@ -570,6 +599,7 @@ export function createWorldModel(options = {}) {
           crossTrackM: crossM,
           speedKmh,
           bearing,
+          observedSpeedMs: null,
           observedHeadingDeg: null,
           lastSeenMs: tsMs,
           lastFixMs: tsMs,
@@ -614,6 +644,22 @@ export function createWorldModel(options = {}) {
           ? sM - prevS
           : null;
       const isBackwardJump = !routeChanged && isCleanSnap && dsM !== null && dsM < -2.0;
+
+      if (routeChanged) {
+        prev.observedSpeedMs = null;
+      } else if (
+        isCleanSnap &&
+        dtSec !== null &&
+        dsM !== null &&
+        dtSec >= 2 &&
+        dtSec <= 25 &&
+        dsM >= 2 &&
+        dsM <= 300
+      ) {
+        const vObsMs = dsM / dtSec;
+        prev.observedSpeedMs =
+          prev.observedSpeedMs === null ? vObsMs : 0.55 * vObsMs + 0.45 * prev.observedSpeedMs;
+      }
 
       updatePassport(vid, vtype, routeId, dtSec, dsM, speedKmh, prevSpeedKmh, isBackwardJump, tsMs);
 
@@ -741,9 +787,9 @@ export function createWorldModel(options = {}) {
     let nearStop = 0;
     let updatedAt = 0;
 
-    const prefix = `${cellKey}|`;
-    for (const [k, row] of worldCells.entries()) {
-      if (!k.startsWith(prefix)) continue;
+    const bucket = cellsByCellKey.get(cellKey);
+    if (!bucket || bucket.length === 0) return null;
+    for (const row of bucket) {
       totalCount += row.totalCount;
       slowCount += row.slowCount;
       weightedSpeed += row.ewmaSpeedMs * row.totalCount;
@@ -784,9 +830,9 @@ export function createWorldModel(options = {}) {
     let weightedStopProb = 0;
     let updatedAt = 0;
 
-    const prefix = `${stopId}|`;
-    for (const [k, row] of worldStops.entries()) {
-      if (!k.startsWith(prefix)) continue;
+    const bucket = stopsByStopId.get(String(stopId));
+    if (!bucket || bucket.length === 0) return null;
+    for (const row of bucket) {
       totalSamples += row.sampleCount;
       weightedStopProb += row.ewmaStopProb * row.sampleCount;
       if (row.ewmaDwellSec > 0) {
@@ -1001,9 +1047,22 @@ export function createWorldModel(options = {}) {
     };
   }
 
+  function getVehicleState(vid) {
+    const st = vehicles.get(String(vid));
+    return st ? { ...st } : null;
+  }
+
+  function getTrackGeom(routeId, dir) {
+    const entry = tracks.get(String(routeId));
+    if (!entry) return null;
+    return dir === 'A' ? entry.geomA : entry.geomB;
+  }
+
   return {
     setRouteTrack,
     hasRouteTrack: (routeId) => tracks.has(String(routeId)),
+    getTrackGeom,
+    getVehicleState,
     ingestSnapshot,
     getCellProfile,
     getStopProfile,

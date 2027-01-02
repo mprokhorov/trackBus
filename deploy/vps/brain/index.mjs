@@ -2,6 +2,7 @@
 import http from 'node:http';
 import { MINSK_BBOX, getMinskTimeContext } from './geo.mjs';
 import { createBrainGrpcClient } from './grpc.mjs';
+import { enrichVehiclesWithHints } from './predictor.mjs';
 import { createBrainStorage } from './storage.mjs';
 import { createWorldModel } from './worldModel.mjs';
 
@@ -352,11 +353,15 @@ const server = http.createServer(async (req, res) => {
     const minLng = Math.min(nwLng, seLng);
     const maxLng = Math.max(nwLng, seLng);
     const vehicles = sliceVehicles(latestSnapshot.vehicles, minLat, maxLat, minLng, maxLng);
+    const includeHints = url.searchParams.get('hints') !== '0';
+    const outVehicles = includeHints
+      ? enrichVehiclesWithHints(vehicles, Date.now(), worldModel)
+      : vehicles;
     sendJson(res, 200, {
       ok: true,
       tsMs: latestSnapshot.tsMs,
       ageMs,
-      vehicles,
+      vehicles: outVehicles,
     });
     return;
   }

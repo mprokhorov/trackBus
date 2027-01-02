@@ -49,3 +49,7 @@ android/local.properties
 *.apk
 *.jks
 *.keystore
+
+# Telemetry brain local Stage 0 captures
+scripts/brain-stage0/data/
+

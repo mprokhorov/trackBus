@@ -10,11 +10,36 @@ services:
       ALLOWED_ORIGIN: https://track-bus-seven.vercel.app
       YANDEX_RASP_API_KEY: ${YANDEX_RASP_API_KEY:-}
       RAIL_DAILY_UPSTREAM_LIMIT: ${RAIL_DAILY_UPSTREAM_LIMIT:-450}
+      BRAIN_INTERNAL_URL: http://brain:3001
     expose:
       - '3000'
     restart: unless-stopped
     healthcheck:
       test: ['CMD', 'wget', '-qO-', 'http://127.0.0.1:3000/healthz']
+      interval: 30s
+      timeout: 5s
+      retries: 3
+  brain:
+    image: node:22-alpine
+    working_dir: /app
+    command: ['node', '--experimental-sqlite', 'brain/index.mjs']
+    volumes:
+      - ./brain:/app/brain:ro
+      - brain_data:/data
+    mem_limit: 512m
+    cpus: '0.5'
+    environment:
+      BRAIN_MODE: ${BRAIN_MODE:-active}
+      BRAIN_POLL_PEAK_MS: ${BRAIN_POLL_PEAK_MS:-6000}
+      BRAIN_POLL_DAY_MS: ${BRAIN_POLL_DAY_MS:-8000}
+      BRAIN_POLL_NIGHT_MS: ${BRAIN_POLL_NIGHT_MS:-0}
+      BRAIN_RETENTION_DAYS: ${BRAIN_RETENTION_DAYS:-2}
+      BRAIN_MAX_ARCHIVE_GB: ${BRAIN_MAX_ARCHIVE_GB:-12}
+    expose:
+      - '3001'
+    restart: unless-stopped
+    healthcheck:
+      test: ['CMD', 'wget', '-qO-', 'http://127.0.0.1:3001/healthz']
       interval: 30s
       timeout: 5s
       retries: 3
@@ -37,3 +62,4 @@ services:
 volumes:
   caddy_data:
   caddy_config:
+  brain_data:

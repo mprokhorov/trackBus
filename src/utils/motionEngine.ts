@@ -1117,7 +1117,7 @@ function evaluateLayoverState(
   );
 }
 
-class VehicleMotionEngine {
+export class VehicleMotionEngine {
   private records = new Map<string, VehicleMotionRecord>();
   private scoreboardHints = new Map<string, ScoreboardVehicleHint>();
 

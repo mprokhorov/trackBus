@@ -8,6 +8,65 @@ const GRPC_UPSTREAM_ORIGIN = 'https://transport-by.app:1444';
 const GRPC_TIMEOUT_MS = 8_000;
 const GRPC_SYNC_TIMEOUT_MS = 90_000;
 const DIRECTORY_REFRESH_INTERVAL_MS = 30 * 60_000;
+const BRAIN_INTERNAL_URL = (process.env.BRAIN_INTERNAL_URL || '').replace(/\/+$/, '');
+const BRAIN_METHODS = new Set(['BrainStatus', 'BrainHeatmap']);
+const MINSK_BBOX = {
+  minLat: 53.78,
+  maxLat: 54.02,
+  minLng: 27.32,
+  maxLng: 27.8,
+};
+
+function normalizeRect(p1, p2) {
+  return {
+    minLat: Math.min(Number(p1.Latitude), Number(p2.Latitude)),
+    maxLat: Math.max(Number(p1.Latitude), Number(p2.Latitude)),
+    minLng: Math.min(Number(p1.Longitude), Number(p2.Longitude)),
+    maxLng: Math.max(Number(p1.Longitude), Number(p2.Longitude)),
+  };
+}
+
+function isInsideMinskBbox(p1, p2) {
+  const r = normalizeRect(p1, p2);
+  return (
+    r.minLat >= MINSK_BBOX.minLat &&
+    r.maxLat <= MINSK_BBOX.maxLat &&
+    r.minLng >= MINSK_BBOX.minLng &&
+    r.maxLng <= MINSK_BBOX.maxLng
+  );
+}
+
+function intersectsMinskBbox(p1, p2) {
+  const r = normalizeRect(p1, p2);
+  return (
+    r.maxLat >= MINSK_BBOX.minLat &&
+    r.minLat <= MINSK_BBOX.maxLat &&
+    r.maxLng >= MINSK_BBOX.minLng &&
+    r.minLng <= MINSK_BBOX.maxLng
+  );
+}
+
+async function fetchBrainJson(pathname, timeoutMs = 500) {
+  if (!BRAIN_INTERNAL_URL) return null;
+  const res = await fetch(`${BRAIN_INTERNAL_URL}${pathname}`, {
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+  if (!res.ok) {
+    throw new Error(`brain HTTP ${res.status}`);
+  }
+  return res.json();
+}
+
+function forwardPassiveToBrain(vehicles) {
+  if (!BRAIN_INTERNAL_URL || !Array.isArray(vehicles) || vehicles.length === 0) return;
+  fetch(`${BRAIN_INTERNAL_URL}/ingest/passive`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ tsMs: Date.now(), vehicles }),
+    signal: AbortSignal.timeout(1_000),
+  }).catch(() => {});
+}
+
 const ALLOWED_ORIGIN = process.env.ALLOWED_ORIGIN || 'https://track-bus-seven.vercel.app';
 const ALLOWED_ORIGINS = new Set([
   ALLOWED_ORIGIN,
@@ -1257,13 +1316,31 @@ async function handleGrpcMethod(method, parsed, language) {
     if (!isValidGeoPoint(p1) || !isValidGeoPoint(p2)) {
       return jsonResult(400, { error: 'Invalid rectangle points' }, 'grpc-1444');
     }
+    if (BRAIN_INTERNAL_URL && isInsideMinskBbox(p1, p2)) {
+      const r = normalizeRect(p1, p2);
+      try {
+        const live = await fetchBrainJson(
+          `/live/vehicles?nwLat=${encodeURIComponent(r.maxLat)}&nwLng=${encodeURIComponent(r.minLng)}&seLat=${encodeURIComponent(r.minLat)}&seLng=${encodeURIComponent(r.maxLng)}`,
+          200
+        );
+        if (live?.ok && Array.isArray(live.vehicles)) {
+          return ndjsonResult(live.vehicles, 'brain-live-cache');
+        }
+      } catch {
+        // Transparent fallback to direct upstream gRPC
+      }
+    }
     const frames = await callGrpc(
       '/v1.AvmMobile/GetRectangleVehicles',
       encodeRectangleInfo(p1, p2),
       lang,
       { emptyOnNoData: true }
     );
-    return ndjsonResult(frames.map(decodeTrackVehicleInfo), 'grpc-1444');
+    const vehicles = frames.map(decodeTrackVehicleInfo);
+    if (BRAIN_INTERNAL_URL && vehicles.length > 0 && intersectsMinskBbox(p1, p2)) {
+      forwardPassiveToBrain(vehicles);
+    }
+    return ndjsonResult(vehicles, 'grpc-1444');
   }
 
   if (method === 'GetRouteVehicles') {
@@ -1573,6 +1650,14 @@ function sendUpstream(req, res, result, cacheState) {
 
 const server = http.createServer(async (req, res) => {
   if (req.url === '/healthz') {
+    let brain = null;
+    if (BRAIN_INTERNAL_URL) {
+      try {
+        brain = await fetchBrainJson('/healthz', 200);
+      } catch {
+        brain = null;
+      }
+    }
     sendJson(req, res, 200, {
       ok: true,
       directory: {
@@ -1582,6 +1667,7 @@ const server = http.createServer(async (req, res) => {
         stops: directoryState.stopsById.size,
         syncedAt: directoryState.syncedAt,
       },
+      brain,
     });
     return;
   }
@@ -1594,7 +1680,8 @@ const server = http.createServer(async (req, res) => {
   const match = req.url?.match(/^\/api\/([A-Za-z]+)\/?$/);
   const method = match?.[1];
   const isRail = Boolean(method && RAIL_METHODS.has(method));
-  if (req.method !== 'POST' || !method || (!ALLOWED_METHODS.has(method) && !isRail)) {
+  const isBrain = Boolean(method && BRAIN_METHODS.has(method));
+  if (req.method !== 'POST' || !method || (!ALLOWED_METHODS.has(method) && !isRail && !isBrain)) {
     sendJson(req, res, 404, { error: 'Unknown API endpoint' });
     return;
   }
@@ -1603,6 +1690,42 @@ const server = http.createServer(async (req, res) => {
     .trim();
   if (isRateLimited(clientIp)) {
     sendJson(req, res, 429, { error: 'Too many requests' });
+    return;
+  }
+
+  if (isBrain) {
+    if (!BRAIN_INTERNAL_URL) {
+      sendJson(req, res, 503, { error: 'telemetry-brain is not configured' });
+      return;
+    }
+    try {
+      const rawBody = await readBody(req);
+      let parsed = {};
+      if (rawBody.length > 0) {
+        try {
+          parsed = JSON.parse(rawBody.toString('utf8'));
+        } catch {
+          sendJson(req, res, 400, { error: 'Invalid JSON body' });
+          return;
+        }
+      }
+      if (method === 'BrainStatus') {
+        const data = await fetchBrainJson('/stats', 1_000);
+        sendJson(req, res, 200, data);
+      } else {
+        const rawLimit = Number(parsed?.limit ?? 150);
+        const limit = Number.isFinite(rawLimit)
+          ? Math.max(10, Math.min(500, Math.trunc(rawLimit)))
+          : 150;
+        const data = await fetchBrainJson(`/heatmap?limit=${limit}`, 1_500);
+        sendJson(req, res, 200, data);
+      }
+    } catch (error) {
+      sendJson(req, res, 503, {
+        error: 'telemetry-brain is unavailable',
+        detail: error instanceof Error ? error.message : String(error),
+      });
+    }
     return;
   }
 
